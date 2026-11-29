@@ -213,9 +213,8 @@ public class MishnaYomi {
      * @return the number of days between the start and end dates
      */
     private static func getDiffBetweenDays(start: Date, end: Date) -> Int {
-        let DAY_MILIS: Double = 24 * 60 * 60
-        let s = Int(end.timeIntervalSince1970 - start.timeIntervalSince1970)
-        return s / Int(DAY_MILIS)
+        let calendar = Calendar(identifier: .gregorian)
+        return calendar.dateComponents([.day], from: calendar.startOfDay(for: start), to: calendar.startOfDay(for: end)).day ?? 0
     }
     
     private static func gregorianDate(forYear year: Int, month: Int, andDay day: Int) -> Date? {
