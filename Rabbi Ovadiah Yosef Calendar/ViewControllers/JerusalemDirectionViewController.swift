@@ -12,11 +12,11 @@ import KosherSwift
 class JerusalemDirectionViewController: UIViewController, CLLocationManagerDelegate, MKMapViewDelegate {
     
     @IBAction func zoomIn(_ sender: UIButton) {
-        map.setCenter(CLLocationCoordinate2D(latitude: GlobalStruct.geoLocation.latitude, longitude: GlobalStruct.geoLocation.longitude), animated: false)
+        map.setCenter(CLLocationCoordinate2D(latitude: currentGeolocation.latitude, longitude: currentGeolocation.longitude), animated: false)
         zoomIn()
     }
     @IBAction func zoomOut(_ sender: UIButton) {
-        map.setCenter(CLLocationCoordinate2D(latitude: GlobalStruct.geoLocation.latitude, longitude: GlobalStruct.geoLocation.longitude), animated: false)
+        map.setCenter(CLLocationCoordinate2D(latitude: currentGeolocation.latitude, longitude: currentGeolocation.longitude), animated: false)
         zoomOut()
     }
     @IBAction func info(_ sender: UIButton) {
@@ -50,6 +50,8 @@ class JerusalemDirectionViewController: UIViewController, CLLocationManagerDeleg
     let jerGeolocation = GeoLocation(locationName: "Jerusalem", latitude: 31.778015, longitude: 35.235413, timeZone: TimeZone.current)
     var currentGeolocation = GlobalStruct.geoLocation
     var isCompassGreen = false
+    let userAnnotation = MKPointAnnotation()
+    var polyline: MKPolyline?
     public static var hideQuitButton: Bool = false
     
     override func viewDidLoad() {
@@ -93,13 +95,6 @@ class JerusalemDirectionViewController: UIViewController, CLLocationManagerDeleg
         // Define Jerusalem coordinates
         let jerusalemCoordinate = CLLocationCoordinate2D(latitude: 31.778015, longitude: 35.235413)
         
-        // Create polyline from user's location to Jerusalem
-        let userLocationCoordinate = CLLocationCoordinate2D(latitude: GlobalStruct.geoLocation.latitude, longitude: GlobalStruct.geoLocation.longitude)
-        let coordinates = [userLocationCoordinate, jerusalemCoordinate]
-        let polyline = MKPolyline(coordinates: coordinates, count: coordinates.count)
-        // Add the polyline overlay to the map
-        map.addOverlay(polyline)
-        
         // Set up the northPointerImageView
         northPointerImageView.frame = CGRect(x: 0, y: 0, width: 40, height: 70)
         map.addSubview(northPointerImageView)
@@ -110,9 +105,27 @@ class JerusalemDirectionViewController: UIViewController, CLLocationManagerDeleg
         jerusalemAnnotation.subtitle = "Holy of Holies".localized()
         map.addAnnotation(jerusalemAnnotation)
         
-        let userAnnotation = MKPointAnnotation()
-        userAnnotation.coordinate = userLocationCoordinate
+        showLine(from: centerCoordinate)
         map.addAnnotation(userAnnotation)
+    }
+    
+    /// Moves the compass and the line to Jerusalem to the given location.
+    func showLine(from coordinate: CLLocationCoordinate2D) {
+        userAnnotation.coordinate = coordinate
+        if let polyline {
+            map.removeOverlay(polyline)
+        }
+        let coordinates = [coordinate, CLLocationCoordinate2D(latitude: 31.778015, longitude: 35.235413)]
+        let newPolyline = MKPolyline(coordinates: coordinates, count: coordinates.count)
+        map.addOverlay(newPolyline)
+        polyline = newPolyline
+    }
+    
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard let location = locations.last else { return }
+        currentGeolocation = GeoLocation(locationName: "", latitude: location.coordinate.latitude, longitude: location.coordinate.longitude, timeZone: TimeZone.current)
+        map.setCenter(location.coordinate, animated: false)
+        showLine(from: location.coordinate)
     }
     
     func zoomIn() {

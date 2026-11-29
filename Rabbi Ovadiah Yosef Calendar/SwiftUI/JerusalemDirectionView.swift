@@ -39,10 +39,13 @@ struct JerusalemDirectionView: View {
     
     let jerusalemLocation = CLLocationCoordinate2D(latitude: 31.778015, longitude: 35.235413)
     
-    let polyline: [CLLocationCoordinate2D] = [
-        CLLocationCoordinate2D(latitude: GlobalStruct.geoLocation.latitude, longitude: GlobalStruct.geoLocation.longitude), // current location
-        CLLocationCoordinate2D(latitude: 31.778015, longitude: 35.235413), // Jerusalem
-    ]
+    var currentCoordinate: CLLocationCoordinate2D {
+        CLLocationCoordinate2D(latitude: locationManager.currentGeolocation.latitude, longitude: locationManager.currentGeolocation.longitude)
+    }
+    
+    var polyline: [CLLocationCoordinate2D] {
+        [currentCoordinate, jerusalemLocation]
+    }
     
     var body: some View {
         ZStack {
@@ -120,6 +123,10 @@ struct JerusalemDirectionView: View {
         .onAppear {
             updateSnackbarStatus(for: locationManager.accuracyStatus)
         }
+        .onReceive(locationManager.$currentGeolocation) { geolocation in
+            cameraPosition = .region(MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: geolocation.latitude, longitude: geolocation.longitude), span: MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: longDelta)))
+            updateCompass(heading: locationManager.heading, from: geolocation)
+        }
         .onChange(of: locationManager.accuracyStatus) { _, newStatus in
             updateSnackbarStatus(for: newStatus)
         }
@@ -142,9 +149,9 @@ struct JerusalemDirectionView: View {
         }.textCase(nil)
     }
     
-    private func updateCompass(heading: Double?) {
+    private func updateCompass(heading: Double?, from geolocation: GeoLocation? = nil) {
         guard let heading = heading else { return }
-        let bearing = locationManager.currentGeolocation.getRhumbLineBearing(location: GeoLocation(locationName: "Jerusalem", latitude: 31.778015, longitude: 35.235413, timeZone: TimeZone.current))
+        let bearing = (geolocation ?? locationManager.currentGeolocation).getRhumbLineBearing(location: GeoLocation(locationName: "Jerusalem", latitude: 31.778015, longitude: 35.235413, timeZone: TimeZone.current))
         let rawDifference = abs(heading - bearing).truncatingRemainder(dividingBy: 360)
         let directionDifference = min(rawDifference, 360 - rawDifference)
         let threshold = 10.0
@@ -158,7 +165,7 @@ struct JerusalemDirectionView: View {
             latDelta /= 2
             longDelta /= 2
             cameraPosition = .region(MKCoordinateRegion(
-                center: CLLocationCoordinate2D(latitude: GlobalStruct.geoLocation.latitude, longitude: GlobalStruct.geoLocation.longitude),
+                center: currentCoordinate,
                 span: MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: longDelta)))
         }
     }
@@ -168,7 +175,7 @@ struct JerusalemDirectionView: View {
             latDelta = min(latDelta * 2, 180)
             longDelta = min(longDelta * 2, 180)
             cameraPosition = .region(MKCoordinateRegion(
-                center: CLLocationCoordinate2D(latitude: GlobalStruct.geoLocation.latitude, longitude: GlobalStruct.geoLocation.longitude),
+                center: currentCoordinate,
                 span: MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: longDelta)))
         }
     }
@@ -196,7 +203,8 @@ class CompassManager: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published var heading: Double?
     @Published var accuracyStatus: CompassAccuracyStatus = .unknown
     
-    var currentGeolocation = GlobalStruct.geoLocation
+    /// The device location when location access is allowed, otherwise the location chosen in the app.
+    @Published var currentGeolocation = GlobalStruct.geoLocation
     
     override init() {
         super.init()
@@ -209,6 +217,11 @@ class CompassManager: NSObject, ObservableObject, CLLocationManagerDelegate {
             manager.headingFilter = 1
             manager.startUpdatingHeading()
         }
+    }
+    
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard let location = locations.last else { return }
+        currentGeolocation = GeoLocation(locationName: "", latitude: location.coordinate.latitude, longitude: location.coordinate.longitude, timeZone: TimeZone.current)
     }
     
     func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
