@@ -23,7 +23,8 @@ struct Provider: IntentTimelineProvider {
             daf: "שבת ב",
             configuration: ConfigurationIntent(),
             isHebrew: isCurrentLanguageHebrew(lang: ConfigurationIntent().language),
-            isAfterSunset: false)
+            isAfterSunset: false,
+            timezone: .current)
     }
 
     func getSnapshot(for configuration: ConfigurationIntent, in context: Context, completion: @escaping (SimpleEntry) -> ()) {
@@ -31,17 +32,18 @@ struct Provider: IntentTimelineProvider {
         let formatter = HebrewDateFormatter()
         formatter.hebrewFormat = true
         formatter.useGershGershayim = false
-        let daf = formatter.formatDafYomiBavli(daf: JewishCalendar().getDafYomiBavli()!)
 
         getZmanimCalendarWithLocation() { zmanimCalendar in
             zmanimCalendar.astronomicalCalculator = SPACalculator()
+            let timezone = zmanimCalendar.geoLocation.timeZone
+            let daf = formatter.formatDafYomiBavli(daf: getJewishCalendar(timezone: timezone).getDafYomiBavli()!)
             let upcomingZman = getNextUpcomingZman(forTime: Date(), zmanimCalendar: zmanimCalendar)
             let isAfterSunset = Date() > zmanimCalendar.getSunset() ?? Date()
-            let jewishCalendar = getJewishCalendar()
+            let jewishCalendar = getJewishCalendar(timezone: timezone)
             
             let entry = SimpleEntry(
-                dayOfWeek: getDayOfWeek(language: configuration.language),
-                hebrewDate: getHebrewDate(language: configuration.language, forTomorrow: isAfterSunset),
+                dayOfWeek: getDayOfWeek(language: configuration.language, timezone: timezone),
+                hebrewDate: getHebrewDate(language: configuration.language, timezone: timezone, forTomorrow: isAfterSunset),
                 parasha: getParshah(jewishCalendar: jewishCalendar),
                 upcomingZman: upcomingZman,
                 date: upcomingZman.zman!,
@@ -49,7 +51,8 @@ struct Provider: IntentTimelineProvider {
                 daf: daf,
                 configuration: configuration,
                 isHebrew: isCurrentLanguageHebrew(lang: configuration.language),
-                isAfterSunset: isAfterSunset)
+                isAfterSunset: isAfterSunset,
+                timezone: timezone)
 
             completion(entry)
         }
@@ -61,24 +64,26 @@ struct Provider: IntentTimelineProvider {
         let formatter = HebrewDateFormatter()
         formatter.hebrewFormat = true
         formatter.useGershGershayim = false
-        let daf = formatter.formatDafYomiBavli(daf: JewishCalendar().getDafYomiBavli()!)
 
         getZmanimCalendarWithLocation() { zmanimCalendar in
             zmanimCalendar.astronomicalCalculator = SPACalculator()
+            let timezone = zmanimCalendar.geoLocation.timeZone
+            let daf = formatter.formatDafYomiBavli(daf: getJewishCalendar(timezone: timezone).getDafYomiBavli()!)
             let upcomingZman = getNextUpcomingZman(forTime: Date(), zmanimCalendar: zmanimCalendar)
             let isAfterSunset = Date() > zmanimCalendar.getSunset() ?? Date()
             
             let entry = SimpleEntry(
-                dayOfWeek: getDayOfWeek(language: configuration.language),
-                hebrewDate: getHebrewDate(language: configuration.language, forTomorrow: isAfterSunset),
-                parasha: getParshah(jewishCalendar: getJewishCalendar()),
+                dayOfWeek: getDayOfWeek(language: configuration.language, timezone: timezone),
+                hebrewDate: getHebrewDate(language: configuration.language, timezone: timezone, forTomorrow: isAfterSunset),
+                parasha: getParshah(jewishCalendar: getJewishCalendar(timezone: timezone)),
                 upcomingZman: upcomingZman,
                 date: upcomingZman.zman ?? Date(),
-                tachanun: getJewishCalendar().getTachanun(),
+                tachanun: getJewishCalendar(timezone: timezone).getTachanun(),
                 daf: daf,
                 configuration: configuration,
                 isHebrew: isCurrentLanguageHebrew(lang: configuration.language),
-                isAfterSunset: isAfterSunset)
+                isAfterSunset: isAfterSunset,
+                timezone: timezone)
             
             entries.append(entry)
             
@@ -91,7 +96,10 @@ struct Provider: IntentTimelineProvider {
             
             UserDefaults.standard.set(formatter.string(from: Date()), forKey: "lastTimeNotificationsWereUpdated")
                         
-            let timeline = Timeline(entries: entries, policy: .atEnd)
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = timezone
+            let nextMidnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: Date())) ?? entry.date
+            let timeline = Timeline(entries: entries, policy: .after(min(entry.date, nextMidnight)))
             completion(timeline)
         }
     }
@@ -108,6 +116,7 @@ struct SimpleEntry: TimelineEntry {
     let configuration: ConfigurationIntent
     let isHebrew: Bool
     let isAfterSunset: Bool
+    let timezone: TimeZone
 }
 
 struct Rabbi_Ovadiah_Yosef_Calendar_WidgetEntryView : View {
@@ -174,7 +183,7 @@ struct Rabbi_Ovadiah_Yosef_Calendar_WidgetEntryView : View {
                 VStack {
                     Text(entry.upcomingZman.title)
                         .padding(.bottom, .leastNormalMagnitude)
-                    Text(entry.date.format(defaults: UserDefaults.getMyUserDefaults(), timezone: .autoupdatingCurrent, secondTreatment: entry.upcomingZman.secondTreatment)).bold()
+                    Text(entry.date.format(defaults: UserDefaults.getMyUserDefaults(), timezone: entry.timezone, secondTreatment: entry.upcomingZman.secondTreatment)).bold()
                 }
                 VStack {
                     Text(entry.tachanun
@@ -228,25 +237,27 @@ struct Rabbi_Ovadiah_Yosef_Calendar_Widget_Previews: PreviewProvider {
         let isAfterSunset = Date() > cal.getSunset() ?? Date()
         
         let entry = SimpleEntry(
-            dayOfWeek: getDayOfWeek(language: .systemDefault),
-            hebrewDate: getHebrewDate(language: .systemDefault, forTomorrow: isAfterSunset),
-            parasha: getParshah(jewishCalendar: getJewishCalendar()),
+            dayOfWeek: getDayOfWeek(language: .systemDefault, timezone: cal.geoLocation.timeZone),
+            hebrewDate: getHebrewDate(language: .systemDefault, timezone: cal.geoLocation.timeZone, forTomorrow: isAfterSunset),
+            parasha: getParshah(jewishCalendar: getJewishCalendar(timezone: cal.geoLocation.timeZone)),
             upcomingZman: upcomingZman,
             date: upcomingZman.zman ?? Date(),
-            tachanun: getJewishCalendar().getTachanun(),
+            tachanun: getJewishCalendar(timezone: cal.geoLocation.timeZone).getTachanun(),
             daf: daf,
             configuration: ConfigurationIntent(),
             isHebrew: isCurrentLanguageHebrew(lang: ConfigurationIntent().language),
-            isAfterSunset: isAfterSunset)
+            isAfterSunset: isAfterSunset,
+            timezone: cal.geoLocation.timeZone)
         
         return Rabbi_Ovadiah_Yosef_Calendar_WidgetEntryView(entry: entry)
             .previewContext(WidgetPreviewContext(family: .systemMedium))
     }
 }
 
-func getDayOfWeek(language: LanguageSetting) -> String {
+func getDayOfWeek(language: LanguageSetting, timezone: TimeZone) -> String {
     let dateFormatter = DateFormatter()
     dateFormatter.dateFormat = "EEEE"
+    dateFormatter.timeZone = timezone
     if language == .hebrew {
         dateFormatter.locale = .init(identifier: "he_IL")
     } else if language == .english {
@@ -256,7 +267,7 @@ func getDayOfWeek(language: LanguageSetting) -> String {
     return dateFormatter.string(from: Date())
 }
 
-func getHebrewDate(language: LanguageSetting, forTomorrow: Bool = false) -> [String] {
+func getHebrewDate(language: LanguageSetting, timezone: TimeZone = .current, forTomorrow: Bool = false) -> [String] {
     let formatter = HebrewDateFormatter().withCorrectEnglishMonths()
 
     switch language {
@@ -272,7 +283,7 @@ func getHebrewDate(language: LanguageSetting, forTomorrow: Bool = false) -> [Str
         formatter.hebrewFormat = Locale.isHebrewLocale()
     }
 
-    let jewishCalendar = forTomorrow ? getJewishCalendar().tomorrow() : getJewishCalendar()
+    let jewishCalendar = forTomorrow ? getJewishCalendar(timezone: timezone).tomorrow() : getJewishCalendar(timezone: timezone)
     let heb = formatter.format(jewishCalendar: jewishCalendar)
 
     var parts = heb.split(separator: " ").map { String($0) }
@@ -376,7 +387,7 @@ func getNextUpcomingZman(forTime: Date, zmanimCalendar: ComprehensiveZmanimCalen
     var theZman: ZmanListEntry? = nil
     var zmanim = Array<ZmanListEntry>()
     var today = forTime
-    let jewishCalendar = getJewishCalendar()
+    let jewishCalendar = getJewishCalendar(timezone: zmanimCalendar.geoLocation.timeZone)
     
     today = today.advanced(by: -86400)//yesterday
     jewishCalendar.workingDate = today
@@ -407,8 +418,8 @@ func getNextUpcomingZman(forTime: Date, zmanimCalendar: ComprehensiveZmanimCalen
     return theZman ?? ZmanListEntry(title: "Error", zman: Date())
 }
 
-func getJewishCalendar() -> JewishCalendar {
-    let jewishCalendar = JewishCalendar()
+func getJewishCalendar(timezone: TimeZone = .current) -> JewishCalendar {
+    let jewishCalendar = JewishCalendar(workingDate: Date(), timezone: timezone)
     jewishCalendar.useModernHolidays = true
     
     let defaults = UserDefaults.getMyUserDefaults()

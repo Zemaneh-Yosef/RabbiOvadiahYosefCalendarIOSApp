@@ -129,7 +129,7 @@ func getNextUpcomingZmanim(forTime: Date, zmanimCalendar: ComprehensiveZmanimCal
     var upcomingZmanim: [ZmanListEntry] = []
     var zmanim = Array<ZmanListEntry>()
     var today = forTime
-    let jewishCalendar = getJewishCalendar()
+    let jewishCalendar = getJewishCalendar(timezone: zmanimCalendar.geoLocation.timeZone)
     
     // Load yesterday's zmanim
     today = today.advanced(by: -86400)
