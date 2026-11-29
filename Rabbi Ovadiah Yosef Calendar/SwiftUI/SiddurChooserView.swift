@@ -1129,29 +1129,36 @@ struct SiddurChooserView: View {
         if (currentZmanimCalendar.getSunset() == nil || currentZmanimCalendar.getSunrise() == nil) {
             return true;// show the prayer by default
         }
+        // A zman can be missing (nil) at high latitudes, e.g. Amudei Horaah's Alot in a northern summer. Treat a missing zman as "show the prayer".
+        let now = Date()
+        func after(_ zman: Date?) -> Bool { zman.map { now > $0 } ?? true }
+        func before(_ zman: Date?) -> Bool { zman.map { now < $0 } ?? true }
+        let sunset = currentZmanimCalendar.getSunset()
+        let alot = currentZmanimCalendar.getAlotHashachar(defaults: defaults)
+        let chatzot = currentZmanimCalendar.getChatzos(begin: currentZmanimCalendar.getSunriseBasedOnElevationSetting(), end: currentZmanimCalendar.getSunsetBasedOnElevationSetting())
         var result = true
         switch (key) {
         case "סליחות":
-            let isSelichotNotSaidNow = Date() > currentZmanimCalendar.getSunset()! && currentZmanimCalendar.isNowBeforeSecondAshmora()
+            let isSelichotNotSaidNow = after(sunset) && currentZmanimCalendar.isNowBeforeSecondAshmora()
             result = !isSelichotNotSaidNow
         case "שחרית":
-            result = Date() > currentZmanimCalendar.getAlotHashachar(defaults: defaults)! && Date() < currentZmanimCalendar.getChatzos(begin: currentZmanimCalendar.getSunriseBasedOnElevationSetting(), end: currentZmanimCalendar.getSunsetBasedOnElevationSetting())!
+            result = after(alot) && before(chatzot)
         case "מוסף":
-            result = Date() > currentZmanimCalendar.getAlotHashachar(defaults: defaults)! && Date() < currentZmanimCalendar.getSunset()!
+            result = after(alot) && before(sunset)
         case "מנחה":
-            result = Date() > currentZmanimCalendar.getMinchaGedolaGRAGreaterThan30()! && Date() < currentZmanimCalendar.getTzeitHacochavim(defaults: defaults)!
+            result = after(currentZmanimCalendar.getMinchaGedolaGRAGreaterThan30()) && before(currentZmanimCalendar.getTzeitHacochavim(defaults: defaults))
         case "ערבית":
-            result = Date() > currentZmanimCalendar.getPlagHaminchaGRA()! || Date() < currentZmanimCalendar.getAlotHashachar(defaults: defaults)!
+            result = after(currentZmanimCalendar.getPlagHaminchaGRA()) || before(alot)
         case "הדלקת נרות חנוכה":
-            result = Date() > currentZmanimCalendar.getSunset()! || Date() < currentZmanimCalendar.getAlotHashachar(defaults: defaults)! || (getSunsetBasedJewishCalendar(false).getDayOfWeek() == 6 && Date() > (currentZmanimCalendar.getPlagHaminchaGRA()!) && getSunsetBasedJewishCalendar(false).tomorrow().isChanukah())
+            result = after(sunset) || before(alot) || (getSunsetBasedJewishCalendar(false).getDayOfWeek() == 6 && after(currentZmanimCalendar.getPlagHaminchaGRA()) && getSunsetBasedJewishCalendar(false).tomorrow().isChanukah())
         case "ספירת העומר",
             "הבדלה",
             "ק״ש שעל המיטה":
-            result = Date() > currentZmanimCalendar.getSunset()! || Date() < currentZmanimCalendar.getAlotHashachar(defaults: defaults)!
+            result = after(sunset) || before(alot)
         case "תיקון חצות (לילה)":
             result = !getSunsetBasedJewishCalendar().is3Weeks() && currentZmanimCalendar.isNowAfterHalachicSolarMidnight(defaults: defaults)
         case "תיקון חצות":
-            result = getSunsetBasedJewishCalendar().is3Weeks() && (currentZmanimCalendar.isNowAfterHalachicSolarMidnight(defaults: defaults) || (Date() > currentZmanimCalendar.getChatzos(begin: currentZmanimCalendar.getSunriseBasedOnElevationSetting(), end: currentZmanimCalendar.getSunsetBasedOnElevationSetting())! && Date() < currentZmanimCalendar.getSunset()! && getSunsetBasedJewishCalendar().getDayOfWeek() != 7))
+            result = getSunsetBasedJewishCalendar().is3Weeks() && (currentZmanimCalendar.isNowAfterHalachicSolarMidnight(defaults: defaults) || (after(chatzot) && before(sunset) && getSunsetBasedJewishCalendar().getDayOfWeek() != 7))
         default:
             result = true
         }

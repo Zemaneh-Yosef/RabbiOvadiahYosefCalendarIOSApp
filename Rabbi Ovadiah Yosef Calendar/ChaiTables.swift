@@ -59,7 +59,10 @@ class ChaiTables {
             return nil // Unable to parse the time string
         }
 
-        let calendar = Calendar.current
+        // Read the table's time and combine it with the date in the location's time zone, not the phone's.
+        // Otherwise the result is off by the time difference when the phone is in another time zone (e.g. while traveling).
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = jewishCalendar.timeZone
         let currentDate = forDate
 
         let timeComponents = calendar.dateComponents([.hour, .minute, .second], from: currentTime)

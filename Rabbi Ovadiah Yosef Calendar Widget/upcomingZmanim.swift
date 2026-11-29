@@ -14,10 +14,11 @@ struct UpcomingZmanimProvider: IntentTimelineProvider {
         return UpcomingZmanimEntry(
             date: Date(),
             zmanimInHebrew: false,
+            timezone: .current,
             upcomingZmanim: [ZmanListEntry(title: "Mincha Gedolah".localized()),
                              ZmanListEntry(title: "Mincha Ketana".localized()),
-                             ZmanListEntry(title: "Plag HaMincha (Halacha Berura)".localized()),
-                             ZmanListEntry(title: "Plag HaMincha (Yalkut Yosef)".localized()),
+                             ZmanListEntry(title: "Pelag HaMincha (Halacha Berura)".localized()),
+                             ZmanListEntry(title: "Pelag HaMincha (Yalkut Yosef)".localized()),
                              ZmanListEntry(title: "Sunset".localized())])
     }
 
@@ -26,10 +27,11 @@ struct UpcomingZmanimProvider: IntentTimelineProvider {
             completion(UpcomingZmanimEntry(
                 date: Date(),
                 zmanimInHebrew: false,
+                timezone: zmanimCalendar.geoLocation.timeZone,
                 upcomingZmanim: [ZmanListEntry(title: "Mincha Gedolah".localized()),
                                  ZmanListEntry(title: "Mincha Ketana".localized()),
-                                 ZmanListEntry(title: "Plag HaMincha (Halacha Berura)".localized()),
-                                 ZmanListEntry(title: "Plag HaMincha (Yalkut Yosef)".localized()),
+                                 ZmanListEntry(title: "Pelag HaMincha (Halacha Berura)".localized()),
+                                 ZmanListEntry(title: "Pelag HaMincha (Yalkut Yosef)".localized()),
                                  ZmanListEntry(title: "Sunset".localized())]))
         }
     }
@@ -41,8 +43,9 @@ struct UpcomingZmanimProvider: IntentTimelineProvider {
         getZmanimCalendarWithLocation() { zmanimCalendar in
             let upcomingZmanim = getNextUpcomingZmanim(forTime: Date(), zmanimCalendar: zmanimCalendar)
             let entry = UpcomingZmanimEntry(
-                date: upcomingZmanim.first!.zman ?? Date(),
+                date: upcomingZmanim.first?.zman ?? Date(),
                 zmanimInHebrew: defaults.bool(forKey: "isZmanimInHebrew"),
+                timezone: zmanimCalendar.geoLocation.timeZone,
                 upcomingZmanim: upcomingZmanim)
             
             entries.append(entry)
@@ -65,29 +68,24 @@ struct UpcomingZmanimProvider: IntentTimelineProvider {
 struct UpcomingZmanimEntry: TimelineEntry {
     var date: Date
     var zmanimInHebrew: Bool
+    var timezone: TimeZone
     let upcomingZmanim: [ZmanListEntry]
 }
 
 struct upcomingZmanimEntryView : View {
     var entry: UpcomingZmanimProvider.Entry
     @Environment(\.widgetFamily) var family
-    var dateFormat: DateFormatter {
-        let dateFormatter = DateFormatter()
-        if Locale.isHebrewLocale() {
-            dateFormatter.dateFormat = "H:mm"
-        } else {
-            dateFormatter.dateFormat = "h:mm aa"
-        }
-        return dateFormatter
+    func time(_ zmanEntry: ZmanListEntry) -> String {
+        return (zmanEntry.zman ?? Date()).format(defaults: UserDefaults.getMyUserDefaults(), timezone: entry.timezone, secondTreatment: zmanEntry.secondTreatment)
     }
     
     @ViewBuilder
     var body: some View {
         VStack(spacing: 4) { // Reduce spacing between rows
-            ForEach(0..<(family == .systemMedium ? 5 : 4), id: \.self) { index in
+            ForEach(0..<min(family == .systemMedium ? 5 : 4, entry.upcomingZmanim.count), id: \.self) { index in
                 HStack {
                     if entry.zmanimInHebrew && !Locale.isHebrewLocale() {
-                        Text(entry.upcomingZmanim[index].zman ?? Date(), formatter: dateFormat)
+                        Text(time(entry.upcomingZmanim[index]))
                             .font(.system(size: 12))
                             .lineLimit(1)
                         Spacer()
@@ -99,7 +97,7 @@ struct upcomingZmanimEntryView : View {
                             .font(.system(size: 14))
                             .minimumScaleFactor(0.5)
                         Spacer()
-                        Text(entry.upcomingZmanim[index].zman ?? Date(), formatter: dateFormat)
+                        Text(time(entry.upcomingZmanim[index]))
                             .font(.system(size: 12))
                             .lineLimit(1)
                     }
@@ -129,7 +127,7 @@ func getNextUpcomingZmanim(forTime: Date, zmanimCalendar: ComprehensiveZmanimCal
     var upcomingZmanim: [ZmanListEntry] = []
     var zmanim = Array<ZmanListEntry>()
     var today = forTime
-    let jewishCalendar = getJewishCalendar()
+    let jewishCalendar = getJewishCalendar(timezone: zmanimCalendar.geoLocation.timeZone)
     
     // Load yesterday's zmanim
     today = today.advanced(by: -86400)

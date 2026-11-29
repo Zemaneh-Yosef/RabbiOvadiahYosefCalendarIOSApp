@@ -12,7 +12,6 @@ import SunCalc
 import CoreLocation
 import ActivityKit
 import Combine
-import SwiftUIScrollOffset
 import SwiftyJSON
 
 struct ZmanimView: View {
@@ -29,10 +28,10 @@ struct ZmanimView: View {
     @State private var zmanimCalendar: ComprehensiveZmanimCalendar = ComprehensiveZmanimCalendar()
     @State var jewishCalendar: JewishCalendar = JewishCalendar()
     let defaults = UserDefaults.getMyUserDefaults()
+    @Environment(\.scenePhase) private var scenePhase
     @State private var zmanimList: [ZmanListEntry] = []
-    @State var timer = Timer.publish(every: 0.001, on: .main, in: .common).autoconnect()
+    @State private var autoScroller = ShabbatAutoScroller()
     @State var timerForShabbatMode: Publishers.Autoconnect<Timer.TimerPublisher> = .init(upstream: .init(interval: .greatestFiniteMagnitude, runLoop: .current, mode: .default))
-    @State var scrollViewOffset = CGFloat(1000)
     @State var timerForNextZman: Timer?
     var shouldAddMisheyakirZman = false
     @State var askedToUpdateTablesAlready = false
@@ -46,8 +45,6 @@ struct ZmanimView: View {
     @State var hebrewDatePickerIsVisible = false
     @State var contentHeight: CGFloat = 0 // for weekly view
     @State var scrollToTop = false
-    @State var scrollDirection = 1
-    @ScrollOffsetProxy(.bottom, id: "Scroller") private var scrollOffsetProxy
     
     @State var showLocationInfoAlert = false
     @State var showLocationServicesDisabledAlert = false
@@ -74,15 +71,16 @@ struct ZmanimView: View {
         updateZmanimList()
         isBannerHidden = false
         scheduleTimer()//to update zmanim at 12AM
+        autoScroller.start()
     }
-    
+
     func endShabbatMode() {
+        autoScroller.stop()
         updateZmanimList()
-        scrollViewOffset = CGFloat(1000)
     }
     
     func scheduleTimer() {
-        let calendar = Calendar.current
+        let calendar = locationCalendar // midnight where the location is
         let currentDate = Date()
         var dateComponents = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: currentDate)
         dateComponents.day! += 1
@@ -218,6 +216,7 @@ struct ZmanimView: View {
             } else {
                 let dateFormatterForMoonTimes = DateFormatter()
                 dateFormatterForMoonTimes.dateFormat = Locale.isHebrewLocale() ? "H:mm" : "h:mm aa"
+                dateFormatterForMoonTimes.timeZone = timezone
                 var moonRiseSet = ""
                 if (isRise && moonTimes.rise != nil) {
                     moonRiseSet += "Moonrise: ".localized() + dateFormatterForMoonTimes.string(from: Date(timeIntervalSince1970: moonTimes.rise!.timeIntervalSince1970))
@@ -320,7 +319,7 @@ struct ZmanimView: View {
         if (tekufaSetting == 0 && !defaults.bool(forKey: "LuachAmudeiHoraah")) || tekufaSetting == 1 { // 0 is default
             let tekufa = jewishCalendar.getTekufaAsDate()
             if tekufa != nil {
-                if Calendar.current.isDate(tekufa!, inSameDayAs: userChosenDate) {
+                if locationCalendar.isDate(tekufa!, inSameDayAs: userChosenDate) {
                     zmanimList.append(ZmanListEntry(title: "Tekufa ".localized() + hebrewDateFormatter.formatTekufaName(jewishCalendar: jewishCalendar).replace("Tekufas ", "").replace("תקופת ", "").localized() + " is today at ".localized() + dateFormatter.string(from: tekufa!), type: .tekufaTime))
                     addTekufaLength(tekufa, dateFormatter)
                 }
@@ -328,7 +327,7 @@ struct ZmanimView: View {
             jewishCalendar.forward()
             let checkTomorrowForTekufa = jewishCalendar.getTekufaAsDate()
             if checkTomorrowForTekufa != nil {
-                if Calendar.current.isDate(checkTomorrowForTekufa!, inSameDayAs: userChosenDate) {
+                if locationCalendar.isDate(checkTomorrowForTekufa!, inSameDayAs: userChosenDate) {
                     zmanimList.append(ZmanListEntry(title: "Tekufa ".localized() + hebrewDateFormatter.formatTekufaName(jewishCalendar: jewishCalendar).replace("Tekufas ", "").replace("תקופת ", "").localized() + " is today at ".localized() + dateFormatter.string(from: checkTomorrowForTekufa!), type: .tekufaTime))
                     addTekufaLength(checkTomorrowForTekufa, dateFormatter)
                 }
@@ -336,7 +335,7 @@ struct ZmanimView: View {
         } else if tekufaSetting == 2 || (tekufaSetting == 0 && defaults.bool(forKey: "LuachAmudeiHoraah")) {
             let tekufa = jewishCalendar.getTekufaAsDate(shouldMinus21Minutes: true)
             if tekufa != nil {
-                if Calendar.current.isDate(tekufa!, inSameDayAs: userChosenDate) {
+                if locationCalendar.isDate(tekufa!, inSameDayAs: userChosenDate) {
                     zmanimList.append(ZmanListEntry(title: "Tekufa ".localized() + hebrewDateFormatter.formatTekufaName(jewishCalendar: jewishCalendar).replace("Tekufas ", "").replace("תקופת ", "").localized().localized() + " is today at ".localized() + dateFormatter.string(from: tekufa!), type: .tekufaTime))
                     addTekufaLength(tekufa, dateFormatter)
                 }
@@ -344,7 +343,7 @@ struct ZmanimView: View {
             jewishCalendar.forward()
             let checkTomorrowForTekufa = jewishCalendar.getTekufaAsDate(shouldMinus21Minutes: true)
             if checkTomorrowForTekufa != nil {
-                if Calendar.current.isDate(checkTomorrowForTekufa!, inSameDayAs: userChosenDate) {
+                if locationCalendar.isDate(checkTomorrowForTekufa!, inSameDayAs: userChosenDate) {
                     zmanimList.append(ZmanListEntry(title: "Tekufa ".localized() + hebrewDateFormatter.formatTekufaName(jewishCalendar: jewishCalendar).replace("Tekufas ", "").replace("תקופת ", "").localized() + " is today at ".localized() + dateFormatter.string(from: checkTomorrowForTekufa!), type: .tekufaTime))
                     addTekufaLength(checkTomorrowForTekufa, dateFormatter)
                 }
@@ -352,14 +351,14 @@ struct ZmanimView: View {
         } else {
             let tekufa = jewishCalendar.getTekufaAsDate()
             if tekufa != nil {
-                if Calendar.current.isDate(tekufa!, inSameDayAs: userChosenDate) {
+                if locationCalendar.isDate(tekufa!, inSameDayAs: userChosenDate) {
                     zmanimList.append(ZmanListEntry(title: "Tekufa ".localized() + hebrewDateFormatter.formatTekufaName(jewishCalendar: jewishCalendar).replace("Tekufas ", "").replace("תקופת ", "").localized() + " is today at ".localized() + dateFormatter.string(from: tekufa!), type: .tekufaTime))
                 }
             }
             jewishCalendar.forward()
             let checkTomorrowForTekufa = jewishCalendar.getTekufaAsDate()
             if checkTomorrowForTekufa != nil {
-                if Calendar.current.isDate(checkTomorrowForTekufa!, inSameDayAs: userChosenDate) {
+                if locationCalendar.isDate(checkTomorrowForTekufa!, inSameDayAs: userChosenDate) {
                     zmanimList.append(ZmanListEntry(title: "Tekufa ".localized() + hebrewDateFormatter.formatTekufaName(jewishCalendar: jewishCalendar).replace("Tekufas ", "").replace("תקופת ", "").localized() + " is today at ".localized() + dateFormatter.string(from: checkTomorrowForTekufa!), type: .tekufaTime))
                 }
             }
@@ -367,14 +366,14 @@ struct ZmanimView: View {
             
             let tekufaAH = jewishCalendar.getTekufaAsDate(shouldMinus21Minutes: true)
             if tekufaAH != nil {
-                if Calendar.current.isDate(tekufaAH!, inSameDayAs: userChosenDate) {
+                if locationCalendar.isDate(tekufaAH!, inSameDayAs: userChosenDate) {
                     zmanimList.append(ZmanListEntry(title: "Tekufa ".localized() + hebrewDateFormatter.formatTekufaName(jewishCalendar: jewishCalendar).replace("Tekufas ", "").replace("תקופת ", "").localized() + " is today at ".localized() + dateFormatter.string(from: tekufaAH!), type: .tekufaTime))
                 }
             }
             jewishCalendar.forward()
             let checkTomorrowForAHTekufa = jewishCalendar.getTekufaAsDate(shouldMinus21Minutes: true)
             if checkTomorrowForAHTekufa != nil {
-                if Calendar.current.isDate(checkTomorrowForAHTekufa!, inSameDayAs: userChosenDate) {
+                if locationCalendar.isDate(checkTomorrowForAHTekufa!, inSameDayAs: userChosenDate) {
                     zmanimList.append(ZmanListEntry(title: "Tekufa ".localized() + hebrewDateFormatter.formatTekufaName(jewishCalendar: jewishCalendar).replace("Tekufas ", "").replace("תקופת ", "").localized() + " is today at ".localized() + dateFormatter.string(from: checkTomorrowForAHTekufa!), type: .tekufaTime))
                 }
             }
@@ -386,7 +385,7 @@ struct ZmanimView: View {
             if laterTekufa == nil {
                 laterTekufa = checkTomorrowForTekufa
             }
-            if earlierTekufa != nil && laterTekufa != nil && Calendar.current.isDate(earlierTekufa!, inSameDayAs: userChosenDate) {
+            if earlierTekufa != nil && laterTekufa != nil && locationCalendar.isDate(earlierTekufa!, inSameDayAs: userChosenDate) {
                 let halfHourBefore = earlierTekufa!.addingTimeInterval(-1800)
                 let halfHourAfter = laterTekufa!.addingTimeInterval(1800)
                 if Locale.isHebrewLocale() {
@@ -466,6 +465,21 @@ struct ZmanimView: View {
         }
     }
     
+    /// A Gregorian calendar in the chosen location's time zone, for "same day" and "today" checks.
+    /// Calendar.current uses the phone's time zone, which is wrong when viewing a location in another time zone.
+    var locationCalendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timezone
+        return calendar
+    }
+
+    /// The Hebrew calendar in the chosen location's time zone.
+    var locationHebrewCalendar: Calendar {
+        var calendar = Calendar(identifier: .hebrew)
+        calendar.timeZone = timezone
+        return calendar
+    }
+
     func formatZmanitHours(_ ti: TimeInterval?) -> String {
         let formatter = DateComponentsFormatter()
         formatter.allowedUnits = [.hour, .minute, .second]
@@ -652,11 +666,12 @@ struct ZmanimView: View {
     }
     
     func createBackgroundThreadForNextUpcomingZman() {
+        timerForNextZman?.invalidate() // only ever keep one timer, even if the screen appears again
         setNextUpcomingZman()
         updateZmanimList()
-        let calendar = Calendar.current
-        let timeInterval = calendar.dateComponents([.second], from: Date(), to: nextUpcomingZman!).second!
-        timerForNextZman = Timer.scheduledTimer(withTimeInterval: TimeInterval(timeInterval + 1), repeats: false) { _ in
+        // There may be no upcoming zman at all, e.g. during polar day/night. Check again in an hour instead of crashing.
+        let secondsUntilNextZman = nextUpcomingZman.map { max(0, $0.timeIntervalSinceNow) } ?? 3600
+        timerForNextZman = Timer.scheduledTimer(withTimeInterval: secondsUntilNextZman + 1, repeats: false) { _ in
             createBackgroundThreadForNextUpcomingZman()
         }
     }
@@ -718,40 +733,72 @@ struct ZmanimView: View {
         defaults.set(-1, forKey: "Chatzot Layla")
     }
     
+    /// How long to wait before asking for the device location again after it failed.
+    static let locationRetryDelay: TimeInterval = 30
+    private static var locationRetryPending = false
+
     func getUserLocation() {
-        let concurrentQueue = DispatchQueue(label: "mainApp", attributes: .concurrent)
-        
-        LocationManager.shared.getUserLocation {
-            location in concurrentQueue.async { [self] in
-                if location != nil {
-                    lat = location!.coordinate.latitude
-                    long = location!.coordinate.longitude
-                    timezone = TimeZone.current.corrected()
-                    recreateZmanimCalendar()
-                    defaults.set(timezone.identifier, forKey: "timezone")
-                    defaults.set(false, forKey: "useZipcode")
-                    defaults.set(false, forKey: "useAdvanced")
-                    LocationManager.shared.resolveLocationName(with: location!) { [self] locationName in
-                        self.locationName = locationName ?? ""
-                        zmanimCalendar.geoLocation.locationName = self.locationName
-                        resolveElevation()
-                        zmanimCalendar.geoLocation.elevation = self.elevation
-                        jewishCalendar = JewishCalendar(workingDate: Date(), timezone: timezone, inIsrael: defaults.bool(forKey: "inIsrael"), useModernHolidays: true)
-                        GlobalStruct.jewishCalendar = jewishCalendar
-                        userChosenDate = GlobalStruct.userChosenDate
-                        syncCalendarDates()
-                        setNextUpcomingZman()
-                        updateZmanimList()
-                        didLocationUpdate = true
-                        forceUpdate += 1
-                        NotificationManager.instance.requestAuthorization()
-                        NotificationManager.instance.initializeLocationObjectsAndSetNotifications()
-                        sessionManager.sendMessage(self.getSettingsDictionary())
-                    }
-                } else {
-                    print("location is nil. Try again if we do not have a location name")
-                    if locationName.isEmpty && CLLocationManager.locationServicesEnabled() {
-                        getUserLocation()
+        // Until the device location comes in (or if it never does), show the last device location we found instead of
+        // latitude/longitude 0, which showed Greenwich times with no location name.
+        if !didLocationUpdate && lat == 0 && long == 0, let saved = NotificationManager.lastDeviceLocation() {
+            lat = saved.latitude
+            long = saved.longitude
+            timezone = saved.timeZone
+            locationName = saved.name
+            recreateZmanimCalendar()
+            resolveElevation()
+            zmanimCalendar.geoLocation.elevation = elevation
+            jewishCalendar = JewishCalendar(workingDate: Date(), timezone: timezone, inIsrael: defaults.bool(forKey: "inIsrael"), useModernHolidays: true)
+            GlobalStruct.jewishCalendar = jewishCalendar
+            syncCalendarDates()
+            setNextUpcomingZman()
+            updateZmanimList()
+        }
+
+        // The callback comes on the main thread. Everything here changes the screen's state, which must only happen on the main thread
+        // (it used to run on a background queue, and SwiftUI could lose those changes, leaving the screen at latitude/longitude 0).
+        LocationManager.shared.getUserLocation { location in
+            if let location {
+                lat = location.coordinate.latitude
+                long = location.coordinate.longitude
+                timezone = TimeZone.current.corrected()
+                recreateZmanimCalendar()
+                defaults.set(timezone.identifier, forKey: "timezone")
+                defaults.set(false, forKey: "useZipcode")
+                defaults.set(false, forKey: "useAdvanced")
+                LocationManager.shared.resolveLocationName(with: location) { [self] locationName in
+                    // If the lookup failed (offline, or Apple refusing too many lookups), keep the saved name when we are still in the same place.
+                    self.locationName = locationName ?? NotificationManager.savedDeviceLocationName(near: location) ?? ""
+                    zmanimCalendar.geoLocation.locationName = self.locationName
+                    NotificationManager.saveLastDeviceLocation(latitude: lat, longitude: long, timeZone: timezone, name: self.locationName)
+                    resolveElevation()
+                    zmanimCalendar.geoLocation.elevation = self.elevation
+                    jewishCalendar = JewishCalendar(workingDate: Date(), timezone: timezone, inIsrael: defaults.bool(forKey: "inIsrael"), useModernHolidays: true)
+                    GlobalStruct.jewishCalendar = jewishCalendar
+                    userChosenDate = GlobalStruct.userChosenDate
+                    syncCalendarDates()
+                    setNextUpcomingZman()
+                    updateZmanimList()
+                    didLocationUpdate = true
+                    forceUpdate += 1
+                    NotificationManager.instance.requestAuthorization()
+                    NotificationManager.instance.initializeLocationObjectsAndSetNotifications()
+                    sessionManager.sendMessage(self.getSettingsDictionary())
+                }
+            } else {
+                print("location is nil. Try again later if we do not have a location name")
+                // If the user denied location access, retrying can never work until they change it, so do not retry at all.
+                // Otherwise (e.g. no GPS fix yet) wait a bit before asking again instead of retrying in a tight loop.
+                let status = CLLocationManager().authorizationStatus
+                let canRetry = status != .denied && status != .restricted && CLLocationManager.locationServicesEnabled()
+                // Retry until we get a live location (the name may already be filled in from the saved location).
+                if !didLocationUpdate && canRetry && !Self.locationRetryPending {
+                    Self.locationRetryPending = true // only schedule one retry at a time
+                    DispatchQueue.main.asyncAfter(deadline: .now() + Self.locationRetryDelay) {
+                        Self.locationRetryPending = false
+                        if !didLocationUpdate {
+                            getUserLocation()
+                        }
                     }
                 }
             }
@@ -889,10 +936,12 @@ struct ZmanimView: View {
             } else {
                 e3 = 0
             }
-            var count = Double(intArray.count)
-            if count == 0 {
-                count = 1 //edge case
+            if intArray.isEmpty {
+                // Every source failed (offline, or GeoNames refused the request). Keep the current elevation and do not
+                // save anything, so we try again next time instead of storing 0 for this location forever.
+                return
             }
+            let count = Double(intArray.count)
             let text = String(Double(e1 + e2 + e3) / Double(count))
             self.elevation = Double(text) ?? 0
             self.defaults.set(self.elevation, forKey: "elevation" + self.locationName)
@@ -1203,7 +1252,10 @@ struct ZmanimView: View {
                 ZStack { }
                     .alert("Visible Sunrise Data Error", isPresented: $showChaitablesErrorAlert) {
                         Button("Do not use visible sunrise for this location") {
-                            defaults.set(true, forKey: "useMishorSunrise".appending(GlobalStruct.geoLocation.locationName))
+                            // Despite its name, this setting means "use visible sunrise" (see ChaiTables and AdvancedSetupView), so false turns it off.
+                            // TODO: remove this alert along with ChaiTables when visible sunrise moves to the new source.
+                            defaults.set(false, forKey: "useMishorSunrise".appending(GlobalStruct.geoLocation.locationName))
+                            updateZmanimList()
                         }
                         Button("Dismiss".localized(), role: .cancel) {}
                     } message: {
@@ -1390,22 +1442,32 @@ struct ZmanimView: View {
     }
     
     func monthsYears(hebrew : Bool) -> String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "MMMM yyyy"
-        formatter.timeZone = timezone
+        // Format the month and the year separately: month names can have spaces in them (e.g. "Adar I"),
+        // so splitting "MMMM yyyy" on spaces used to show "I" as the year.
+        let monthFormatter = DateFormatter()
+        monthFormatter.dateFormat = "MMMM"
+        monthFormatter.timeZone = timezone
+        let yearFormatter = DateFormatter()
+        yearFormatter.dateFormat = "yyyy"
+        yearFormatter.timeZone = timezone
         if hebrew {
-            formatter.calendar = Calendar(identifier: .hebrew)
+            monthFormatter.calendar = Calendar(identifier: .hebrew)
+            yearFormatter.calendar = Calendar(identifier: .hebrew)
         }
-        let sundayMonthYear = formatter.string(from: startOfWeekSunday(for: userChosenDate)).split(separator: " ")
-        let saturdayMonthYear = formatter.string(from: startOfWeekSunday(for: userChosenDate).addingTimeInterval(60 * 60 * 24 * 7)).split(separator: " ")
-        
-        var month = sundayMonthYear[0]
-        if sundayMonthYear[0] != saturdayMonthYear[0] {
-            month = sundayMonthYear[0] + " - " + saturdayMonthYear[0]
+        let sunday = startOfWeekSunday(for: userChosenDate)
+        let saturday = sunday.addingTimeInterval(60 * 60 * 24 * 6) // the last day shown in the week (not the next Sunday)
+
+        let sundayMonth = monthFormatter.string(from: sunday)
+        let saturdayMonth = monthFormatter.string(from: saturday)
+        var month = sundayMonth
+        if sundayMonth != saturdayMonth {
+            month = sundayMonth + " - " + saturdayMonth
         }
-        var year = sundayMonthYear[1]
-        if sundayMonthYear[1] != saturdayMonthYear[1] {
-            year = sundayMonthYear[1] + " / " + saturdayMonthYear[1]
+        let sundayYear = yearFormatter.string(from: sunday)
+        let saturdayYear = yearFormatter.string(from: saturday)
+        var year = sundayYear
+        if sundayYear != saturdayYear {
+            year = sundayYear + " / " + saturdayYear
         }
         return month + " " + year
     }
@@ -1514,42 +1576,42 @@ struct ZmanimView: View {
         if (tekufaSetting == 0 && !defaults.bool(forKey: "LuachAmudeiHoraah")) || tekufaSetting == 1 { // 0 is default
             let tekufa = jCal.getTekufaAsDate()
             if tekufa != nil {
-                if Calendar.current.isDate(tekufa!, inSameDayAs: date) {
+                if locationCalendar.isDate(tekufa!, inSameDayAs: date) {
                     announcements.append("Tekufa ".localized() + hebrewDateFormatter.formatTekufaName(jewishCalendar: jCal).replace("Tekufas ", "").replace("תקופת ", "").localized() + " is today at ".localized() + dateFormatter.string(from: tekufa!))
                 }
             }
             jCal.forward()
             let checkTomorrowForTekufa = jCal.getTekufaAsDate()
             if checkTomorrowForTekufa != nil {
-                if Calendar.current.isDate(checkTomorrowForTekufa!, inSameDayAs: date) {
+                if locationCalendar.isDate(checkTomorrowForTekufa!, inSameDayAs: date) {
                     announcements.append("Tekufa ".localized() + hebrewDateFormatter.formatTekufaName(jewishCalendar: jCal).replace("Tekufas ", "").replace("תקופת ", "").localized() + " is today at ".localized() + dateFormatter.string(from: checkTomorrowForTekufa!))
                 }
             }
         } else if tekufaSetting == 2 || (tekufaSetting == 0 && defaults.bool(forKey: "LuachAmudeiHoraah")) {
             let tekufa = jCal.getTekufaAsDate(shouldMinus21Minutes: true)
             if tekufa != nil {
-                if Calendar.current.isDate(tekufa!, inSameDayAs: date) {
+                if locationCalendar.isDate(tekufa!, inSameDayAs: date) {
                     announcements.append("Tekufa ".localized() + hebrewDateFormatter.formatTekufaName(jewishCalendar: jCal).replace("Tekufas ", "").replace("תקופת ", "").localized() + " is today at ".localized() + dateFormatter.string(from: tekufa!))
                 }
             }
             jCal.forward()
             let checkTomorrowForTekufa = jCal.getTekufaAsDate(shouldMinus21Minutes: true)
             if checkTomorrowForTekufa != nil {
-                if Calendar.current.isDate(checkTomorrowForTekufa!, inSameDayAs: date) {
+                if locationCalendar.isDate(checkTomorrowForTekufa!, inSameDayAs: date) {
                     announcements.append("Tekufa ".localized() + hebrewDateFormatter.formatTekufaName(jewishCalendar: jCal).replace("Tekufas ", "").replace("תקופת ", "").localized() + " is today at ".localized() + dateFormatter.string(from: checkTomorrowForTekufa!))
                 }
             }
         } else {
             let tekufa = jCal.getTekufaAsDate()
             if tekufa != nil {
-                if Calendar.current.isDate(tekufa!, inSameDayAs: date) {
+                if locationCalendar.isDate(tekufa!, inSameDayAs: date) {
                     announcements.append("Tekufa ".localized() + hebrewDateFormatter.formatTekufaName(jewishCalendar: jCal).replace("Tekufas ", "").replace("תקופת ", "").localized() + " is today at ".localized() + dateFormatter.string(from: tekufa!))
                 }
             }
             jCal.forward()
             let checkTomorrowForTekufa = jCal.getTekufaAsDate()
             if checkTomorrowForTekufa != nil {
-                if Calendar.current.isDate(checkTomorrowForTekufa!, inSameDayAs: date) {
+                if locationCalendar.isDate(checkTomorrowForTekufa!, inSameDayAs: date) {
                     announcements.append("Tekufa ".localized() + hebrewDateFormatter.formatTekufaName(jewishCalendar: jCal).replace("Tekufas ", "").replace("תקופת ", "").localized() + " is today at ".localized() + dateFormatter.string(from: checkTomorrowForTekufa!))
                 }
             }
@@ -1557,14 +1619,14 @@ struct ZmanimView: View {
             
             let tekufaAH = jCal.getTekufaAsDate(shouldMinus21Minutes: true)
             if tekufaAH != nil {
-                if Calendar.current.isDate(tekufaAH!, inSameDayAs: date) {
+                if locationCalendar.isDate(tekufaAH!, inSameDayAs: date) {
                     announcements.append("Tekufa ".localized() + hebrewDateFormatter.formatTekufaName(jewishCalendar: jCal).replace("Tekufas ", "").replace("תקופת ", "").localized() + " is today at ".localized() + dateFormatter.string(from: tekufaAH!))
                 }
             }
             jCal.forward()
             let checkTomorrowForAHTekufa = jCal.getTekufaAsDate(shouldMinus21Minutes: true)
             if checkTomorrowForAHTekufa != nil {
-                if Calendar.current.isDate(checkTomorrowForAHTekufa!, inSameDayAs: date) {
+                if locationCalendar.isDate(checkTomorrowForAHTekufa!, inSameDayAs: date) {
                     announcements.append("Tekufa ".localized() + hebrewDateFormatter.formatTekufaName(jewishCalendar: jCal).replace("Tekufas ", "").replace("תקופת ", "").localized() + " is today at ".localized() + dateFormatter.string(from: checkTomorrowForAHTekufa!))
                 }
             }
@@ -1576,7 +1638,7 @@ struct ZmanimView: View {
             if laterTekufa == nil {
                 laterTekufa = checkTomorrowForTekufa
             }
-            if earlierTekufa != nil && laterTekufa != nil && Calendar.current.isDate(earlierTekufa!, inSameDayAs: date) {
+            if earlierTekufa != nil && laterTekufa != nil && locationCalendar.isDate(earlierTekufa!, inSameDayAs: date) {
                 let halfHourBefore = earlierTekufa!.addingTimeInterval(-1800)
                 let halfHourAfter = laterTekufa!.addingTimeInterval(1800)
                 if Locale.isHebrewLocale() {
@@ -1632,7 +1694,14 @@ struct ZmanimView: View {
         var announcements: String
         var defaults: UserDefaults
         var timezone: TimeZone
-        
+
+        /// Whether this day is today in the location's time zone (not the phone's).
+        var isToday: Bool {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = timezone
+            return calendar.isDateInToday(userChosenDate)
+        }
+
         var body: some View {
             HStack(spacing: 0) {
                 HStack(spacing: 0) {
@@ -1686,8 +1755,8 @@ struct ZmanimView: View {
                         Text(englishDay)
                             .font(.system(size: 16))
                             .frame(maxWidth: .infinity)
-                            .foregroundStyle(Calendar.current.isDateInToday(userChosenDate) ? Color.black : Color.primary)
-                            .background(Calendar.current.isDateInToday(userChosenDate) ? Color.init("Gold") : Color.clear)
+                            .foregroundStyle(isToday ? Color.black : Color.primary)
+                            .background(isToday ? Color.init("Gold") : Color.clear)
                         
                         Text(englishDate)
                             .font(.system(size: 16, weight: .bold))
@@ -1702,7 +1771,8 @@ struct ZmanimView: View {
         }
     }
     
-    func startOfWeekSunday(for date: Date, calendar: Calendar = .current) -> Date {
+    func startOfWeekSunday(for date: Date, calendar: Calendar? = nil) -> Date {
+        let calendar = calendar ?? locationCalendar // the week of the chosen location, not of the phone's time zone
         let weekday = calendar.component(.weekday, from: date) // Sunday = 1
         let daysSinceSunday = (weekday + 6) % 7
         return calendar.date(byAdding: .day, value: -daysSinceSunday, to: date)!
@@ -1728,7 +1798,7 @@ struct ZmanimView: View {
         dateFormatter.dateFormat = "d MMMM, yyyy"
         dateFormatter.timeZone = timezone
         var date = dateFormatter.string(from: userChosenDate)
-        if Calendar.current.isDateInToday(userChosenDate) {
+        if locationCalendar.isDateInToday(userChosenDate) {
             date = "Today - ".localized() + date
         }
         return date
@@ -1738,6 +1808,7 @@ struct ZmanimView: View {
         var date = ""
         let hDateFormatter = DateFormatter()
         hDateFormatter.calendar = Calendar(identifier: .hebrew)
+        hDateFormatter.timeZone = timezone
         hDateFormatter.dateFormat = "d MMMM, yyyy"
         var hebrewDate = hDateFormatter.string(from: userChosenDate)
             .replacingOccurrences(of: "Heshvan", with: "Ḥeshvan")
@@ -1751,7 +1822,7 @@ struct ZmanimView: View {
             hebrewDate = hebrewDateFormatter.format(jewishCalendar: jewishCalendar)
             postSunsetHDate = hebrewDateFormatter.format(jewishCalendar: jewishCalendar.tomorrow())
         }
-        if Calendar.current.isDateInToday(userChosenDate) {
+        if locationCalendar.isDateInToday(userChosenDate) {
             if Date() > zmanimCalendar.getSunset() ?? Date() {
                 date = "Post-sunset date:".localized() + " " + postSunsetHDate
             } else {
@@ -1856,28 +1927,21 @@ struct ZmanimView: View {
         let plag = zmanimCalendar.getPlagHamincha(defaults: defaults)?.format(defaults: defaults, timezone: timezone, secondTreatment: .roundLater) ?? ""
         switch jewishCalendar.getDayOfWeek() {
         case 6: // Friday
-            Text("Light Menorah before Shabbat candles".localized()
-                .appending(" (")
-                .appending("Earliest:".localized().lowercased())
-                .appending(" ")
-                .appending(plag)
-                .appending(")\n")
-                .appending("Leave enough oil to burn until".localized())
-                .appending(" ")
-                .appending(tzeitPlus30))
+            (Text("Light Menorah before Shabbat candles".localized())
+                + Text(" (".appending("Earliest:".localized().lowercased()).appending(" ").appending(plag).appending(")"))
+                    .font(.subheadline)
+                + Text("\n".appending("Leave enough oil to burn until".localized()).appending(" ").appending(tzeitPlus30)))
             .lineLimit(2)
             .minimumScaleFactor(0.5)
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity, alignment: .center)
         case 7: // Motzei Shabbat
-            Text("Light after Havdala".localized()
-                .appending(" (")
-                .appending(zmanimCalendar.getShabbatEnds(defaults: defaults)?.format(defaults: defaults, timezone: timezone, secondTreatment: .roundLater) ?? "")
-                .appending(")")
-                .appending(", before Dawn".localized())
-                .appending(" (")
-                .appending(getAlotHashacharForTomorrow())
-                .appending(")"))
+            (Text("Light after Havdala".localized())
+                + Text(" (".appending(zmanimCalendar.getShabbatEnds(defaults: defaults)?.format(defaults: defaults, timezone: timezone, secondTreatment: .roundLater) ?? "").appending(")"))
+                    .font(.subheadline)
+                + Text(", before Dawn".localized())
+                + Text(" (".appending(getAlotHashacharForTomorrow()).appending(")"))
+                    .font(.subheadline))
             .lineLimit(2)
             .minimumScaleFactor(0.5)
             .multilineTextAlignment(.center)
@@ -1915,9 +1979,9 @@ struct ZmanimView: View {
             WeeklyDayView(
                 userChosenDate: date,
                 hebrewDay: hebrewDays[offset],
-                hebrewDate: HebrewDateFormatter(useGershGershayim: false).formatHebrewNumber(number: Calendar(identifier: .hebrew).component(.day, from: date)),
+                hebrewDate: HebrewDateFormatter(useGershGershayim: false).formatHebrewNumber(number: locationHebrewCalendar.component(.day, from: date)),
                 englishDay: englishDays[offset],
-                englishDate: String(Calendar.current.component(.day, from: date)),
+                englishDate: String(locationCalendar.component(.day, from: date)),
                 zmanim: getZmanimForDate(date: date),
                 announcements: getAnnouncementsForDate(
                     date: date,
@@ -2200,6 +2264,7 @@ struct ZmanimView: View {
                     }
                 }
                 .id(zmanEntry.title)
+                .background(ScrollViewFinder { autoScroller.scrollView = $0 })// lets Shabbat mode scroll the list
             }
             .listStyle(.plain)
             .sheet(item: $zmanInfoRequest, onDismiss: runPendingZmanInfoAction) { request in
@@ -2209,14 +2274,13 @@ struct ZmanimView: View {
                     entryTitle: request.title,
                     zman: request.zman,
                     jewishMonth: request.jewishMonth,
-                    candleLightingOffset: String(zmanimCalendar.candleLightingOffset),
+                    candleLightingOffset: String(ZmanimFactory.candleLightingOffset(defaults: defaults)),
                     defaults: defaults
                 ) { action in
                     pendingZmanInfoAction = action
                 }
             }
             .id(forceUpdate)
-            .scrollOffsetID("Scroller")
             .refreshable {
                 GlobalStruct.userChosenDate = Date()
                 refreshTable()
@@ -2233,40 +2297,18 @@ struct ZmanimView: View {
                     }
                 }
             })
-            .onChange(of: scrollViewOffset) { newValue in
-                if shabbatMode {
-                    DispatchQueue.main.async {
-                        scrollOffsetProxy.scrollTo(newValue, withAnimation: false)
-                    }
-                }
-            }
             .onChange(of: scrollToTop) { newValue in
                 DispatchQueue.main.async {
                     scrollViewProxy.scrollTo(zmanimList.first?.title, anchor: .bottom)
                 }
             }
-            .onReceive(timer) { _ in
-                guard shabbatMode else { return }
-                
-                let topOfView = ScrollOffset.proxy(.top, id: "Scroller")
-                let bottomOfView = ScrollOffset.proxy(.bottom, id: "Scroller")
-                
-                if scrollViewOffset ==  CGFloat(1000) {
-                    scrollViewOffset = bottomOfView.offset
+            .onAppear {
+                if shabbatMode {
+                    autoScroller.start()
                 }
-                                                                
-                if scrollDirection == 1 {
-                    scrollViewOffset += 1
-                } else {
-                    scrollViewOffset -= 1
-                }
-
-                // Reverse direction at bounds
-                if topOfView.offset == 0 {
-                    scrollDirection = -1
-                } else if bottomOfView.offset == 0 {
-                    scrollDirection = 1
-                }
+            }
+            .onDisappear {
+                autoScroller.stop()
             }
             .onReceive(timerForShabbatMode) { _ in
                 guard shabbatMode else { return }
@@ -2617,6 +2659,35 @@ struct ZmanimView: View {
 //        }
 //    }
     
+    /// The royzmanim.com link for the current location. URLComponents escapes the location name, which can contain
+    /// spaces, commas, parentheses or "&" (building the string by hand gave no URL at all on iOS 15 and 16).
+    func shareURL() -> URL? {
+        var components = URLComponents(string: "https://royzmanim.com/calendar")
+        components?.queryItems = [
+            URLQueryItem(name: "locationName", value: locationName),
+            URLQueryItem(name: "lat", value: String(lat)),
+            URLQueryItem(name: "long", value: String(long)),
+            URLQueryItem(name: "elevation", value: String(elevation)),
+            URLQueryItem(name: "timeZone", value: timezone.identifier),
+        ]
+        // "+" is left as is, but websites read it as a space (e.g. in "Etc/GMT+2"), so escape it too.
+        let query = components?.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        components?.percentEncodedQuery = query
+        return components?.url
+    }
+
+    /// Same as the Android app: fully refresh (location, today's date, notifications) only if the user was away for
+    /// more than two hours or the day changed. Otherwise just redraw the list.
+    func refreshIfUserWasAway() {
+        let awayFor = Date().timeIntervalSince(lastTimeUserWasInApp)
+        if !Calendar.current.isDate(lastTimeUserWasInApp, inSameDayAs: Date()) || awayFor > 2 * 60 * 60 {
+            refreshTable()
+        } else {
+            updateZmanimList()
+        }
+        lastTimeUserWasInApp = Date()
+    }
+
     fileprivate func updateDate(_ seconds: TimeInterval) {
         userChosenDate = userChosenDate.advanced(by: seconds)
         GlobalStruct.userChosenDate = userChosenDate
@@ -2688,7 +2759,7 @@ struct ZmanimView: View {
             let image = UIImage(named: "AppIcon")
             let textToShare = "Find all the Zemanim on Zemaneh Yosef".localized()
             
-            if let myWebsite = URL(string: "https://royzmanim.com/calendar?locationName=\(locationName)&lat=\(lat)&long=\(long)&elevation=\(elevation)&timeZone=\(timezone.identifier)") {
+            if let myWebsite = shareURL() {
                 ShareSheet(items: [textToShare, myWebsite, image ?? UIImage(systemName: "square.and.arrow.up") as Any])
             }
         }
@@ -2794,12 +2865,17 @@ struct ZmanimView: View {
             checkIfUserIsInIsrael()
             checkIfTablesNeedToBeUpdated()
             createBackgroundThreadForNextUpcomingZman()
-            if !Calendar.current.isDate(lastTimeUserWasInApp, inSameDayAs: Date()) || lastTimeUserWasInApp.timeIntervalSinceNow < 7200 {//2 hours
-                refreshTable()
-            } else {
-                updateZmanimList()
+            refreshIfUserWasAway()
+        }
+        .onChange(of: scenePhase) { newPhase in
+            switch newPhase {
+            case .active:
+                refreshIfUserWasAway() // coming back to the app, like Android's onResume
+            case .background:
+                lastTimeUserWasInApp = Date()
+            default:
+                break
             }
-            lastTimeUserWasInApp = Date()
         }
         .background {
             NavigationLink("", isActive: $showNextView) {
@@ -2857,6 +2933,95 @@ public enum NextView {
     case settings
     case siddur
     case none
+}
+
+/// Slowly scrolls the zmanim list up and down while Shabbat/Chag mode is on.
+/// It moves the list's UIKit scroll view once per screen refresh, so it only does work while running and stays smooth on 60Hz and 120Hz screens.
+final class ShabbatAutoScroller: NSObject {
+    /// How fast the list moves, in points per second.
+    static let pointsPerSecond: CGFloat = 90
+    /// How long to rest at the top and bottom before turning around, in seconds.
+    static let pauseAtEnds: CFTimeInterval = 2
+
+    weak var scrollView: UIScrollView?
+    private var displayLink: CADisplayLink?
+    private var direction: CGFloat = 1 // 1 = down, -1 = up
+    private var pausedUntil: CFTimeInterval = 0
+
+    var isRunning: Bool { displayLink != nil }
+
+    func start() {
+        guard displayLink == nil else { return }
+        direction = 1
+        pausedUntil = 0
+        let link = CADisplayLink(target: WeakTarget(self), selector: #selector(WeakTarget.step(_:)))
+        link.add(to: .main, forMode: .common)
+        displayLink = link
+    }
+
+    func stop() {
+        displayLink?.invalidate()
+        displayLink = nil
+    }
+
+    fileprivate func step(_ link: CADisplayLink) {
+        guard let scrollView, scrollView.window != nil else { return }
+        guard link.timestamp >= pausedUntil else { return }
+
+        let topY = -scrollView.adjustedContentInset.top
+        let bottomY = max(topY, scrollView.contentSize.height - scrollView.bounds.height + scrollView.adjustedContentInset.bottom)
+        guard bottomY > topY else { return } // everything already fits on screen
+
+        let elapsed = min(link.targetTimestamp - link.timestamp, 0.1)
+        var y = scrollView.contentOffset.y + direction * Self.pointsPerSecond * CGFloat(elapsed)
+        if y >= bottomY {
+            y = bottomY
+            direction = -1
+            pausedUntil = link.timestamp + Self.pauseAtEnds
+        } else if y <= topY {
+            y = topY
+            direction = 1
+            pausedUntil = link.timestamp + Self.pauseAtEnds
+        }
+        scrollView.contentOffset = CGPoint(x: scrollView.contentOffset.x, y: y)
+    }
+
+    deinit {
+        displayLink?.invalidate()
+    }
+
+    /// CADisplayLink keeps a strong reference to its target, so it points at this small object instead of the scroller.
+    private final class WeakTarget: NSObject {
+        weak var owner: ShabbatAutoScroller?
+        init(_ owner: ShabbatAutoScroller) { self.owner = owner }
+        @objc func step(_ link: CADisplayLink) {
+            if let owner { owner.step(link) } else { link.invalidate() }
+        }
+    }
+}
+
+/// Finds the UIKit scroll view that a SwiftUI List is built on, by walking up from a view placed inside one of its rows.
+struct ScrollViewFinder: UIViewRepresentable {
+    let onFound: (UIScrollView) -> Void
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        DispatchQueue.main.async {
+            var current = uiView.superview
+            while let view = current {
+                if let scrollView = view as? UIScrollView {
+                    onFound(scrollView)
+                    return
+                }
+                current = view.superview
+            }
+        }
+    }
 }
 
 struct ShareSheet: UIViewControllerRepresentable {

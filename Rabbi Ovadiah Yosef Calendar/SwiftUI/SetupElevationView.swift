@@ -13,6 +13,7 @@ struct SetupElevationView: View {
     @State private var showAlert = false
     @State private var alertMessage = "Please only enter numbers and decimals! For example: 30.0".localized()
     @State private var isLoading = false
+    @State private var showDownloadFailedAlert = false
 
     private let acceptableCharacters = CharacterSet(charactersIn: "0123456789.")
 
@@ -87,6 +88,11 @@ struct SetupElevationView: View {
             }
             .navigationTitle("Setup Elevation")
             .padding()
+            .alert("Could not get the elevation", isPresented: $showDownloadFailedAlert) {
+                Button("OK") {}
+            } message: {
+                Text("The elevation could not be downloaded. Check your internet connection and try again, or enter it manually.")
+            }
             .alert("Invalid input", isPresented: $showAlert) {
                 Button("OK") {}
             } message: {
@@ -155,6 +161,11 @@ struct SetupElevationView: View {
             if e2 > 0 { results.append(e2) }
             if e3 > 0 { results.append(e3) }
 
+            if results.isEmpty { // every source failed (offline, or GeoNames refused): keep the current elevation
+                isLoading = false
+                showDownloadFailedAlert = true
+                return
+            }
             let count = max(results.count, 1)
             let average = Double(e1 + e2 + e3) / Double(count)
             NotificationCenter.default.post(name: NSNotification.Name("elevation"), object: String(average))

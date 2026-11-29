@@ -9,6 +9,7 @@ import Foundation
 import KosherSwift
 import UserNotifications
 import UIKit
+import CoreLocation
 
 class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
     
@@ -24,12 +25,19 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
     
     var amountOfNotificationsSet = 0
     let amountOfPossibleNotifications = 63 // really 64 but programming
+    let maxDaysToLookAhead = 365
 
     private var zmanimCalendar = ComprehensiveZmanimCalendar()
     private var jewishCalendar = JewishCalendar()
     
     var notificationsAreBeingSet:Bool = false
     var lastOmerNotification:Bool = false
+
+    /// All scheduling work runs here so it never blocks the UI. Everything that touches the calendars and the
+    /// location fields of this class happens on this queue.
+    private let workQueue = DispatchQueue(label: "NotificationManager.work", qos: .utility)
+    /// Set when someone asks for notifications while they are already being set (e.g. a settings toggle), so we run once more afterwards with the new settings.
+    private var rerunRequested = false
     
     func requestAuthorization() {
         notificationCenter.requestAuthorization(options: [.alert, .badge, .sound, .carPlay]) {(success, error) in}
@@ -46,7 +54,7 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
         }
 
         //So... Ideally, I wanted to make the notifications like the android version that fires at sunrise/sunset everyday. But it seems like Apple/IOS does not not allow different trigger times for local notifications in the background. And apparently there is no way to run any code in the background while the app is closed. So there is no way to update the notifications unless the user interacts with the application. Best I can do is set the notifications in advanced for a week. Not what I wanted, but it'll have to do until Apple adds more options to local notifications or lets developers run background tasks/threads while the app is closed.
-        let trigger = UNCalendarNotificationTrigger(dateMatching: Calendar.current.dateComponents([.year,.month,.day,.hour,.minute,.second], from: zmanimCalendar.getSeaLevelSunrise() ?? Date()), repeats: false)
+        let trigger = UNCalendarNotificationTrigger(dateMatching: Calendar.current.dateComponents([.year,.month,.day,.hour,.minute,.second], from: zmanimCalendar.getSeaLevelSunrise() ?? zmanimCalendar.getSunTransit() ?? Date()), repeats: false) // no sunrise during polar day/night: use solar noon so it still fires that day
 
         let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: trigger)
         if content.body != "Today is ".localized() {//avoid scheduling notifications that are not going to be displayed
@@ -55,9 +63,50 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
+    /// Removes every pending notification and waits until iOS has really removed them.
+    /// removeAllPendingNotificationRequests() returns right away, and iOS can process it after the notifications we add next,
+    /// which then deleted the new notifications too (seen in testing: all 64 were added, then wiped a few seconds later).
+    /// A marker notification tells us when the removal has gone through. Runs on the work queue, never the main thread.
+    private func removeAllPendingNotificationsAndWait() {
+        let markerID = "ClearingMarker"
+        let marker = UNMutableNotificationContent()
+        marker.title = "Clearing"
+        let markerTrigger = UNTimeIntervalNotificationTrigger(timeInterval: 60 * 60 * 24 * 365, repeats: false)
+        let added = DispatchSemaphore(value: 0)
+        notificationCenter.add(UNNotificationRequest(identifier: markerID, content: marker, trigger: markerTrigger)) { _ in added.signal() }
+        _ = added.wait(timeout: .now() + 5)
+        waitUntil { pendingNotificationIdentifiers().contains(markerID) }
+
+        notificationCenter.removeAllPendingNotificationRequests()//always start from scratch...
+        waitUntil { !pendingNotificationIdentifiers().contains(markerID) }
+    }
+
+    private func pendingNotificationIdentifiers() -> Set<String> {
+        let done = DispatchSemaphore(value: 0)
+        var identifiers = Set<String>()
+        notificationCenter.getPendingNotificationRequests { requests in
+            identifiers = Set(requests.map { $0.identifier })
+            done.signal()
+        }
+        _ = done.wait(timeout: .now() + 5)
+        return identifiers
+    }
+
+    /// Checks the condition every 0.1 seconds, for up to 10 seconds.
+    private func waitUntil(_ condition: () -> Bool) {
+        let deadline = Date().addingTimeInterval(10)
+        while !condition() && Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+    }
+
     func scheduleSunriseNotifications() {
         amountOfNotificationsSet = 0
-        notificationCenter.removeAllPendingNotificationRequests()//always start from scratch...
+        removeAllPendingNotificationsAndWait()
+        // Always start from today. The calendars are reused between runs and the previous run left them weeks ahead,
+        // which skipped the first two weeks (e.g. all of Chanukah) whenever notifications were set more than once.
+        zmanimCalendar.workingDate = Date()
+        jewishCalendar.workingDate = zmanimCalendar.workingDate
 
         if zmanimCalendar.getSunriseBasedOnElevationSetting()?.timeIntervalSince1970 ?? Date().timeIntervalSince1970 < Date().timeIntervalSince1970 {// if after sunrise, skip today
             addOneDayToCalendars()
@@ -84,6 +133,7 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
             } else {
                 dateFormatter.dateFormat = "h:mm aa"
             }
+            dateFormatter.timeZone = timezone // show the tekufa in the location's time zone, like the zmanim notifications
             let backup = jewishCalendar.workingDate
             while jewishCalendar.getTekufaAsDate() == nil {
                 jewishCalendar.forward()
@@ -91,7 +141,7 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
             let tekufa = jewishCalendar.getTekufaAsDate()
             let beginTime = Date(timeIntervalSince1970: tekufa!.timeIntervalSince1970 - 1800) // half hour before earlier time
             let endTime = Date(timeIntervalSince1970: tekufa!.timeIntervalSince1970 + 1800) // half hour after later time
-            tekufaContent.body = "Tekufa ".localized() + hebrewDateFormatter.formatTekufaName(jewishCalendar: jewishCalendar).replace("Tekufas ", "").replace("תקופת ", "").localized() + " is today at ".localized() + dateFormatter.string(from: tekufa!) + ". Do not drink water from " + dateFormatter.string(from: beginTime) + " until ".localized() + dateFormatter.string(from: endTime)
+            tekufaContent.body = "Tekufa ".localized() + hebrewDateFormatter.formatTekufaName(jewishCalendar: jewishCalendar).replace("Tekufas ", "").replace("תקופת ", "").localized() + " is today at ".localized() + dateFormatter.string(from: tekufa!) + ". Do not drink water from ".localized() + dateFormatter.string(from: beginTime) + " until ".localized() + dateFormatter.string(from: endTime)
             jewishCalendar.workingDate = backup
             
             let tekufaTrigger = UNCalendarNotificationTrigger(dateMatching: Calendar.current.dateComponents([.year,.month,.day,.hour,.minute,.second], from: tekufa?.addingTimeInterval(-1800) ?? Date()), repeats: false)
@@ -110,6 +160,7 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
             } else {
                 dateFormatter.dateFormat = "h:mm aa"
             }
+            dateFormatter.timeZone = timezone // show the tekufa in the location's time zone, like the zmanim notifications
             let backup = jewishCalendar.workingDate
             while jewishCalendar.getTekufaAsDate(shouldMinus21Minutes: true) == nil {
                 jewishCalendar.forward()
@@ -136,6 +187,7 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
             } else {
                 dateFormatter.dateFormat = "h:mm aa"
             }
+            dateFormatter.timeZone = timezone // show the tekufa in the location's time zone, like the zmanim notifications
             let backup = jewishCalendar.workingDate
             while jewishCalendar.getTekufaAsDate() == nil {
                 jewishCalendar.forward()
@@ -229,7 +281,7 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
             notificationCenter.setNotificationCategories([category])
 
             //same issue as described in scheduleDailyNotifications()
-            let trigger = UNCalendarNotificationTrigger(dateMatching: Calendar.current.dateComponents([.year,.month,.day,.hour,.minute,.second], from: zmanimCalendar.getTzeitHacochavim(defaults: defaults) ?? Date()), repeats: false)
+            let trigger = UNCalendarNotificationTrigger(dateMatching: Calendar.current.dateComponents([.year,.month,.day,.hour,.minute,.second], from: zmanimCalendar.getTzeitHacochavim(defaults: defaults) ?? zmanimCalendar.getSunsetBasedOnElevationSetting() ?? zmanimCalendar.getSolarMidnight() ?? Date()), repeats: false) // in white nights there may be no tzeit or sunset: fall back to sunset, then solar midnight
 
             let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: trigger)
             notificationCenter.add(request)
@@ -267,7 +319,7 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
         contentBarech.subtitle = locationName
         contentBarech.body = "Tonight we start saying Barech Aleinu!".localized()
 
-        let triggerBarech = UNCalendarNotificationTrigger(dateMatching: Calendar.current.dateComponents([.year,.month,.day,.hour,.minute,.second], from: zmanimCalendar.getSunsetBasedOnElevationSetting() ?? Date()), repeats: false)
+        let triggerBarech = UNCalendarNotificationTrigger(dateMatching: Calendar.current.dateComponents([.year,.month,.day,.hour,.minute,.second], from: zmanimCalendar.getSunsetBasedOnElevationSetting() ?? zmanimCalendar.getSunTransit() ?? Date()), repeats: false) // no sunset during polar night: use solar noon
 
         let request = UNNotificationRequest(identifier: "BarechAleinuNotification", content: contentBarech, trigger: triggerBarech)
         notificationCenter.add(request)
@@ -282,12 +334,14 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
             if zmanimCalendar.getSunriseBasedOnElevationSetting()?.timeIntervalSince1970 ?? Date().timeIntervalSince1970 < Date().timeIntervalSince1970 {// if after sunrise, skip today
                 addOneDayToCalendars()
             }
-            //we already scheduled for 14 days, so advance the dates 15/16 days
-            zmanimCalendar.workingDate = zmanimCalendar.workingDate.advanced(by: 86400 * 15)
+            //we already scheduled for 14 days, so continue from the 15th day
+            zmanimCalendar.workingDate = zmanimCalendar.workingDate.advanced(by: 86400 * 14)
             jewishCalendar.workingDate = zmanimCalendar.workingDate
-            while amountOfNotificationsSet != amountOfPossibleNotifications {
+            var daysChecked = 0
+            while amountOfNotificationsSet < amountOfPossibleNotifications && daysChecked < maxDaysToLookAhead {
                 scheduleDailyNotification()
                 addOneDayToCalendars()
+                daysChecked += 1
             }
             return
         }
@@ -326,17 +380,23 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
             if zmanimCalendar.getSunriseBasedOnElevationSetting()?.timeIntervalSince1970 ?? Date().timeIntervalSince1970 < Date().timeIntervalSince1970 {// if after sunrise, skip today
                 addOneDayToCalendars()
             }
-            //we already scheduled for 14 days, so advance the date by 15 days
-            zmanimCalendar.workingDate = zmanimCalendar.workingDate.advanced(by: 86400 * 15)
+            //we already scheduled for 14 days, so continue from the 15th day
+            zmanimCalendar.workingDate = zmanimCalendar.workingDate.advanced(by: 86400 * 14)
             jewishCalendar.workingDate = zmanimCalendar.workingDate
-            while amountOfNotificationsSet != amountOfPossibleNotifications {
+            var daysChecked = 0
+            while amountOfNotificationsSet < amountOfPossibleNotifications && daysChecked < maxDaysToLookAhead {
                 scheduleDailyNotification()
                 addOneDayToCalendars()
+                daysChecked += 1
             }
             return
         }
         let isHebrew = defaults.bool(forKey: "isZmanimInHebrew")
-        while amountOfNotificationsSet <= amountOfPossibleNotifications {
+        var daysChecked = 0
+        // Stop after a year even if we did not fill every slot. Some choices can never (or rarely) produce a notification,
+        // e.g. only "Shabbat Ends" with notifications on Shabbat turned off, and this loop would otherwise never end.
+        while amountOfNotificationsSet <= amountOfPossibleNotifications && daysChecked < maxDaysToLookAhead {
+            daysChecked += 1
             var zmanim: Array<ZmanListEntry> = []
             zmanim = ZmanimFactory.addZmanim(list: zmanim, defaults: defaults, zmanimCalendar: zmanimCalendar, jewishCalendar: jewishCalendar)
             for zmanEntry in zmanim {
@@ -352,7 +412,7 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
                     } else {
                         zmanContent.body = zmanEntry.title + " is at " + zmanTimeFormatter.string(from: zman ?? Date())
                     }
-                    if amountOfNotificationsSet == amountOfPossibleNotifications - 1 {// if this is the last notification being set
+                    if amountOfNotificationsSet == amountOfPossibleNotifications {// if this is the last notification being set
                         zmanContent.body = zmanContent.body.appending(" / Last notification until the app is opened again.".localized())
                     }
 
@@ -390,10 +450,29 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
 
     // MARK: - Helper methods
 
+    /// Reschedules all notifications. Safe to call from any thread: it returns right away and does the work on a background queue.
     func initializeLocationObjectsAndSetNotifications() {
-        guard !notificationsAreBeingSet else { return }
-        notificationsAreBeingSet = true
-        
+        workQueue.async { [self] in
+            if notificationsAreBeingSet {
+                rerunRequested = true // pick up the newest settings once the current run finishes
+                return
+            }
+            notificationsAreBeingSet = true
+            setNotificationsOnWorkQueue()
+        }
+    }
+
+    /// Called on the work queue when a run is done.
+    private func finishSettingNotifications() {
+        notificationsAreBeingSet = false
+        if rerunRequested {
+            rerunRequested = false
+            notificationsAreBeingSet = true
+            setNotificationsOnWorkQueue()
+        }
+    }
+
+    private func setNotificationsOnWorkQueue() {
         zmanimCalendar.astronomicalCalculator = SPACalculator()
         if defaults.bool(forKey: "useAdvanced") {
             setLocation(defaultsLN: "advancedLN", defaultsLat: "advancedLat", defaultsLong: "advancedLong", defaultsTimezone: "advancedTimezone")
@@ -410,26 +489,27 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
         } else if defaults.bool(forKey: "useZipcode") {
             setLocation(defaultsLN: "locationName", defaultsLat: "lat", defaultsLong: "long", defaultsTimezone: "timezone")
         } else {
-            let concurrentQueue = DispatchQueue(label: "notifiications", attributes: .concurrent)
-            LocationManagerForNotifications.shared.getUserLocationForNotifications {
-                location in concurrentQueue.async { [self] in
-                    lat = location.coordinate.latitude
-                    long = location.coordinate.longitude
-                    timezone = TimeZone.current
-                    zmanimCalendar.useElevation = defaults.bool(forKey: "useElevation")
-                    zmanimCalendar.geoLocation = GeoLocation(locationName: locationName, latitude: lat, longitude: long, elevation: elevation, timeZone: timezone)
-                    LocationManagerForNotifications.shared.resolveLocationNameForNotifications(with: location) { [self] locationName in
-                        self.locationName = locationName ?? ""
-                        zmanimCalendar.geoLocation.locationName = self.locationName
-                        resolveElevation()
-                        zmanimCalendar.geoLocation.elevation = self.elevation
-                        jewishCalendar = JewishCalendar(workingDate: Date(), timezone: timezone)
-                        jewishCalendar.inIsrael = defaults.bool(forKey: "inIsrael")
-                        jewishCalendar.useModernHolidays = true
-                        self.scheduleSunriseNotifications() // always call this first as it removes all previously set notifications
-                        self.scheduleSunsetNotifications()
-                        self.scheduleZmanimNotifications()
-                        self.notificationsAreBeingSet = false
+            // LocationManager answers every caller (the main screen and notifications can ask at the same time) on the main thread,
+            // so the callbacks hop back to the work queue for the actual scheduling.
+            LocationManager.shared.getUserLocation { location in
+                self.workQueue.async { [self] in
+                    guard let location else {
+                        // No live location: fall back to the last one the main screen found, so notifications still get rescheduled.
+                        if let saved = Self.lastDeviceLocation() {
+                            print("Could not get the location for notifications, using the last saved device location")
+                            scheduleForCurrentLocation(latitude: saved.latitude, longitude: saved.longitude, timeZone: saved.timeZone, locationName: saved.name)
+                        } else {
+                            print("Could not get the location for notifications and none is saved. Skipping until the app opens again")
+                            finishSettingNotifications()
+                        }
+                        return
+                    }
+                    LocationManager.shared.resolveShortLocationName(with: location) { locationName in
+                        self.workQueue.async { [self] in
+                            // If the name lookup failed, reuse the saved name when we are still in the same place.
+                            let name = locationName ?? Self.savedDeviceLocationName(near: location) ?? ""
+                            scheduleForCurrentLocation(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude, timeZone: TimeZone.current, locationName: name)
+                        }
                     }
                 }
             }
@@ -437,7 +517,8 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
         }
         zmanimCalendar.geoLocation = GeoLocation(locationName: locationName, latitude: lat, longitude: long, elevation: elevation, timeZone: timezone)
         zmanimCalendar.useElevation = defaults.bool(forKey: "useElevation")
-        if !defaults.bool(forKey: "hasShownVSNotification") {
+        scheduleSunriseNotifications()// always call this first as it removes all previously set notifications
+        if !defaults.bool(forKey: "hasShownVSNotification") { // added after the clearing above so it is not removed with the old notifications
             let content = UNMutableNotificationContent()
             content.title = "Setup Visible Sunrise".localized()
             content.sound = .default
@@ -448,12 +529,61 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
             notificationCenter.add(request)
             defaults.set(true, forKey: "hasShownVSNotification")
         }
-        scheduleSunriseNotifications()// always call this first as it removes all previously set notifications
         scheduleSunsetNotifications()
         scheduleZmanimNotifications()
-        notificationsAreBeingSet = false
+        finishSettingNotifications()
     }
         
+    /// Keys for the last device location the main screen found. Used when notifications cannot get a live location.
+    static let lastDeviceLatKey = "lastDeviceLat"
+    static let lastDeviceLongKey = "lastDeviceLong"
+    static let lastDeviceNameKey = "lastDeviceLocationName"
+    static let lastDeviceTimezoneKey = "lastDeviceTimezone"
+
+    /// Saves the device location so notifications can still be scheduled later if a live location is not available.
+    static func saveLastDeviceLocation(latitude: Double, longitude: Double, timeZone: TimeZone, name: String) {
+        let defaults = UserDefaults.getMyUserDefaults()
+        defaults.set(latitude, forKey: lastDeviceLatKey)
+        defaults.set(longitude, forKey: lastDeviceLongKey)
+        defaults.set(timeZone.identifier, forKey: lastDeviceTimezoneKey)
+        defaults.set(name, forKey: lastDeviceNameKey)
+    }
+
+    static func lastDeviceLocation() -> (latitude: Double, longitude: Double, timeZone: TimeZone, name: String)? {
+        let defaults = UserDefaults.getMyUserDefaults()
+        guard defaults.object(forKey: lastDeviceLatKey) != nil, defaults.object(forKey: lastDeviceLongKey) != nil else {
+            return nil
+        }
+        let timeZone = TimeZone(identifier: defaults.string(forKey: lastDeviceTimezoneKey) ?? "") ?? TimeZone.current
+        return (defaults.double(forKey: lastDeviceLatKey), defaults.double(forKey: lastDeviceLongKey), timeZone, defaults.string(forKey: lastDeviceNameKey) ?? "")
+    }
+
+    /// The saved device location's name, if it is within 5 km of this location (still the same place). Used when looking up the name fails.
+    static func savedDeviceLocationName(near location: CLLocation) -> String? {
+        guard let saved = lastDeviceLocation(), !saved.name.isEmpty else { return nil }
+        let savedLocation = CLLocation(latitude: saved.latitude, longitude: saved.longitude)
+        return savedLocation.distance(from: location) < 5000 ? saved.name : nil
+    }
+
+    /// Runs on the work queue: sets up the calendars for the device location and schedules everything.
+    private func scheduleForCurrentLocation(latitude: Double, longitude: Double, timeZone: TimeZone, locationName: String) {
+        lat = latitude
+        long = longitude
+        timezone = timeZone
+        self.locationName = locationName
+        zmanimCalendar.useElevation = defaults.bool(forKey: "useElevation")
+        zmanimCalendar.geoLocation = GeoLocation(locationName: locationName, latitude: lat, longitude: long, elevation: elevation, timeZone: timezone)
+        resolveElevation()
+        zmanimCalendar.geoLocation.elevation = elevation
+        jewishCalendar = JewishCalendar(workingDate: Date(), timezone: timezone)
+        jewishCalendar.inIsrael = defaults.bool(forKey: "inIsrael")
+        jewishCalendar.useModernHolidays = true
+        scheduleSunriseNotifications() // always call this first as it removes all previously set notifications
+        scheduleSunsetNotifications()
+        scheduleZmanimNotifications()
+        finishSettingNotifications()
+    }
+
     func setLocation(defaultsLN:String, defaultsLat:String, defaultsLong:String, defaultsTimezone:String) {
         locationName = defaults.string(forKey: defaultsLN) ?? ""
         lat = defaults.double(forKey: defaultsLat)
@@ -533,7 +663,7 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
             }
             group.leave()
         }
-        group.notify(queue: .main) {
+        group.notify(queue: workQueue) {
             if e1 > 0 {
                 intArray.append(e1)
             } else {
@@ -549,10 +679,12 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
             } else {
                 e3 = 0
             }
-            var count = Double(intArray.count)
-            if count == 0 {
-                count = 1 //edge case
+            if intArray.isEmpty {
+                // Every source failed (offline, or GeoNames refused the request). Keep the current elevation and do not
+                // save anything, so we try again next time instead of storing 0 for this location forever.
+                return
             }
+            let count = Double(intArray.count)
             let text = String(Double(e1 + e2 + e3) / Double(count))
             self.elevation = Double(text) ?? 0
             self.defaults.set(self.elevation, forKey: "elevation" + self.locationName)

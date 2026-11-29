@@ -9,6 +9,7 @@ import Foundation
 import SwiftUI
 import KosherSwift
 import SunCalc
+import CoreLocation
 
 let defaults = UserDefaults.standard // user defaults do not get brought over from the main iOS app, so no suiteID will help
 var timezone: TimeZone = TimeZone.current.corrected()
@@ -17,112 +18,82 @@ var nextUpcomingZman: ZmanListEntry? = nil
 var zmanimCalendar: ComprehensiveZmanimCalendar = ComprehensiveZmanimCalendar()
 var jewishCalendar: JewishCalendar = JewishCalendar()
 
+/// Reports where the next zman's row is on screen, so the full-screen view can shrink into it.
+private struct UpcomingRowFrameKey: PreferenceKey {
+    static var defaultValue: CGRect = .zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        let next = nextValue()
+        if next != .zero { value = next }
+    }
+}
+
 struct ContentView: View {
     @State private var zmanimList: [ZmanListEntry] = []
     @StateObject private var settings = InterfaceController()
-    @State private var userHasNotPressed = true
-    @State private var upcomingZman: ZmanListEntry? = nil
-    
-//    var initialView: some View {// TODO fix this transition
-//        VStack {
-//            Spacer()
-//            HStack {
-//                Spacer()
-//                Text(upcomingZman?.title ?? "Test")
-//                Spacer()
-//                Text(upcomingZman?.zman?.format(defaults: defaults,
-//                                                    timezone: timezone,
-//                                                    secondTreatment: (nextUpcomingZman != nil ? nextUpcomingZman!.secondTreatment : .roundEarlier)) ?? "XX:XX")
-//                Spacer()
-//            }
-//            Spacer()
-//        }
-//        .frame(maxWidth: .infinity, maxHeight: .infinity)
-//        .contentShape(Rectangle())
-//        .background {
-//            Color.secondary// TODO fix background color
-//        }
-//        .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global).onEnded { value in
-//            withAnimation(.smooth, {
-//                userHasNotPressed = false
-//            })
-//        })
-//        .onTapGesture {
-//            withAnimation(.smooth, {
-//                userHasNotPressed = false
-//            })
-//        }
-//        .onAppear {
-//            getZmanimCalendarWithLocation { complexZmanimCalendar in
-//                zmanimCalendar = complexZmanimCalendar
-//                zmanimCalendar.useElevation = defaults.bool(forKey: "useElevation")
-//                jewishCalendar.inIsrael = defaults.bool(forKey: "inIsrael")
-//                timezone = complexZmanimCalendar.geoLocation.timeZone
-//                userChosenDate = Date()
-//                syncCalendarDates()
-//                setNextUpcomingZman()
-//                upcomingZman = nextUpcomingZman
-//                zmanimList = updateZmanimList()
-//            }
-//        }
-//    }
-    
+    @Environment(\.scenePhase) private var scenePhase
+
+    /// Like the Wear OS app: the next zman first fills the screen, and the first scroll, crown turn or tap shrinks it into its row in the list.
+    @State private var showFullScreenZman = false
+    @State private var fullScreenCollapsing = false
+    @State private var upcomingRowFrame: CGRect = .zero
+    @State private var crownValue = 0.0
+    @FocusState private var fullScreenFocused: Bool
+    @State private var lastTimeUserWasInApp = Date()
+    @State private var nextZmanTimer: Timer?
+
+    /// The background of the next zman, both full screen and as a row (like the dark gray chip on Wear OS).
+    private let highlightColor = Color(white: 0.22)
+    /// How long the full-screen view takes to shrink into its row.
+    private let collapseDuration = 0.4
+
     var body: some View {
-        NavigationStack {
-            ScrollViewReader { proxy in
-                List {
-                    ForEach(zmanimList, id: \.title) { zmanTime in
-                        HStack {
-                            if !zmanTime.type.isZman {
-                                Spacer()
-                                Text(zmanTime.title)
-                                    .multilineTextAlignment(.center)
-                                Spacer()
-                            } else {// zmanim
-                                if zmanTime.zman != nil {
-                                    if defaults.bool(forKey: "isZmanimInHebrew") {
-                                        if zmanTime.zman == nextUpcomingZman?.zman {
-                                            Text(zmanTime.zman!.format(defaults: defaults, timezone: timezone, secondTreatment: zmanTime.secondTreatment)).bold().underline()
-                                            Spacer()
-                                            Text(zmanTime.title).bold().underline()
-                                        } else {
-                                            Text(zmanTime.zman!.format(defaults: defaults, timezone: timezone, secondTreatment: zmanTime.secondTreatment))
-                                            Spacer()
-                                            Text(zmanTime.title)
-                                        }
-                                    } else {
-                                        if zmanTime.zman == nextUpcomingZman?.zman {
-                                            Text(zmanTime.title).bold().underline()
-                                            Spacer()
-                                            Text(zmanTime.zman!.format(defaults: defaults, timezone: timezone, secondTreatment: zmanTime.secondTreatment)).bold().underline()
-                                        } else {
-                                            Text(zmanTime.title)
-                                            Spacer()
-                                            Text(zmanTime.zman!.format(defaults: defaults, timezone: timezone, secondTreatment: zmanTime.secondTreatment))
-                                        }
-                                    }
-                                }
-                            }
+        ZStack {
+            NavigationStack {
+                ScrollViewReader { proxy in
+                    List {
+                        ForEach(zmanimList, id: \.title) { zmanTime in
+                            row(for: zmanTime)
+                                .id(zmanTime.zman?.timeIntervalSince1970)
+                                .listRowBackground(isUpcoming(zmanTime) ? rowHighlight : nil)
                         }
-                        .id(zmanTime.zman?.timeIntervalSince1970)
+                    }
+                    .onChange(of: zmanimList, {
+                        proxy.scrollTo(nextUpcomingZman?.zman?.timeIntervalSince1970, anchor: .center)
+                    })
+                    .overlay {
+                        if zmanimList.isEmpty {
+                            // Only when there is no location yet (first launch with no GPS fix): say so instead of showing a blank screen.
+                            VStack(spacing: 8) {
+                                ProgressView()
+                                Text("Getting your location…")
+                                    .multilineTextAlignment(.center)
+                                Text("Make sure location access is on for this app.")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                                    .multilineTextAlignment(.center)
+                            }
+                            .padding()
+                        }
                     }
                 }
-                .onChange(of: zmanimList, {
-                    proxy.scrollTo(nextUpcomingZman?.zman?.timeIntervalSince1970, anchor: .center)
-                })
+                .navigationTitle(settings.description)
+                .toolbar {
+                    ToolbarItemGroup(placement: .topBarLeading) {
+                        Button(action: { changeDay(by: -1) }) {
+                            Image(systemName: "chevron.left")
+                        }
+                    }
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        Button(action: { changeDay(by: 1) }) {
+                            Image(systemName: "chevron.right")
+                        }
+                    }
+                }
             }
-            .navigationTitle(settings.description)
-            .toolbar {
-                ToolbarItemGroup(placement: .topBarLeading) {
-                    Button(action: { changeDay(by: -1) }) {
-                        Image(systemName: "chevron.left")
-                    }
-                }
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button(action: { changeDay(by: 1) }) {
-                        Image(systemName: "chevron.right")
-                    }
-                }
+            .onPreferenceChange(UpcomingRowFrameKey.self) { upcomingRowFrame = $0 }
+
+            if showFullScreenZman, let upcoming = nextUpcomingZman {
+                fullScreenZman(upcoming)
             }
         }
         .onChange(of: settings.hash, {
@@ -134,25 +105,187 @@ struct ContentView: View {
                 timezone = complexZmanimCalendar.geoLocation.timeZone
                 setNextUpcomingZman()
                 zmanimList = updateZmanimList()
+                scheduleNextZmanTimer()
             }
         })
         .onAppear {
-            getZmanimCalendarWithLocation { complexZmanimCalendar in
-                // Once the complex zmanim calendar is obtained,
-                // update the zmanimList using the data obtained with the current date
-                zmanimCalendar = complexZmanimCalendar
-                zmanimCalendar.astronomicalCalculator = SPACalculator()
-                zmanimCalendar.useElevation = defaults.bool(forKey: "useElevation")
-                jewishCalendar.inIsrael = defaults.bool(forKey: "inIsrael")
-                timezone = complexZmanimCalendar.geoLocation.timeZone
-                userChosenDate = Date()
-                syncCalendarDates()
-                setNextUpcomingZman()
-                zmanimList = updateZmanimList()
+            loadToday()
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            switch newPhase {
+            case .active:
+                // Same as Wear OS: after more than two minutes away, go back to today and show the next zman full screen again.
+                if Date().timeIntervalSince(lastTimeUserWasInApp) > 120 {
+                    loadToday()
+                }
+            case .background, .inactive:
+                lastTimeUserWasInApp = Date()
+            @unknown default:
+                break
             }
         }
     }
-    
+
+    // MARK: - Rows
+
+    private func isUpcoming(_ entry: ZmanListEntry) -> Bool {
+        entry.type.isZman && entry.zman != nil && entry.zman == nextUpcomingZman?.zman
+    }
+
+    /// The gray background of the next zman's row. It also measures the row, so the full-screen view knows where to shrink to.
+    private var rowHighlight: some View {
+        RoundedRectangle(cornerRadius: 12)
+            .fill(highlightColor)
+            .background(GeometryReader { geometry in
+                Color.clear.preference(key: UpcomingRowFrameKey.self, value: geometry.frame(in: .global))
+            })
+    }
+
+    @ViewBuilder
+    private func row(for zmanTime: ZmanListEntry) -> some View {
+        HStack {
+            if !zmanTime.type.isZman {
+                Spacer()
+                Text(zmanTime.title)
+                    .multilineTextAlignment(.center)
+                Spacer()
+            } else if let zman = zmanTime.zman {
+                zmanRowContent(title: zmanTime.title, time: formatted(zman, zmanTime), upcoming: isUpcoming(zmanTime))
+            }
+        }
+    }
+
+    private func formatted(_ zman: Date, _ entry: ZmanListEntry) -> String {
+        zman.format(defaults: defaults, timezone: timezone, secondTreatment: entry.secondTreatment)
+    }
+
+    /// Title and time in one row, in the order the user chose (time first for Hebrew).
+    @ViewBuilder
+    private func zmanRowContent(title: String, time: String, upcoming: Bool) -> some View {
+        let titleText = Text(title).fontWeight(upcoming ? .bold : .regular)
+        let timeText = Text(time).fontWeight(upcoming ? .bold : .regular)
+        if defaults.bool(forKey: "isZmanimInHebrew") {
+            timeText
+            Spacer()
+            titleText
+        } else {
+            titleText
+            Spacer()
+            timeText
+        }
+    }
+
+    // MARK: - Full-screen next zman
+
+    private func fullScreenZman(_ upcoming: ZmanListEntry) -> some View {
+        GeometryReader { screen in
+            let fullScreen = screen.frame(in: .global)
+            // Shrink into the row if we know where it is. Otherwise (e.g. the next zman is tomorrow's) shrink toward the middle and fade.
+            let rowKnown = upcomingRowFrame != .zero
+            let target = fullScreenCollapsing
+                ? (rowKnown ? upcomingRowFrame : CGRect(x: fullScreen.midX - 40, y: fullScreen.midY - 20, width: 80, height: 40))
+                : fullScreen
+            let time = upcoming.zman.map { formatted($0, upcoming) } ?? "XX:XX"
+
+            ZStack {
+                RoundedRectangle(cornerRadius: fullScreenCollapsing ? 12 : 40)
+                    .fill(highlightColor)
+
+                // Full-screen layout: fades out as it shrinks.
+                VStack(spacing: 6) {
+                    Text(upcoming.title)
+                        .font(.title3)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(3)
+                        .minimumScaleFactor(0.6)
+                    Text(time)
+                        .font(.system(size: 34, weight: .semibold, design: .rounded))
+                        .minimumScaleFactor(0.5)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 16)
+                .opacity(fullScreenCollapsing ? 0 : 1)
+
+                // Row layout: fades in, so the shape lands looking like the row under it.
+                HStack {
+                    zmanRowContent(title: upcoming.title, time: time, upcoming: true)
+                }
+                .padding(.horizontal, 10)
+                .opacity(fullScreenCollapsing ? 1 : 0)
+            }
+            .frame(width: target.width, height: target.height)
+            .position(x: target.midX - fullScreen.minX, y: target.midY - fullScreen.minY)
+            .opacity(fullScreenCollapsing && !rowKnown ? 0 : 1)
+        }
+        .ignoresSafeArea()
+        .contentShape(Rectangle())
+        .onTapGesture { collapseFullScreenZman() }
+        .gesture(DragGesture(minimumDistance: 4).onChanged { _ in collapseFullScreenZman() })
+        .focusable()
+        .focused($fullScreenFocused)
+        .digitalCrownRotation($crownValue)
+        .onChange(of: crownValue) { collapseFullScreenZman() }
+        .onAppear { fullScreenFocused = true }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint(Text("Shows all zmanim"))
+    }
+
+    private func collapseFullScreenZman() {
+        guard showFullScreenZman, !fullScreenCollapsing else { return }
+        withAnimation(.easeInOut(duration: collapseDuration)) {
+            fullScreenCollapsing = true
+        } completion: {
+            showFullScreenZman = false
+            fullScreenCollapsing = false
+        }
+    }
+
+    private func presentFullScreenZman() {
+        guard nextUpcomingZman?.zman != nil else { return }
+        fullScreenCollapsing = false
+        showFullScreenZman = true
+    }
+
+    // MARK: - Data
+
+    /// Loads today's zmanim and shows the next one full screen.
+    private func loadToday() {
+        getZmanimCalendarWithLocation { complexZmanimCalendar in
+            // Once the complex zmanim calendar is obtained,
+            // update the zmanimList using the data obtained with the current date
+            zmanimCalendar = complexZmanimCalendar
+            zmanimCalendar.astronomicalCalculator = SPACalculator()
+            zmanimCalendar.useElevation = defaults.bool(forKey: "useElevation")
+            jewishCalendar.inIsrael = defaults.bool(forKey: "inIsrael")
+            timezone = complexZmanimCalendar.geoLocation.timeZone
+            userChosenDate = Date()
+            syncCalendarDates()
+            setNextUpcomingZman()
+            zmanimList = updateZmanimList()
+            presentFullScreenZman()
+            scheduleNextZmanTimer()
+            lastTimeUserWasInApp = Date()
+        }
+    }
+
+    /// When the next zman passes, move on to the one after it and show it full screen again (like Wear OS).
+    private func scheduleNextZmanTimer() {
+        nextZmanTimer?.invalidate()
+        // If there is no upcoming zman (e.g. polar day/night), check again in an hour.
+        let seconds = nextUpcomingZman?.zman.map { max(0, $0.timeIntervalSinceNow) } ?? 3600
+        nextZmanTimer = Timer.scheduledTimer(withTimeInterval: seconds + 1, repeats: false) { _ in
+            DispatchQueue.main.async {
+                setNextUpcomingZman()
+                zmanimList = updateZmanimList()
+                if Calendar.current.isDateInToday(userChosenDate) {
+                    presentFullScreenZman()
+                }
+                scheduleNextZmanTimer()
+            }
+        }
+    }
+
     func changeDay(by amount: Int) {
         userChosenDate = Calendar.current.date(byAdding: .day, value: amount, to: userChosenDate) ?? Date()
         syncCalendarDates()
@@ -633,34 +766,43 @@ func getZmanimCalendarWithLocation(completion: @escaping (ComprehensiveZmanimCal
         locationName = defaults.string(forKey: "locationName") ?? ""
         lat = defaults.double(forKey: "lat")
         long = defaults.double(forKey: "long")
-        timezone = TimeZone.init(identifier: defaults.string(forKey: "timezone")!)!
+        timezone = TimeZone(identifier: defaults.string(forKey: "timezone") ?? "") ?? TimeZone.current // may be missing or empty
     } else {
-        let concurrentQueue = DispatchQueue(label: "watch", attributes: .concurrent)
-
-        return LocationManager.shared.getUserLocation {
-            location in concurrentQueue.async {
-                if location != nil {
-                    lat = location!.coordinate.latitude
-                    long = location!.coordinate.longitude
-                    timezone = TimeZone.current
-                    LocationManager.shared.resolveLocationName(with: location!) { name in
-                        locationName = name ?? ""
-                        if defaults.object(forKey: "elevation" + locationName) != nil {//if we have been here before, use the elevation saved for this location
-                            elevation = defaults.double(forKey: "elevation" + locationName)
-                        } else {//we have never been here before, get the elevation from online
-                            elevation = 0//undo any previous values
-                        }
-                        if locationName.isEmpty {
-                            locationName = "Lat: " + String(lat) + " Long: " + String(long)
-                            if defaults.bool(forKey: "setElevationToLastKnownLocation") {
-                                elevation = defaults.double(forKey: "elevation" + (defaults.string(forKey: "lastKnownLocation") ?? ""))
-                            }
-                        }
-                        completion(ComprehensiveZmanimCalendar(location: GeoLocation(locationName: locationName, latitude: lat, longitude: long, elevation: elevation, timeZone: timezone.corrected())))
+        // Show the last device location right away, so the screen is never empty while waiting for a fix (or if none comes),
+        // then show the live location when it arrives.
+        let saved = lastWatchDeviceLocation()
+        if let saved {
+            DispatchQueue.main.async {
+                completion(watchCalendar(locationName: saved.name, lat: saved.lat, long: saved.long, timezone: saved.timezone))
+            }
+        }
+        LocationManager.shared.getUserLocation { location in
+            guard let location else {
+                // Nothing saved yet either: try again later, unless the user turned location access off (then it can never work).
+                let status = LocationManager.shared.manager.authorizationStatus
+                if saved == nil && status != .denied && status != .restricted {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + LocationManager.timeout) {
+                        getZmanimCalendarWithLocation(completion: completion)
                     }
+                }
+                return
+            }
+            LocationManager.shared.resolveLocationName(with: location) { name in
+                let lat = location.coordinate.latitude
+                let long = location.coordinate.longitude
+                // If the name lookup failed but we are still at the saved spot, keep its name.
+                var locationName = name ?? ""
+                if locationName.isEmpty, let saved, CLLocation(latitude: saved.lat, longitude: saved.long).distance(from: location) < 5000 {
+                    locationName = saved.name
+                }
+                saveWatchDeviceLocation(name: locationName, lat: lat, long: long, timezone: TimeZone.current)
+                // The screen's state may only be changed on the main thread.
+                DispatchQueue.main.async {
+                    completion(watchCalendar(locationName: locationName, lat: lat, long: long, timezone: TimeZone.current))
                 }
             }
         }
+        return
     }
     if defaults.object(forKey: "elevation" + locationName) != nil {//if we have been here before, use the elevation saved for this location
         elevation = defaults.double(forKey: "elevation" + locationName)
@@ -674,6 +816,36 @@ func getZmanimCalendarWithLocation(completion: @escaping (ComprehensiveZmanimCal
         }
     }
     completion(ComprehensiveZmanimCalendar(location: GeoLocation(locationName: locationName, latitude: lat, longitude: long, elevation: elevation, timeZone: timezone.corrected())))
+}
+
+/// Builds the calendar for a place, with the elevation saved for it (or the last known location's, if the name is unknown).
+private func watchCalendar(locationName: String, lat: Double, long: Double, timezone: TimeZone) -> ComprehensiveZmanimCalendar {
+    var locationName = locationName
+    var elevation = 0.0
+    if defaults.object(forKey: "elevation" + locationName) != nil {//if we have been here before, use the elevation saved for this location
+        elevation = defaults.double(forKey: "elevation" + locationName)
+    }
+    if locationName.isEmpty {
+        locationName = "Lat: " + String(lat) + " Long: " + String(long)
+        if defaults.bool(forKey: "setElevationToLastKnownLocation") {
+            elevation = defaults.double(forKey: "elevation" + (defaults.string(forKey: "lastKnownLocation") ?? ""))
+        }
+    }
+    return ComprehensiveZmanimCalendar(location: GeoLocation(locationName: locationName, latitude: lat, longitude: long, elevation: elevation, timeZone: timezone.corrected()))
+}
+
+/// The last device location the watch found, used while waiting for a new one.
+private func lastWatchDeviceLocation() -> (name: String, lat: Double, long: Double, timezone: TimeZone)? {
+    guard defaults.object(forKey: "watchLastDeviceLat") != nil else { return nil }
+    let timezone = TimeZone(identifier: defaults.string(forKey: "watchLastDeviceTimezone") ?? "") ?? TimeZone.current
+    return (defaults.string(forKey: "watchLastDeviceName") ?? "", defaults.double(forKey: "watchLastDeviceLat"), defaults.double(forKey: "watchLastDeviceLong"), timezone)
+}
+
+private func saveWatchDeviceLocation(name: String, lat: Double, long: Double, timezone: TimeZone) {
+    defaults.set(name, forKey: "watchLastDeviceName")
+    defaults.set(lat, forKey: "watchLastDeviceLat")
+    defaults.set(long, forKey: "watchLastDeviceLong")
+    defaults.set(timezone.identifier, forKey: "watchLastDeviceTimezone")
 }
 
 #Preview {
