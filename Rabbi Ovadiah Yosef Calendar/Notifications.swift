@@ -608,6 +608,7 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
             }
         } else {//we have never been here before, get the elevation from online
             if self.defaults.bool(forKey: "useElevation") {
+                self.elevation = 0 // not the previous location's elevation; the notifications are set again once the lookup finishes
                 self.getElevationFromOnline()
             } else {
                 self.elevation = 0//undo any previous values
@@ -692,6 +693,7 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
             let text = String(Double(e1 + e2 + e3) / Double(count))
             self.elevation = Double(text) ?? 0
             self.defaults.set(self.elevation, forKey: "elevation" + self.locationName)
+            self.initializeLocationObjectsAndSetNotifications()
         }
     }
     
