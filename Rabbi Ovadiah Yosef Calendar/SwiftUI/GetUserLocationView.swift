@@ -121,23 +121,24 @@ struct GetiOS17PlusUserLocationView: View {
                         let coordinate = CLLocationCoordinate2D(latitude: location?.latitude ?? 0, longitude: location?.longitude ?? 0)
                         lat = coordinate.latitude
                         long = coordinate.longitude
-                        LocationManager.shared.resolveLocationName(with: CLLocation(latitude: lat, longitude: long)) { [self] locationName in
-                            self.locationName = locationName ?? ""
-                            CLGeocoder().geocodeAddressString(self.locationName, in: nil, preferredLocale: .current, completionHandler: { [self] i, j in
-                                if i?.first?.timeZone != nil {
-                                    self.timezone = (i?.first?.timeZone)!
-                                }
-                                defaults.setValue(true, forKey: "useAdvanced")
-                                defaults.setValue(false, forKey: "useZipcode")
-                                useLocation(location1: false, location2: false, location3: false, location4: false, location5: false)
-                                defaults.setValue(self.locationName, forKey: "advancedLN")
-                                defaults.setValue(lat, forKey: "advancedLat")
-                                defaults.setValue(long, forKey: "advancedLong")
-                                defaults.setValue(timezone.identifier, forKey: "advancedTimezone")
-                                withAnimation {
-                                    position = .item(MKMapItem(placemark: .init(coordinate: coordinate)))
-                                }
-                            })
+                        LocationManager.shared.reversePlacemark(for: CLLocation(latitude: lat, longitude: long)) { [self] place in
+                            guard let place, let placeTimezone = place.timeZone else {
+                                lat = 0
+                                long = 0
+                                return
+                            }
+                            self.locationName = LocationManager.formatName(place)
+                            self.timezone = placeTimezone
+                            defaults.setValue(true, forKey: "useAdvanced")
+                            defaults.setValue(false, forKey: "useZipcode")
+                            useLocation(location1: false, location2: false, location3: false, location4: false, location5: false)
+                            defaults.setValue(self.locationName, forKey: "advancedLN")
+                            defaults.setValue(lat, forKey: "advancedLat")
+                            defaults.setValue(long, forKey: "advancedLong")
+                            defaults.setValue(timezone.identifier, forKey: "advancedTimezone")
+                            withAnimation {
+                                position = .item(MKMapItem(placemark: .init(coordinate: coordinate)))
+                            }
                         }
                         showRedSnackbar = true
                     })
