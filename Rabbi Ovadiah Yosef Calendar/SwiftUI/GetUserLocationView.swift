@@ -63,7 +63,7 @@ struct GetiOS17PlusUserLocationView: View {
     @State var AdvancedLat: String = ""
     @State var AdvancedLong: String = ""
     @State var AdvancedElevation: String = ""
-    @State var AdvancedTimezone: String = ""
+    @State var AdvancedTimezone: String = TimeZone.current.corrected().identifier
     
     @State var confirmPressed = false
     @State var showEmptyError = false
@@ -195,7 +195,7 @@ struct GetiOS17PlusUserLocationView: View {
             AdvancedLat = ""
             AdvancedLong = ""
             AdvancedElevation = ""
-            AdvancedTimezone = ""
+            AdvancedTimezone = TimeZone.current.corrected().identifier
         }
     }
     
@@ -541,7 +541,7 @@ struct GetiOS16MinusUserLocationView: View {
     @State var AdvancedLat: String = ""
     @State var AdvancedLong: String = ""
     @State var AdvancedElevation: String = ""
-    @State var AdvancedTimezone: String = ""
+    @State var AdvancedTimezone: String = TimeZone.current.corrected().identifier
     
     @State var confirmPressed = false
     @State var showEmptyError = false
@@ -651,7 +651,7 @@ struct GetiOS16MinusUserLocationView: View {
             AdvancedLat = ""
             AdvancedLong = ""
             AdvancedElevation = ""
-            AdvancedTimezone = ""
+            AdvancedTimezone = TimeZone.current.corrected().identifier
         }
     }
     
