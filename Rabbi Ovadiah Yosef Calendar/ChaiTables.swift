@@ -45,7 +45,7 @@ class ChaiTables {
             parsedTable.append(columns)
         }
         
-        if parsedTable.isEmpty || parsedTable.count == 1 {
+        guard parsedTable.indices.contains(day + 1), parsedTable[day + 1].indices.contains(month) else {
             return nil
         }
         
