@@ -43,6 +43,22 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
         notificationCenter.requestAuthorization(options: [.alert, .badge, .sound, .carPlay]) {(success, error) in}
     }
 
+    /// A trigger for an exact moment. Without a time zone the date components float, so after the phone changes time zone
+    /// (a flight) a notification fired at the same clock time in the new zone instead of at the zman.
+    private func trigger(at date: Date) -> UNCalendarNotificationTrigger {
+        var components = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+        components.timeZone = Calendar.current.timeZone
+        return UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+    }
+
+    /// The location's short time zone name (e.g. "EST" or "GMT+2"), so someone who has travelled can tell the time is not for where they are now.
+    private func timeZoneName(at date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "z"
+        formatter.timeZone = timezone
+        return formatter.string(from: date)
+    }
+
     fileprivate func scheduleDailyNotification() {
         let content = UNMutableNotificationContent()
         content.title = "Jewish Special Day".localized()
@@ -54,9 +70,9 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
         }
 
         //So... Ideally, I wanted to make the notifications like the android version that fires at sunrise/sunset everyday. But it seems like Apple/IOS does not not allow different trigger times for local notifications in the background. And apparently there is no way to run any code in the background while the app is closed. So there is no way to update the notifications unless the user interacts with the application. Best I can do is set the notifications in advanced for a week. Not what I wanted, but it'll have to do until Apple adds more options to local notifications or lets developers run background tasks/threads while the app is closed.
-        let trigger = UNCalendarNotificationTrigger(dateMatching: Calendar.current.dateComponents([.year,.month,.day,.hour,.minute,.second], from: zmanimCalendar.getSeaLevelSunrise() ?? zmanimCalendar.getSunTransit() ?? Date()), repeats: false) // no sunrise during polar day/night: use solar noon so it still fires that day
+        let notificationTrigger = trigger(at: zmanimCalendar.getSeaLevelSunrise() ?? zmanimCalendar.getSunTransit() ?? Date()) // no sunrise during polar day/night: use solar noon so it still fires that day
 
-        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: trigger)
+        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: notificationTrigger)
         if content.body != "Today is ".localized() {//avoid scheduling notifications that are not going to be displayed
             notificationCenter.add(request)
             amountOfNotificationsSet+=1
@@ -141,10 +157,10 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
             let tekufa = jewishCalendar.getTekufaAsDate()
             let beginTime = Date(timeIntervalSince1970: tekufa!.timeIntervalSince1970 - 1800) // half hour before earlier time
             let endTime = Date(timeIntervalSince1970: tekufa!.timeIntervalSince1970 + 1800) // half hour after later time
-            tekufaContent.body = "Tekufa ".localized() + hebrewDateFormatter.formatTekufaName(jewishCalendar: jewishCalendar).replace("Tekufas ", "").replace("תקופת ", "").localized() + " is today at ".localized() + dateFormatter.string(from: tekufa!) + ". Do not drink water from ".localized() + dateFormatter.string(from: beginTime) + " until ".localized() + dateFormatter.string(from: endTime)
+            tekufaContent.body = "Tekufa ".localized() + hebrewDateFormatter.formatTekufaName(jewishCalendar: jewishCalendar).replace("Tekufas ", "").replace("תקופת ", "").localized() + " is today at ".localized() + dateFormatter.string(from: tekufa!) + " " + timeZoneName(at: tekufa!) + ". Do not drink water from ".localized() + dateFormatter.string(from: beginTime) + " until ".localized() + dateFormatter.string(from: endTime)
             jewishCalendar.workingDate = backup
             
-            let tekufaTrigger = UNCalendarNotificationTrigger(dateMatching: Calendar.current.dateComponents([.year,.month,.day,.hour,.minute,.second], from: tekufa?.addingTimeInterval(-1800) ?? Date()), repeats: false)
+            let tekufaTrigger = trigger(at: tekufa?.addingTimeInterval(-1800) ?? Date())
             
             let tekufaRequest = UNNotificationRequest(identifier: "TekufaNotification", content: tekufaContent, trigger: tekufaTrigger)
             notificationCenter.add(tekufaRequest)
@@ -168,10 +184,10 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
             let tekufa = jewishCalendar.getTekufaAsDate(shouldMinus21Minutes: true)
             let beginTime = Date(timeIntervalSince1970: tekufa!.timeIntervalSince1970 - 1800) // half hour before earlier time
             let endTime = Date(timeIntervalSince1970: tekufa!.timeIntervalSince1970 + 1800) // half hour after later time
-            tekufaContent.body = "Tekufa ".localized() + hebrewDateFormatter.formatTekufaName(jewishCalendar: jewishCalendar).replace("Tekufas ", "").replace("תקופת ", "").localized() + " is today at ".localized() + dateFormatter.string(from: tekufa!) + ". Do not drink water from ".localized() + dateFormatter.string(from: beginTime) + " until ".localized() + dateFormatter.string(from: endTime)
+            tekufaContent.body = "Tekufa ".localized() + hebrewDateFormatter.formatTekufaName(jewishCalendar: jewishCalendar).replace("Tekufas ", "").replace("תקופת ", "").localized() + " is today at ".localized() + dateFormatter.string(from: tekufa!) + " " + timeZoneName(at: tekufa!) + ". Do not drink water from ".localized() + dateFormatter.string(from: beginTime) + " until ".localized() + dateFormatter.string(from: endTime)
             jewishCalendar.workingDate = backup
             
-            let tekufaTrigger = UNCalendarNotificationTrigger(dateMatching: Calendar.current.dateComponents([.year,.month,.day,.hour,.minute,.second], from: tekufa?.addingTimeInterval(-1800) ?? Date()), repeats: false)
+            let tekufaTrigger = trigger(at: tekufa?.addingTimeInterval(-1800) ?? Date())
             
             let tekufaRequest = UNNotificationRequest(identifier: "TekufaNotification", content: tekufaContent, trigger: tekufaTrigger)
             notificationCenter.add(tekufaRequest)
@@ -196,10 +212,10 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
             let AHTekufa = Date(timeIntervalSince1970: tekufa!.timeIntervalSince1970 - 1260) // 21 minutes in seconds
             let beginTime = Date(timeIntervalSince1970: AHTekufa.timeIntervalSince1970 - 1800) // half hour before earlier time
             let endTime = Date(timeIntervalSince1970: tekufa!.timeIntervalSince1970 + 1800) // half hour after later time
-            tekufaContent.body = "Tekufa ".localized() + hebrewDateFormatter.formatTekufaName(jewishCalendar: jewishCalendar).replace("Tekufas ", "").replace("תקופת ", "").localized() + " is today at ".localized() + dateFormatter.string(from: AHTekufa) + "/" + dateFormatter.string(from: tekufa!) + ". Do not drink water from ".localized() + dateFormatter.string(from: beginTime) + " until ".localized() + dateFormatter.string(from: endTime)
+            tekufaContent.body = "Tekufa ".localized() + hebrewDateFormatter.formatTekufaName(jewishCalendar: jewishCalendar).replace("Tekufas ", "").replace("תקופת ", "").localized() + " is today at ".localized() + dateFormatter.string(from: AHTekufa) + "/" + dateFormatter.string(from: tekufa!) + " " + timeZoneName(at: tekufa!) + ". Do not drink water from ".localized() + dateFormatter.string(from: beginTime) + " until ".localized() + dateFormatter.string(from: endTime)
             jewishCalendar.workingDate = backup
             
-            let tekufaTrigger = UNCalendarNotificationTrigger(dateMatching: Calendar.current.dateComponents([.year,.month,.day,.hour,.minute,.second], from: AHTekufa.addingTimeInterval(-1800)), repeats: false)
+            let tekufaTrigger = trigger(at: AHTekufa.addingTimeInterval(-1800))
             
             let tekufaRequest = UNNotificationRequest(identifier: "TekufaNotification", content: tekufaContent, trigger: tekufaTrigger)
             notificationCenter.add(tekufaRequest)
@@ -281,9 +297,9 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
             notificationCenter.setNotificationCategories([category])
 
             //same issue as described in scheduleDailyNotifications()
-            let trigger = UNCalendarNotificationTrigger(dateMatching: Calendar.current.dateComponents([.year,.month,.day,.hour,.minute,.second], from: zmanimCalendar.getTzeitHacochavim(defaults: defaults) ?? zmanimCalendar.getSunsetBasedOnElevationSetting() ?? zmanimCalendar.getSolarMidnight() ?? Date()), repeats: false) // in white nights there may be no tzeit or sunset: fall back to sunset, then solar midnight
+            let notificationTrigger = trigger(at: zmanimCalendar.getTzeitHacochavim(defaults: defaults) ?? zmanimCalendar.getSunsetBasedOnElevationSetting() ?? zmanimCalendar.getSolarMidnight() ?? Date()) // in white nights there may be no tzeit or sunset: fall back to sunset, then solar midnight
 
-            let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: trigger)
+            let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: notificationTrigger)
             notificationCenter.add(request)
             amountOfNotificationsSet+=1
         }
@@ -326,7 +342,7 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
         contentBarech.subtitle = locationName
         contentBarech.body = "Tonight we start saying Barech Aleinu!".localized()
 
-        let triggerBarech = UNCalendarNotificationTrigger(dateMatching: Calendar.current.dateComponents([.year,.month,.day,.hour,.minute,.second], from: zmanimCalendar.getSunsetBasedOnElevationSetting() ?? zmanimCalendar.getSunTransit() ?? Date()), repeats: false) // no sunset during polar night: use solar noon
+        let triggerBarech = trigger(at: zmanimCalendar.getSunsetBasedOnElevationSetting() ?? zmanimCalendar.getSunTransit() ?? Date()) // no sunset during polar night: use solar noon
 
         let request = UNNotificationRequest(identifier: "BarechAleinuNotification", content: contentBarech, trigger: triggerBarech)
         notificationCenter.add(request)
@@ -406,7 +422,8 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
             zmanim = ZmanimFactory.addZmanim(list: zmanim, defaults: defaults, zmanimCalendar: zmanimCalendar, jewishCalendar: jewishCalendar)
             for zmanEntry in zmanim {
                 let zman = zmanEntry.zman
-                if zman != nil && zman ?? Date() > Date() {
+                let notifyAt = zman?.addingTimeInterval(TimeInterval(-60 * defaults.integer(forKey: zmanEntry.desc)))
+                if let notifyAt, notifyAt > Date() {
                     let zmanContent = UNMutableNotificationContent()
                     zmanContent.title = zmanEntry.title
                     zmanContent.sound = .default
@@ -425,7 +442,7 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
                         //no notification
                     } else {//notify
                         if amountOfNotificationsSet <= amountOfPossibleNotifications && editableZmanim.contains(zmanEntry.desc) {
-                            let triggerZman = UNCalendarNotificationTrigger(dateMatching: Calendar.current.dateComponents([.year,.month,.day,.hour,.minute,.second], from: zman?.addingTimeInterval(TimeInterval(-60 * defaults.integer(forKey: zmanEntry.desc))) ?? Date()), repeats: false)
+                            let triggerZman = trigger(at: notifyAt)
                             let request = UNNotificationRequest(identifier: UUID().uuidString,
                                                                 content: zmanContent,
                                                                 trigger: triggerZman)
@@ -527,9 +544,9 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
             content.title = "Setup Visible Sunrise".localized()
             content.sound = .default
             content.body = "Setup visible sunrise now! (Want to try later? Visit the Sunrise description)".localized()
-            let trigger = UNCalendarNotificationTrigger(dateMatching: Calendar.current.dateComponents([.year,.month,.day,.hour,.minute,.second], from: Date()), repeats: false)
+            let notificationTrigger = trigger(at: Date())
             
-            let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: trigger)
+            let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: notificationTrigger)
             notificationCenter.add(request)
             defaults.set(true, forKey: "hasShownVSNotification")
         }
