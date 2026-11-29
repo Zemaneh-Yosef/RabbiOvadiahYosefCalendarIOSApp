@@ -787,19 +787,19 @@ struct SiddurChooserView: View {
         
             .alert("Are you in a walled (Mukaf Choma) city?", isPresented: $showMukafChomaAlert) {
                 Button("Yes (Jerusalem)") {
-                    GlobalStruct.jewishCalendar.setIsMukafChoma(isMukafChoma: true)
-                    GlobalStruct.jewishCalendar.setIsSafekMukafChoma(isSafekMukafChoma: false)
+                    defaults.set(true, forKey: "isMukafChoma")
+                    defaults.set(false, forKey: "isSafekMukafChoma")
                     showSiddur = true
                 }
                 Button("Doubt (Safek)") {
-                    GlobalStruct.jewishCalendar.setIsMukafChoma(isMukafChoma: false)
-                    GlobalStruct.jewishCalendar.setIsSafekMukafChoma(isSafekMukafChoma: true)
+                    defaults.set(false, forKey: "isMukafChoma")
+                    defaults.set(true, forKey: "isSafekMukafChoma")
                     showSiddur = true
                 }
                 Button("No") {
                     // Undo any previous settings
-                    GlobalStruct.jewishCalendar.setIsMukafChoma(isMukafChoma: false)
-                    GlobalStruct.jewishCalendar.setIsSafekMukafChoma(isSafekMukafChoma: false)
+                    defaults.set(false, forKey: "isMukafChoma")
+                    defaults.set(false, forKey: "isSafekMukafChoma")
                     showSiddur = true
                 }
             } message: {
@@ -844,7 +844,28 @@ struct SiddurChooserView: View {
     }
     
     private func openSiddurView() {
-        if (GlobalStruct.jewishCalendar.getYomTovIndex() == JewishCalendar.PURIM || GlobalStruct.jewishCalendar.getYomTovIndex() == JewishCalendar.SHUSHAN_PURIM)
+        if !showAllPrayers {
+            GlobalStruct.jewishCalendar = getSunsetBasedJewishCalendar()
+            let currentZmanimCalendar = ComprehensiveZmanimCalendar(location: GlobalStruct.geoLocation)
+            currentZmanimCalendar.astronomicalCalculator = SPACalculator()
+            currentZmanimCalendar.useElevation = GlobalStruct.useElevation
+            let sunset = currentZmanimCalendar.getSunset()
+            let tzeit = currentZmanimCalendar.getTzeitHacochavim(defaults: defaults)
+            let plag = currentZmanimCalendar.getPlagHaminchaGRA()
+            let isMinchaAfterSunsetBeforeTzeit = Date() > (sunset ?? Date()) && Date() < (tzeit ?? Date())
+            let isArvitAfterPlagBeforeSunset = Date() > (plag ?? Date()) && Date() < (sunset ?? Date())
+            if siddurPrayer == "Mincha" && isMinchaAfterSunsetBeforeTzeit {
+                GlobalStruct.jewishCalendar.back()
+            }
+            if siddurPrayer == "Arvit" && isArvitAfterPlagBeforeSunset {
+                GlobalStruct.jewishCalendar.forward()
+            }
+        }
+        let prayerDate = GlobalStruct.jewishCalendar.copy()
+        if siddurPrayer.contains("+1") {
+            prayerDate.forward()
+        }
+        if (prayerDate.getYomTovIndex() == JewishCalendar.PURIM || prayerDate.getYomTovIndex() == JewishCalendar.SHUSHAN_PURIM)
             && !siddurPrayer.contains("Birchat MeEyin Shalosh")
             && !siddurPrayer.contains("Birchat MeEyin Shalosh+1")
             && !siddurPrayer.contains("Birchat Halevana")
@@ -854,23 +875,6 @@ struct SiddurChooserView: View {
             && !siddurPrayer.contains("Tefilat HaDerech") {// if the prayer is dependant on isMukafChoma, we ask the user
             showMukafChomaAlert = true
         } else {
-            if !showAllPrayers {
-                GlobalStruct.jewishCalendar = getSunsetBasedJewishCalendar()
-                let currentZmanimCalendar = ComprehensiveZmanimCalendar(location: GlobalStruct.geoLocation)
-                currentZmanimCalendar.astronomicalCalculator = SPACalculator()
-                currentZmanimCalendar.useElevation = GlobalStruct.useElevation
-                let sunset = currentZmanimCalendar.getSunset()
-                let tzeit = currentZmanimCalendar.getTzeitHacochavim(defaults: defaults)
-                let plag = currentZmanimCalendar.getPlagHaminchaGRA()
-                let isMinchaAfterSunsetBeforeTzeit = Date() > (sunset ?? Date()) && Date() < (tzeit ?? Date())
-                let isArvitAfterPlagBeforeSunset = Date() > (plag ?? Date()) && Date() < (sunset ?? Date())
-                if siddurPrayer == "Mincha" && isMinchaAfterSunsetBeforeTzeit {
-                    GlobalStruct.jewishCalendar.back()
-                }
-                if siddurPrayer == "Arvit" && isArvitAfterPlagBeforeSunset {
-                    GlobalStruct.jewishCalendar.forward()
-                }
-            }
             // I am only doing this because SwiftUI is designed poorly. If we do not wait to set the showSiddur boolean to true, SwiftUI will show the view too quickly and the String will be old. So we need to delay the initialization by putting it on a background thread... There is probably a better way to do this, but I did not see any better way with UIKit. TODO fix this later when the SwiftUI view is working
             DispatchQueue.main.async {
                 showSiddur = true
