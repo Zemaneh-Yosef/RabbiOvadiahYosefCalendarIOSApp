@@ -145,7 +145,8 @@ struct JerusalemDirectionView: View {
     private func updateCompass(heading: Double?) {
         guard let heading = heading else { return }
         let bearing = locationManager.currentGeolocation.getRhumbLineBearing(location: GeoLocation(locationName: "Jerusalem", latitude: 31.778015, longitude: 35.235413, timeZone: TimeZone.current))
-        let directionDifference = abs(heading - bearing)
+        let rawDifference = abs(heading - bearing).truncatingRemainder(dividingBy: 360)
+        let directionDifference = min(rawDifference, 360 - rawDifference)
         let threshold = 10.0
         
         isCompassGreen = directionDifference <= threshold

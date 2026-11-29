@@ -174,7 +174,8 @@ class JerusalemDirectionViewController: UIViewController, CLLocationManagerDeleg
         
         let bearing = currentGeolocation.getRhumbLineBearing(location: jerGeolocation)
         
-        let directionDifference = abs(Double(heading) - bearing)
+        let rawDifference = abs(Double(heading) - bearing).truncatingRemainder(dividingBy: 360)
+        let directionDifference = min(rawDifference, 360 - rawDifference)
         
         let threshold = 10.0
         
