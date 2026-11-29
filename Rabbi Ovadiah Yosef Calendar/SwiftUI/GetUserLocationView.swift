@@ -182,36 +182,8 @@ struct GetiOS17PlusUserLocationView: View {
         .snackbar(isShowing: $showNoLocationSetSnackbar, title: "No location set".localized(), text: "[Tap to dismiss]".localized(), style: .custom(.red))
         .snackbar(isShowing: $showRedSnackbar, title: "The application will NOT track your location".localized(), text: "[Tap to dismiss]".localized(), style: .custom(.red))
         .snackbar(isShowing: $showGreenSnackbar, title: "The application will keep requesting your location".localized(), text: "[Tap to dismiss]".localized(), style: .custom(.green))
-        .alert("Advanced", isPresented: $showAdvancedAlert) {
-            TextField(text: $AdvancedLocationName, prompt: Text("ex: New York")) {}
-            TextField(text: $AdvancedLat, prompt: Text("ex: 40.808058")) {}
-            TextField(text: $AdvancedLong, prompt: Text("ex: -73.740559")) {}
-            TextField(text: $AdvancedElevation, prompt: Text("ex: 30")) {}
-            TextField(text: $AdvancedTimezone, prompt: Text("ex: America/New_York")) {}
-            Button("OK") {
-                guard let advancedLat = Double(AdvancedLat), let advancedLong = Double(AdvancedLong), let advancedTimezone = TimeZone(identifier: AdvancedTimezone) else { // don't do anything if the coordinates or timezone are missing or invalid
-                    return
-                }
-                defaults.setValue(true, forKey: "useAdvanced")
-                defaults.setValue(false, forKey: "useZipcode")
-                useLocation(location1: false, location2: false, location3: false, location4: false, location5: false)
-                
-                locationName = AdvancedLocationName
-                lat = advancedLat
-                long = advancedLong
-                timezone = advancedTimezone
-                let elevation = Double(AdvancedElevation)
-
-                defaults.setValue(locationName, forKey: "advancedLN")
-                defaults.setValue(lat, forKey: "advancedLat")
-                defaults.setValue(long, forKey: "advancedLong")
-                defaults.setValue(elevation, forKey: "elevation".appending(locationName))
-                defaults.setValue(timezone.identifier, forKey: "advancedTimezone")
-                position = .item(MKMapItem(placemark: .init(coordinate: .init(latitude: lat, longitude: long))))
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Enter your location's name, latitude, longitude, elevation, and timezone.")
+        .sheet(isPresented: $showAdvancedAlert) {
+            AdvancedLocationSheet(locationName: $AdvancedLocationName, latitude: $AdvancedLat, longitude: $AdvancedLong, elevation: $AdvancedElevation, timezone: $AdvancedTimezone, onSave: saveAdvancedLocation)
         }
         .alert("Error", isPresented: $showEmptyError) {
             Button("OK", role: .cancel) {}
@@ -225,6 +197,28 @@ struct GetiOS17PlusUserLocationView: View {
             AdvancedElevation = ""
             AdvancedTimezone = ""
         }
+    }
+    
+    private func saveAdvancedLocation() {
+        guard let advancedLat = Double(AdvancedLat), let advancedLong = Double(AdvancedLong), let advancedTimezone = TimeZone(identifier: AdvancedTimezone) else { // don't do anything if the coordinates or timezone are missing or invalid
+            return
+        }
+        defaults.setValue(true, forKey: "useAdvanced")
+        defaults.setValue(false, forKey: "useZipcode")
+        useLocation(location1: false, location2: false, location3: false, location4: false, location5: false)
+        
+        locationName = AdvancedLocationName
+        lat = advancedLat
+        long = advancedLong
+        timezone = advancedTimezone
+        let elevation = Double(AdvancedElevation)
+
+        defaults.setValue(locationName, forKey: "advancedLN")
+        defaults.setValue(lat, forKey: "advancedLat")
+        defaults.setValue(long, forKey: "advancedLong")
+        defaults.setValue(elevation, forKey: "elevation".appending(locationName))
+        defaults.setValue(timezone.identifier, forKey: "advancedTimezone")
+        position = .item(MKMapItem(placemark: .init(coordinate: .init(latitude: lat, longitude: long))))
     }
     
     private func handleConfirm() {
@@ -644,36 +638,8 @@ struct GetiOS16MinusUserLocationView: View {
         .snackbar(isShowing: $showNoLocationSetSnackbar, title: "No location set".localized(), text: "[Tap to dismiss]".localized(), style: .custom(.red))
         .snackbar(isShowing: $showRedSnackbar, title: "The application will NOT track your location".localized(), text: "[Tap to dismiss]".localized(), style: .custom(.red))
         .snackbar(isShowing: $showGreenSnackbar, title: "The application will keep requesting your location".localized(), text: "[Tap to dismiss]".localized(), style: .custom(.green))
-        .alert("Advanced", isPresented: $showAdvancedAlert) {
-            TextField(text: $AdvancedLocationName, prompt: Text("ex: New York")) {}
-            TextField(text: $AdvancedLat, prompt: Text("ex: 40.808058")) {}
-            TextField(text: $AdvancedLong, prompt: Text("ex: -73.740559")) {}
-            TextField(text: $AdvancedElevation, prompt: Text("ex: 30")) {}
-            TextField(text: $AdvancedTimezone, prompt: Text("ex: America/New_York")) {}
-            Button("OK") {
-                guard let advancedLat = Double(AdvancedLat), let advancedLong = Double(AdvancedLong), let advancedTimezone = TimeZone(identifier: AdvancedTimezone) else { // don't do anything if the coordinates or timezone are missing or invalid
-                    return
-                }
-                defaults.setValue(true, forKey: "useAdvanced")
-                defaults.setValue(false, forKey: "useZipcode")
-                useLocation(location1: false, location2: false, location3: false, location4: false, location5: false)
-                
-                locationName = AdvancedLocationName
-                lat = advancedLat
-                long = advancedLong
-                timezone = advancedTimezone
-                let elevation = Double(AdvancedElevation)
-
-                defaults.setValue(locationName, forKey: "advancedLN")
-                defaults.setValue(lat, forKey: "advancedLat")
-                defaults.setValue(long, forKey: "advancedLong")
-                defaults.setValue(elevation, forKey: "elevation".appending(locationName))
-                defaults.setValue(timezone.identifier, forKey: "advancedTimezone")
-                region = .init(center: .init(latitude: lat, longitude: long), span: MKCoordinateSpan(latitudeDelta: 0.005, longitudeDelta: 0.005))
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Enter your location's name, latitude, longitude, elevation, and timezone.")
+        .sheet(isPresented: $showAdvancedAlert) {
+            AdvancedLocationSheet(locationName: $AdvancedLocationName, latitude: $AdvancedLat, longitude: $AdvancedLong, elevation: $AdvancedElevation, timezone: $AdvancedTimezone, onSave: saveAdvancedLocation)
         }
         .alert("Error", isPresented: $showEmptyError) {
             Button("OK", role: .cancel) {}
@@ -687,6 +653,28 @@ struct GetiOS16MinusUserLocationView: View {
             AdvancedElevation = ""
             AdvancedTimezone = ""
         }
+    }
+    
+    private func saveAdvancedLocation() {
+        guard let advancedLat = Double(AdvancedLat), let advancedLong = Double(AdvancedLong), let advancedTimezone = TimeZone(identifier: AdvancedTimezone) else { // don't do anything if the coordinates or timezone are missing or invalid
+            return
+        }
+        defaults.setValue(true, forKey: "useAdvanced")
+        defaults.setValue(false, forKey: "useZipcode")
+        useLocation(location1: false, location2: false, location3: false, location4: false, location5: false)
+        
+        locationName = AdvancedLocationName
+        lat = advancedLat
+        long = advancedLong
+        timezone = advancedTimezone
+        let elevation = Double(AdvancedElevation)
+
+        defaults.setValue(locationName, forKey: "advancedLN")
+        defaults.setValue(lat, forKey: "advancedLat")
+        defaults.setValue(long, forKey: "advancedLong")
+        defaults.setValue(elevation, forKey: "elevation".appending(locationName))
+        defaults.setValue(timezone.identifier, forKey: "advancedTimezone")
+        region = .init(center: .init(latitude: lat, longitude: long), span: MKCoordinateSpan(latitudeDelta: 0.005, longitudeDelta: 0.005))
     }
     
     private func handleConfirm() {
@@ -960,6 +948,125 @@ struct GetiOS16MinusUserLocationView: View {
             selectedItem.administrativeArea ?? ""
         )
         return addressLine
+    }
+}
+
+struct AdvancedLocationSheet: View {
+    @Binding var locationName: String
+    @Binding var latitude: String
+    @Binding var longitude: String
+    @Binding var elevation: String
+    @Binding var timezone: String
+    let onSave: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    private var isValid: Bool {
+        Double(latitude) != nil && Double(longitude) != nil && TimeZone(identifier: timezone) != nil
+    }
+
+    var body: some View {
+        NavigationView {
+            Form {
+                Section {
+                    TextField(text: $locationName, prompt: Text("ex: New York")) {
+                        Text("Location Name")
+                    }
+                    TextField(text: $latitude, prompt: Text("ex: 40.808058")) {
+                        Text("Latitude")
+                    }
+                    .keyboardType(.numbersAndPunctuation)
+                    TextField(text: $longitude, prompt: Text("ex: -73.740559")) {
+                        Text("Longitude")
+                    }
+                    .keyboardType(.numbersAndPunctuation)
+                    TextField(text: $elevation, prompt: Text("ex: 30")) {
+                        Text("Elevation")
+                    }
+                    .keyboardType(.numbersAndPunctuation)
+                } footer: {
+                    Text("Enter your location's name, latitude, longitude, elevation, and timezone.")
+                }
+                Section {
+                    NavigationLink {
+                        TimeZoneListView(selection: $timezone)
+                    } label: {
+                        HStack {
+                            Text("Time Zone")
+                            Spacer()
+                            Text(timezone.replacingOccurrences(of: "_", with: " "))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Advanced")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        dismiss()
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("OK") {
+                        onSave()
+                        dismiss()
+                    }
+                    .disabled(!isValid)
+                }
+            }
+        }
+        .navigationViewStyle(.stack)
+    }
+}
+
+struct TimeZoneListView: View {
+    @Binding var selection: String
+    @State private var query = ""
+    @Environment(\.dismiss) private var dismiss
+
+    private static let timeZones = TimeZone.knownTimeZoneIdentifiers.compactMap { TimeZone(identifier: $0) }
+
+    private var results: [TimeZone] {
+        if query.isEmpty {
+            return Self.timeZones
+        }
+        return Self.timeZones.filter { zone in
+            name(of: zone).localizedCaseInsensitiveContains(query) || details(of: zone).localizedCaseInsensitiveContains(query)
+        }
+    }
+
+    private func name(of zone: TimeZone) -> String {
+        zone.identifier.replacingOccurrences(of: "_", with: " ")
+    }
+
+    private func details(of zone: TimeZone) -> String {
+        [zone.localizedName(for: .generic, locale: .current), zone.abbreviation()].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    var body: some View {
+        List(results, id: \.identifier) { zone in
+            Button {
+                selection = zone.identifier
+                dismiss()
+            } label: {
+                HStack {
+                    VStack(alignment: .leading) {
+                        Text(name(of: zone))
+                            .foregroundStyle(.primary)
+                        Text(details(of: zone))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if zone.identifier == selection {
+                        Image(systemName: "checkmark")
+                    }
+                }
+            }
+        }
+        .searchable(text: $query)
+        .navigationTitle("Time Zone")
     }
 }
 
