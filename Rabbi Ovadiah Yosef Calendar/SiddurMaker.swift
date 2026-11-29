@@ -237,7 +237,7 @@ public class SiddurMaker {
                         && (jewishCalendar.getIsSafekMukafChoma() || jewishCalendar.getIsMukafChoma())
         
         self.isTachanunSaidInTheMorning = !noTachanunPurimMeshulash
-        && jewishCalendar.getTachanun() == "Tachanun only in the morning"
+        && (jewishCalendar.getTachanun() == "Tachanun only in the morning"
         || jewishCalendar.getTachanun() == "אומרים תחנון רק בבוקר"
         || jewishCalendar.getTachanun() == "Some say Tachanun today"
         || jewishCalendar.getTachanun() == "יש אומרים תחנון"
@@ -246,15 +246,15 @@ public class SiddurMaker {
         || jewishCalendar.getTachanun() == "אומרים תחנון"
         || jewishCalendar.getTachanun() == "יש מדלגים תחנון במנחה"
         || jewishCalendar.getTachanun() == "Some skip Tachanun by mincha"
-        || jewishCalendar.getTachanun() == "Some say Tachanun in the morning; no Tachanun by mincha"
+        || jewishCalendar.getTachanun() == "Some say Tachanun in the morning; no Tachanun by mincha")
         
         self.isTachanunSaidByMincha = !noTachanunPurimMeshulash
-        && jewishCalendar.getTachanun() == "There is Tachanun today"
+        && (jewishCalendar.getTachanun() == "There is Tachanun today"
         || jewishCalendar.getTachanun() == "אומרים תחנון"
         || jewishCalendar.getTachanun() == "Some say Tachanun today"
         || jewishCalendar.getTachanun() == "יש אומרים תחנון"
         || jewishCalendar.getTachanun() == "יש מדלגים תחנון במנחה"
-        || jewishCalendar.getTachanun() == "Some skip Tachanun by mincha"
+        || jewishCalendar.getTachanun() == "Some skip Tachanun by mincha")
         isHebrew = Locale.isHebrewLocale()
     }
     
