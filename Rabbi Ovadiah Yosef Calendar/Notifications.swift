@@ -290,7 +290,14 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
     }
 
     fileprivate func addOneDayToCalendars() {
-        zmanimCalendar.workingDate = zmanimCalendar.workingDate.advanced(by: 86400)
+        addDaysToCalendars(1)
+    }
+
+    /// Moves both calendars by whole days in the location's time zone. Adding 86400 seconds skipped or repeated a day across a daylight saving change.
+    fileprivate func addDaysToCalendars(_ days: Int) {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timezone
+        zmanimCalendar.workingDate = calendar.date(byAdding: .day, value: days, to: zmanimCalendar.workingDate) ?? zmanimCalendar.workingDate.advanced(by: 86400 * Double(days))
         jewishCalendar.workingDate = zmanimCalendar.workingDate
     }
 
@@ -335,8 +342,7 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
                 addOneDayToCalendars()
             }
             //we already scheduled for 14 days, so continue from the 15th day
-            zmanimCalendar.workingDate = zmanimCalendar.workingDate.advanced(by: 86400 * 14)
-            jewishCalendar.workingDate = zmanimCalendar.workingDate
+            addDaysToCalendars(14)
             var daysChecked = 0
             while amountOfNotificationsSet < amountOfPossibleNotifications && daysChecked < maxDaysToLookAhead {
                 scheduleDailyNotification()
@@ -381,8 +387,7 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
                 addOneDayToCalendars()
             }
             //we already scheduled for 14 days, so continue from the 15th day
-            zmanimCalendar.workingDate = zmanimCalendar.workingDate.advanced(by: 86400 * 14)
-            jewishCalendar.workingDate = zmanimCalendar.workingDate
+            addDaysToCalendars(14)
             var daysChecked = 0
             while amountOfNotificationsSet < amountOfPossibleNotifications && daysChecked < maxDaysToLookAhead {
                 scheduleDailyNotification()
@@ -430,8 +435,7 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
                     }
                 }
             }
-            zmanimCalendar.workingDate = zmanimCalendar.workingDate.advanced(by: 86400)
-            jewishCalendar.workingDate = zmanimCalendar.workingDate
+            addOneDayToCalendars()
         }
 //        notificationCenter.getNotificationSettings { settings in
 //            if settings.authorizationStatus != .authorized {
