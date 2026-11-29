@@ -614,6 +614,18 @@ public extension ZmanimCalendar {
 
 public extension ComprehensiveZmanimCalendar {
     
+    func getChatzot() -> Date? {
+        return getChatzos(begin: getSunriseBasedOnElevationSetting(), end: getSunsetBasedOnElevationSetting()) ?? getSunTransit()
+    }
+    
+    func getMinchaGedolaGreaterThan30() -> Date? {
+        let minchaGedola30 = ComprehensiveZmanimCalendar.getTimeOffset(time: getChatzot(), offset: 30 * ComprehensiveZmanimCalendar.MINUTE_SECONDS)
+        guard let minchaGedola = getMinchaGedolaGRA(), let minchaGedola30 else {
+            return minchaGedola30
+        }
+        return minchaGedola30 > minchaGedola ? minchaGedola30 : minchaGedola
+    }
+    
     func getAlotHashachar(defaults: UserDefaults) -> Date? {
         if defaults.bool(forKey: "LuachAmudeiHoraah") {
             return getAlosAmudeiHoraah()
@@ -716,16 +728,17 @@ public extension String {
     func addingShabbatOpinion(defaults: UserDefaults) -> String {
         if self.contains("Shabbat Ends") || self.contains("Chag Ends") || self.contains("צאת שבת") || self.contains("צאת חג") {
             var opinion = " (7.165°)"
+            let minutes = defaults.object(forKey: "shabbatOffset") != nil ? defaults.integer(forKey: "shabbatOffset") : (defaults.bool(forKey: "inIsrael") ? 30 : 40)
             if defaults.bool(forKey: "overrideAHEndShabbatTime") {// if user wants to override
                 if defaults.integer(forKey: "endOfShabbatOpinion") == 1 || defaults.object(forKey: "endOfShabbatOpinion") == nil {
-                    if defaults.object(forKey: "shabbatOffset") != nil {
-                        opinion = " (".appending(String(Double(defaults.integer(forKey: "shabbatOffset")))).appending(")")
-                    }
+                    opinion = " (\(minutes))"
                 } else if defaults.integer(forKey: "endOfShabbatOpinion") == 2 {
                     // do nothing
                 } else {
                     opinion = ""
                 }
+            } else if !defaults.bool(forKey: "LuachAmudeiHoraah") {
+                opinion = " (\(minutes))"
             }
             return self.appending(opinion)
         }

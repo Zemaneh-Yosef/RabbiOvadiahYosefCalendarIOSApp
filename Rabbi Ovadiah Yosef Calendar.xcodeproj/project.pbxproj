@@ -120,7 +120,6 @@
 		CED1635D2B07031800E05876 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = CED1635C2B07031800E05876 /* Assets.xcassets */; };
 		CED163602B07031800E05876 /* Preview Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = CED1635F2B07031800E05876 /* Preview Assets.xcassets */; };
 		CED163632B07031800E05876 /* Rabbi Ovadiah Yosef Calendar watchOS Watch App.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = CED163562B07031700E05876 /* Rabbi Ovadiah Yosef Calendar watchOS Watch App.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		CEE5D6E42CA679EF00E9C9C8 /* MishnaYomi.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEE5D6E32CA679EF00E9C9C8 /* MishnaYomi.swift */; };
 		CEEF36CF2E714D7E002D9436 /* Makam.json in Resources */ = {isa = PBXBuildFile; fileRef = CEEF36CE2E714D74002D9436 /* Makam.json */; };
 		CEEF36D32E714DE2002D9436 /* MakamJCal.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEEF36D22E714DE2002D9436 /* MakamJCal.swift */; };
 		CEEF36D52E714FC1002D9436 /* Makam_he.json in Resources */ = {isa = PBXBuildFile; fileRef = CEEF36D42E714FC1002D9436 /* Makam_he.json */; };
@@ -250,7 +249,6 @@
 		CED163582B07031800E05876 /* Rabbi_Ovadiah_Yosef_Calendar_watchOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Rabbi_Ovadiah_Yosef_Calendar_watchOSApp.swift; sourceTree = "<group>"; };
 		CED1635C2B07031800E05876 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		CED1635F2B07031800E05876 /* Preview Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Preview Assets.xcassets"; sourceTree = "<group>"; };
-		CEE5D6E32CA679EF00E9C9C8 /* MishnaYomi.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MishnaYomi.swift; sourceTree = "<group>"; };
 		CEEAB8962D4F1CD7008D8721 /* UIKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UIKit.framework; path = Platforms/WatchOS.platform/Developer/SDKs/WatchOS11.0.sdk/System/Library/Frameworks/UIKit.framework; sourceTree = DEVELOPER_DIR; };
 		CEEF36CE2E714D74002D9436 /* Makam.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Makam.json; sourceTree = "<group>"; };
 		CEEF36D22E714DE2002D9436 /* MakamJCal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MakamJCal.swift; sourceTree = "<group>"; };
@@ -384,7 +382,6 @@
 				5D7550A429EBC58200894335 /* MarqueeLabel.swift */,
 				CE67C04E2AC3E7B200C8168A /* SiddurMaker.swift */,
 				CE44BC612B5DF3C60091501E /* WeeklyParashaReadings.swift */,
-				CEE5D6E32CA679EF00E9C9C8 /* MishnaYomi.swift */,
 				CE32442C2B3BE66F00EEF29C /* Extensions.swift */,
 				CEB6FCAA2F688914005866CA /* WeeklySephardicHaftarot.swift */,
 				CE3C5B432DA4F6B7003AD67D /* NisanLimudYomi.swift */,
@@ -682,7 +679,6 @@
 				5D19D37E29A36DB300F8033D /* LSGeoLookup.swift in Sources */,
 				CE97D7C32D4C95FF00C019AA /* ZmanimFactory.swift in Sources */,
 				5D19D36329A3687900F8033D /* SceneDelegate.swift in Sources */,
-				CEE5D6E42CA679EF00E9C9C8 /* MishnaYomi.swift in Sources */,
 				5292D1BA2A6E556400857241 /* ChaiTablesLinkGenerator.swift in Sources */,
 				522122202A844A9000942C23 /* ChaiTables.swift in Sources */,
 				CEB8606D2EC57B9A0081A734 /* upcomingShabbatZmanim.swift in Sources */,
@@ -1221,7 +1217,7 @@
 			repositoryURL = "https://github.com/Elyahu41/KosherSwift";
 			requirement = {
 				kind = upToNextMajorVersion;
-				minimumVersion = 3.1.0;
+				minimumVersion = 3.1.3;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */

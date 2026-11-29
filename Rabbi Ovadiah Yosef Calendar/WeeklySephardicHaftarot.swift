@@ -108,7 +108,7 @@ struct WeeklySephardicHaftarot {
         case .VAYAKHEL: return HaftarahReading(text: "וישלח המלך", source: "מלכים א ז")
         case .PEKUDEI, .VAYAKHEL_PEKUDEI: return HaftarahReading(text: "ויעש חירום", source: "מלכים א ז")
         case .VAYIKRA: return HaftarahReading(text: "עם זו", source: "ישעיה מ\"ג")
-        case .TZAV: return HaftarahReading(text: "כה אמרס", source: "ירמיה ז")
+        case .TZAV: return HaftarahReading(text: "כה אמר", source: "ירמיה ז")
         case .SHMINI: return HaftarahReading(text: "ויסף עוד", source: "שמואל ב ו")
         case .TAZRIA: return HaftarahReading(text: "ואיש בא", source: "מלכים ב ד")
         case .METZORA, .TAZRIA_METZORA: return HaftarahReading(text: "וארבעה אנשים", source: "מלכים ב ז")

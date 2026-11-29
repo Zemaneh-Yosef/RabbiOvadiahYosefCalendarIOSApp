@@ -1041,7 +1041,7 @@ struct SiddurChooserView: View {
 
                 let isNightTikkunSaid = getSunsetBasedJewishCalendar().isNightTikkunChatzotSaid();
                 let isDayTikkunSaid = getSunsetBasedJewishCalendar().isDayTikkunChatzotSaid();
-                let isNowForDayTikkun = (Date() > currentZmanimCalendar.getChatzos(begin: currentZmanimCalendar.getSunriseBasedOnElevationSetting(), end: currentZmanimCalendar.getSunsetBasedOnElevationSetting()) ?? Date()) && (Date() < currentZmanimCalendar.getSunset() ?? Date());
+                let isNowForDayTikkun = (Date() > currentZmanimCalendar.getChatzot() ?? Date()) && (Date() < currentZmanimCalendar.getSunset() ?? Date());
                 if (isNightTikkunSaid && isDayTikkunSaid) {// figure out which it is by the time
                     if isNowForDayTikkun {
                         siddurPrayer = "Tikkun Chatzot (Day)"
@@ -1135,7 +1135,7 @@ struct SiddurChooserView: View {
         func before(_ zman: Date?) -> Bool { zman.map { now < $0 } ?? true }
         let sunset = currentZmanimCalendar.getSunset()
         let alot = currentZmanimCalendar.getAlotHashachar(defaults: defaults)
-        let chatzot = currentZmanimCalendar.getChatzos(begin: currentZmanimCalendar.getSunriseBasedOnElevationSetting(), end: currentZmanimCalendar.getSunsetBasedOnElevationSetting())
+        let chatzot = currentZmanimCalendar.getChatzot()
         var result = true
         switch (key) {
         case "סליחות":
@@ -1146,7 +1146,7 @@ struct SiddurChooserView: View {
         case "מוסף":
             result = after(alot) && before(sunset)
         case "מנחה":
-            result = after(currentZmanimCalendar.getMinchaGedolaGRAGreaterThan30()) && before(currentZmanimCalendar.getTzeitHacochavim(defaults: defaults))
+            result = after(currentZmanimCalendar.getMinchaGedolaGreaterThan30()) && before(currentZmanimCalendar.getTzeitHacochavim(defaults: defaults))
         case "ערבית":
             result = after(currentZmanimCalendar.getPlagHaminchaGRA()) || before(alot)
         case "הדלקת נרות חנוכה":

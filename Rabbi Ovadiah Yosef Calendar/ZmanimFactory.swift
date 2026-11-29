@@ -104,12 +104,12 @@ class ZmanimFactory {
         zmanimCalendar.useAstronomicalChatzos = false
         temp.append(ZmanListEntry(title: zmanimNames.getChatzotString(),
                                   desc: "Chatzot",
-                                  zman: zmanimCalendar.getChatzos(begin: zmanimCalendar.getSunriseBasedOnElevationSetting(), end: zmanimCalendar.getSunsetBasedOnElevationSetting()),
+                                  zman: zmanimCalendar.getChatzot(),
                                   type: .chatzotZman,
                                   secondTreatment: .roundEarlier))
         temp.append(ZmanListEntry(title: zmanimNames.getMinchaGedolaString(),
                                   desc: "Mincha Gedolah",
-                                  zman: zmanimCalendar.getMinchaGedolaGRAGreaterThan30(),
+                                  zman: zmanimCalendar.getMinchaGedolaGreaterThan30(),
                                   type: .minchaGedolahZman,
                                   secondTreatment: .roundLater))
         temp.append(ZmanListEntry(title: zmanimNames.getMinchaKetanaString(),
