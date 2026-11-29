@@ -165,34 +165,41 @@ class LSGeoLookup: NSObject, URLSessionDelegate{
     }
     
     func sendElevationRequestWithURLString(urlString:String, keyname:String, completion: @escaping (NSNumber?) -> Void) {
-        let url: URL = URL(string: urlString)!
+        // The completion is called exactly once, with nil when anything goes wrong (offline, GeoNames refusing the request,
+        // unexpected JSON). Callers wait on it with a DispatchGroup, so skipping it would leave them waiting forever.
+        guard let url = URL(string: urlString) else {
+            completion(nil)
+            return
+        }
         self.done = false
         let request1: URLRequest = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60.0)
         
         self.dataConnection = URLSession(configuration: .default)
         self.delegate?.geoNamesLookup(handler: self, networkIsActive: true)
         
-        self.dataConnection?.dataTask(with: request1, completionHandler: { (data, response, error) in
-            do {
-                if data != nil{
-                    if let jsonResult = try JSONSerialization.jsonObject(with: data!, options: []) as? NSDictionary {
-                        if let value = jsonResult.object(forKey: keyname) {
-                            if let geoNames = value as? [Any] {
-                                self.delegate?.geoNamesLookup(handler: self, geoNamesFound: geoNames, totalFound: geoNames.count)
-                            } else if let elevation = value as? NSNumber {
-                                completion(elevation)
-                            } else {
-                                self.delegate?.geoNamesLookup(handler: self, failedWithError: NSError(domain: errorDomain, code: GeoError.otherError.rawValue, userInfo: [NSLocalizedDescriptionKey: "Unable to parse JSON"]))
-                            }
-                        } else {
-                            self.delegate?.geoNamesLookup(handler: self, failedWithError: NSError(domain: errorDomain, code: GeoError.otherError.rawValue, userInfo: [NSLocalizedDescriptionKey: "Keyname not found in JSON"]))
-                        }
-                    }
-                }
-            } catch let error as NSError {
-                print(error.localizedDescription)
+        let session = self.dataConnection
+        session?.dataTask(with: request1, completionHandler: { (data, response, error) in
+            defer { session?.finishTasksAndInvalidate() } // one session per request; let it go when done
+            guard let data = data, error == nil,
+                  let jsonResult = (try? JSONSerialization.jsonObject(with: data, options: [])) as? NSDictionary else {
+                if let error = error { print(error.localizedDescription) }
+                completion(nil)
+                return
             }
-            
+            if let value = jsonResult.object(forKey: keyname) {
+                if let geoNames = value as? [Any] {
+                    self.delegate?.geoNamesLookup(handler: self, geoNamesFound: geoNames, totalFound: geoNames.count)
+                    completion(nil)
+                } else if let elevation = value as? NSNumber {
+                    completion(elevation)
+                } else {
+                    self.delegate?.geoNamesLookup(handler: self, failedWithError: NSError(domain: errorDomain, code: GeoError.otherError.rawValue, userInfo: [NSLocalizedDescriptionKey: "Unable to parse JSON"]))
+                    completion(nil)
+                }
+            } else {
+                self.delegate?.geoNamesLookup(handler: self, failedWithError: NSError(domain: errorDomain, code: GeoError.otherError.rawValue, userInfo: [NSLocalizedDescriptionKey: "Keyname not found in JSON"]))
+                completion(nil)
+            }
         }).resume()
         
     }

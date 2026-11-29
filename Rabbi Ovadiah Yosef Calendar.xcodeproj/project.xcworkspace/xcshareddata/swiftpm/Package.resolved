@@ -1,5 +1,5 @@
 {
-  "originHash" : "2fad7b897d97d8da1b9fc3e2e6360e5223c4d3a8e0c4a6d8a307dfecf384dd54",
+  "originHash" : "4d2ad0bf04b6095f90c460677fdadbef6081f49feb3410714f0692251f70a1c0",
   "pins" : [
     {
       "identity" : "frameup",
@@ -53,24 +53,6 @@
       "state" : {
         "revision" : "8397a860c6955924b584c50c5265c6aac0970015",
         "version" : "2.14.4"
-      }
-    },
-    {
-      "identity" : "swiftui-introspect",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/siteline/swiftui-introspect",
-      "state" : {
-        "revision" : "7f76fe19415a60ce28493c5ec67b8da629f27a44",
-        "version" : "27.1.0"
-      }
-    },
-    {
-      "identity" : "swiftuiscrolloffset",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/ciaranrobrien/SwiftUIScrollOffset",
-      "state" : {
-        "branch" : "main",
-        "revision" : "cfa31ff216e77d50b44cec8eeaf8f11d1a22035a"
       }
     },
     {

@@ -41,7 +41,7 @@ struct UpcomingZmanimProvider: IntentTimelineProvider {
         getZmanimCalendarWithLocation() { zmanimCalendar in
             let upcomingZmanim = getNextUpcomingZmanim(forTime: Date(), zmanimCalendar: zmanimCalendar)
             let entry = UpcomingZmanimEntry(
-                date: upcomingZmanim.first!.zman ?? Date(),
+                date: upcomingZmanim.first?.zman ?? Date(),
                 zmanimInHebrew: defaults.bool(forKey: "isZmanimInHebrew"),
                 upcomingZmanim: upcomingZmanim)
             

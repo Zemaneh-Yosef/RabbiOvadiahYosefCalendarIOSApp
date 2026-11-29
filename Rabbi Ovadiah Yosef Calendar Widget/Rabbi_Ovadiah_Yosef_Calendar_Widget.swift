@@ -324,7 +324,7 @@ public func getZmanimCalendarWithLocation(completion: @escaping (ComprehensiveZm
         locationName = defaults.string(forKey: "locationName") ?? ""
         lat = defaults.double(forKey: "lat")
         long = defaults.double(forKey: "long")
-        timezone = TimeZone.init(identifier: defaults.string(forKey: "timezone")!)!
+        timezone = TimeZone(identifier: defaults.string(forKey: "timezone") ?? "") ?? TimeZone.current // may be missing or empty
     } else {
         let concurrentQueue = DispatchQueue(label: "widget", attributes: .concurrent)
 

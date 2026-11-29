@@ -128,11 +128,9 @@ class ZmanimFactory {
                                   type: .plagHaminchaYYZman,
                                   secondTreatment: .roundLater))
         if (jewishCalendar.hasCandleLighting() && !jewishCalendar.isAssurBemelacha()) || jewishCalendar.getDayOfWeek() == 6 {
-            zmanimCalendar.candleLightingOffset = 20// override default
-            if defaults.object(forKey: "candleLightingOffset") != nil {
-                zmanimCalendar.candleLightingOffset = Double(defaults.integer(forKey: "candleLightingOffset"))
-            }
-            temp.append(ZmanListEntry(title: "\(zmanimNames.getCandleLightingString()) (\(zmanimCalendar.candleLightingOffset))",
+            let offset = candleLightingOffset(defaults: defaults)
+            zmanimCalendar.candleLightingOffset = Double(offset)
+            temp.append(ZmanListEntry(title: "\(zmanimNames.getCandleLightingString()) (\(offset))",
                                       desc: "Candle Lighting",
                                       zman: zmanimCalendar.getCandleLighting(),
                                       type: .candlelightingZman,
@@ -265,6 +263,14 @@ class ZmanimFactory {
                                   type: .chatzotLaylaZman,
                                   secondTreatment: .roundLater))
         return temp
+    }
+    
+    /// Minutes before sunset for candle lighting: the user's setting, or 20 by default. Shown as a whole number (20, not 20.0).
+    public static func candleLightingOffset(defaults: UserDefaults) -> Int {
+        if defaults.object(forKey: "candleLightingOffset") != nil {
+            return defaults.integer(forKey: "candleLightingOffset")
+        }
+        return 20
     }
     
     private static func addShabbatEndsZman(list: Array<ZmanListEntry>, zmanimCalendar: ComprehensiveZmanimCalendar, jewishCalendar: JewishCalendar, zmanimNames: ZmanimTimeNames, defaults: UserDefaults, useAHZmanim: Bool, isForCandLighting: Bool, isForTommorow: Bool) -> Array<ZmanListEntry> {

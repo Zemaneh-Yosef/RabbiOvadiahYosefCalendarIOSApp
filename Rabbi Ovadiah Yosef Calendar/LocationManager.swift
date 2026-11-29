@@ -10,65 +10,176 @@ import CoreLocation
 
 class LocationManager: NSObject, CLLocationManagerDelegate {
     static let shared = LocationManager()
-    
-    let manager = CLLocationManager()
-    
-    var completion: ((CLLocation?) -> Void)?
-    
-    public func getUserLocation(completion: @escaping ((CLLocation?) -> Void)) {
-        self.completion = completion
-        manager.requestAlwaysAuthorization()
-        manager.delegate = self
-        manager.startUpdatingLocation()
+
+    /// How long to wait for a location before answering with nil.
+    static let timeout: TimeInterval = 30
+    /// A name found for a place this close (in meters) is reused instead of looking it up again.
+    static let sameNameDistance: CLLocationDistance = 1000
+
+    /// Created on the main thread the first time it is needed: CLLocationManager only delivers updates on the thread it was created on,
+    /// so creating it on a background thread (e.g. the first call coming from a background queue) meant no location ever arrived.
+    private var _manager: CLLocationManager?
+    var manager: CLLocationManager {
+        if let _manager { return _manager }
+        let created = CLLocationManager()
+        created.delegate = self
+        _manager = created
+        return created
     }
-    
+
+    /// Everyone waiting for the current location request. They all get the same answer, exactly once, on the main thread.
+    private var waiting: [(CLLocation?) -> Void] = []
+    private var requestID = 0
+
+    /// Gets the device location once. The completion is always called exactly once, on the main thread: with the location,
+    /// or with nil if access is denied, location services fail or no location arrives in time.
+    /// Calls made while a request is already running share its answer instead of starting another one.
+    public func getUserLocation(completion: @escaping ((CLLocation?) -> Void)) {
+        DispatchQueue.main.async { [self] in
+            waiting.append(completion)
+            guard waiting.count == 1 else { return } // a request is already running
+            requestID += 1
+            let thisRequest = requestID
+            let status = manager.authorizationStatus
+            if status == .denied || status == .restricted {
+                finish(with: nil)
+                return
+            }
+            manager.requestAlwaysAuthorization()
+            manager.startUpdatingLocation()
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.timeout) { [weak self] in
+                guard let self, self.requestID == thisRequest, !self.waiting.isEmpty else { return }
+                self.finish(with: nil)
+            }
+        }
+    }
+
+    private func finish(with location: CLLocation?) {
+        manager.stopUpdatingLocation()
+        requestID += 1 // cancels this request's timeout
+        let callbacks = waiting
+        waiting = []
+        callbacks.forEach { $0(location) }
+    }
+
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard let location = locations.first else {
-            completion?(nil)
+        guard let location = locations.last else { return }
+        if waiting.isEmpty {
+            manager.stopUpdatingLocation() // a late update after we already answered
             return
         }
-        completion?(location)
-        manager.stopUpdatingLocation()
+        finish(with: location)
     }
-    
+
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         print(error)
-        completion?(nil)
+        // "Location unknown" only means Core Location has no fix yet and is still trying, so keep waiting (the timeout still applies).
+        if let clError = error as? CLError, clError.code == .locationUnknown {
+            return
+        }
+        if !waiting.isEmpty {
+            finish(with: nil)
+        }
     }
-    
+
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        let status = manager.authorizationStatus
+        if (status == .denied || status == .restricted) && !waiting.isEmpty {
+            finish(with: nil) // the user said no: answer now instead of waiting for the timeout
+        }
+    }
+
+    // MARK: - Place names
+
+    /// The last place we looked up, so the same spot is not looked up again (Apple limits how often an app may look up places).
+    private var cachedLocation: CLLocation?
+    private var cachedPlacemark: CLPlacemark?
+    /// Lookups waiting for the one already in progress. Only one runs at a time, because extra concurrent ones are refused by Apple.
+    private var placemarkWaiting: [(location: CLLocation, completion: (CLPlacemark?) -> Void)] = []
+    private let geocoder = CLGeocoder()
+
+    /// Looks up the place at a location, once at a time and with a small cache. Calls back on the main thread, with nil on failure.
+    func reversePlacemark(for location: CLLocation, completion: @escaping (CLPlacemark?) -> Void) {
+        DispatchQueue.main.async { [self] in
+            if let cachedLocation, let cachedPlacemark, cachedLocation.distance(from: location) < Self.sameNameDistance {
+                completion(cachedPlacemark)
+                return
+            }
+            placemarkWaiting.append((location, completion))
+            guard placemarkWaiting.count == 1 else { return } // a lookup is already running; it answers everyone
+            geocoder.reverseGeocodeLocation(location, preferredLocale: nil) { [self] placemarks, error in
+                DispatchQueue.main.async { [self] in
+                    let placemark = error == nil ? placemarks?.first : nil
+                    if let placemark {
+                        cachedLocation = location
+                        cachedPlacemark = placemark
+                    } else {
+                        print("Error getting location name: \(String(describing: error))")
+                    }
+                    let callbacks = placemarkWaiting
+                    placemarkWaiting = []
+                    for waiter in callbacks {
+                        // Everyone asked within moments of each other, almost always for the same place.
+                        if placemark != nil && waiter.location.distance(from: location) >= Self.sameNameDistance {
+                            reversePlacemark(for: waiter.location, completion: waiter.completion) // somewhere else: look it up separately
+                        } else {
+                            waiter.completion(placemark)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     public func resolveLocationName(with location: CLLocation, completion: @escaping ((String?) -> Void)) {
-        let geocoder = CLGeocoder()
-        geocoder.reverseGeocodeLocation(location, preferredLocale: nil) { placemarks, error in
-            guard let place = placemarks?.first, error == nil else {
-                print("Error getting location")
+        reversePlacemark(for: location) { place in
+            guard let place else {
                 completion(nil)
                 return
             }
-            
-            var name = ""
-            var strings = Array<String>()
-            
-            let useSubLocalOnly = place.locality?.split(separator: " ").map({ String($0.first!) }).joined() == place.administrativeArea
-            
-            if let subLocality = place.subLocality {
-                strings.append(subLocality)
+            completion(LocationManager.formatName(place))
+        }
+    }
+
+    /// A shorter name, "City, State", used as the subtitle of notifications.
+    public func resolveShortLocationName(with location: CLLocation, completion: @escaping ((String?) -> Void)) {
+        reversePlacemark(for: location) { place in
+            guard let place else {
+                completion(nil)
+                return
             }
-            
-            if !useSubLocalOnly, let locality = place.locality {
-                strings.append(locality)
+            var name = place.locality ?? ""
+            if let adminRegion = place.administrativeArea {
+                name += ", \(adminRegion)"
             }
-            
-            if let adminRegion = place.administrativeArea, !adminRegion.contains(place.locality ?? "") {
-                strings.append(adminRegion)
-            }
-            
-            name = strings.joined(separator: ", ")
-            
-            if let zipcode = place.postalCode {
-                name += " (\(zipcode))"
-            }
-            
             completion(name)
         }
+    }
+
+    static func formatName(_ place: CLPlacemark) -> String {
+        var name = ""
+        var strings = Array<String>()
+
+        let useSubLocalOnly = place.locality?.split(separator: " ").compactMap({ $0.first.map(String.init) }).joined() == place.administrativeArea
+
+        if let subLocality = place.subLocality {
+            strings.append(subLocality)
+        }
+
+        if !useSubLocalOnly, let locality = place.locality {
+            strings.append(locality)
+        }
+
+        if let adminRegion = place.administrativeArea, !adminRegion.contains(place.locality ?? "") {
+            strings.append(adminRegion)
+        }
+
+        name = strings.joined(separator: ", ")
+
+        if let zipcode = place.postalCode {
+            name += " (\(zipcode))"
+        }
+
+        return name
     }
 }
