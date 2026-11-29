@@ -191,10 +191,17 @@ struct ZmanEntryInfoView: View {
     @available(iOS 16.2, *)
     private func startLiveActivity() {
         let attributes = Rabbi_Ovadiah_Yosef_Calendar_WidgetAttributes(zmanName: entryTitle)
-        let contentState = Rabbi_Ovadiah_Yosef_Calendar_WidgetAttributes.TimerStatus(endTime: zman ?? Date())
+        let endTime = zman ?? Date()
+        let contentState = Rabbi_Ovadiah_Yosef_Calendar_WidgetAttributes.TimerStatus(endTime: endTime)
+        let previousActivities = Activity<Rabbi_Ovadiah_Yosef_Calendar_WidgetAttributes>.activities
+        Task {
+            for activity in previousActivities {
+                await activity.end(nil, dismissalPolicy: .immediate)
+            }
+        }
         _ = try? Activity<Rabbi_Ovadiah_Yosef_Calendar_WidgetAttributes>.request(
             attributes: attributes,
-            content: ActivityContent(state: contentState, staleDate: nil),
+            content: ActivityContent(state: contentState, staleDate: endTime),
             pushType: nil
         )
     }

@@ -19,19 +19,19 @@ struct Rabbi_Ovadiah_Yosef_Calendar_WidgetAttributes: ActivityAttributes {
     var zmanName: String
 }
 
-@available(iOSApplicationExtension 16.1, *)
+@available(iOSApplicationExtension 16.2, *)
 struct Rabbi_Ovadiah_Yosef_Calendar_WidgetLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: Rabbi_Ovadiah_Yosef_Calendar_WidgetAttributes.self) { context in
             // Lock screen/banner UI goes here
-            if context.state.endTime.timeIntervalSince1970 < Date().timeIntervalSince1970 {
+            if context.isStale || context.state.endTime.timeIntervalSince1970 < Date().timeIntervalSince1970 {
                 Text("The Zman has passed!")
             } else {
                 VStack {
                     HStack {
                         Text(context.attributes.zmanName).font(.headline)
                         Text(" : ")
-                        Text(context.state.endTime, style: .timer)
+                        Text(timerInterval: Date()...max(Date(), context.state.endTime), countsDown: true)
                     }
                     ProgressView(timerInterval: .init(uncheckedBounds: (Date(), context.state.endTime)))
                 }
@@ -52,23 +52,23 @@ struct Rabbi_Ovadiah_Yosef_Calendar_WidgetLiveActivity: Widget {
                         .padding(.trailing, 1)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    if context.state.endTime.timeIntervalSince1970 < Date().timeIntervalSince1970 {
+                    if context.isStale || context.state.endTime.timeIntervalSince1970 < Date().timeIntervalSince1970 {
                         Text("The Zman has passed!")
                     } else {
                         VStack {
                             Text(context.attributes.zmanName).font(.headline).multilineTextAlignment(.center)
                             Text("is in:").multilineTextAlignment(.center)
-                            Text(context.state.endTime, style: .timer).font(.headline).multilineTextAlignment(.center)
+                            Text(timerInterval: Date()...max(Date(), context.state.endTime), countsDown: true).font(.headline).multilineTextAlignment(.center)
                         }.padding(.top)
                     }
                 }
             } compactLeading: {
                 Text(context.attributes.zmanName)
             } compactTrailing: {
-                if context.state.endTime.timeIntervalSince1970 < Date().timeIntervalSince1970 {
+                if context.isStale || context.state.endTime.timeIntervalSince1970 < Date().timeIntervalSince1970 {
                     Text("--:--:--").multilineTextAlignment(.trailing)
                 } else {
-                    Text(context.state.endTime, style: .timer).multilineTextAlignment(.trailing)
+                    Text(timerInterval: Date()...max(Date(), context.state.endTime), countsDown: true).multilineTextAlignment(.trailing)
                 }
             } minimal: {
                 Text("⏱️")
