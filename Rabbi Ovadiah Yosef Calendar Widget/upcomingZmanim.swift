@@ -16,8 +16,8 @@ struct UpcomingZmanimProvider: IntentTimelineProvider {
             zmanimInHebrew: false,
             upcomingZmanim: [ZmanListEntry(title: "Mincha Gedolah".localized()),
                              ZmanListEntry(title: "Mincha Ketana".localized()),
-                             ZmanListEntry(title: "Plag HaMincha (Halacha Berura)".localized()),
-                             ZmanListEntry(title: "Plag HaMincha (Yalkut Yosef)".localized()),
+                             ZmanListEntry(title: "Pelag HaMincha (Halacha Berura)".localized()),
+                             ZmanListEntry(title: "Pelag HaMincha (Yalkut Yosef)".localized()),
                              ZmanListEntry(title: "Sunset".localized())])
     }
 
@@ -28,8 +28,8 @@ struct UpcomingZmanimProvider: IntentTimelineProvider {
                 zmanimInHebrew: false,
                 upcomingZmanim: [ZmanListEntry(title: "Mincha Gedolah".localized()),
                                  ZmanListEntry(title: "Mincha Ketana".localized()),
-                                 ZmanListEntry(title: "Plag HaMincha (Halacha Berura)".localized()),
-                                 ZmanListEntry(title: "Plag HaMincha (Yalkut Yosef)".localized()),
+                                 ZmanListEntry(title: "Pelag HaMincha (Halacha Berura)".localized()),
+                                 ZmanListEntry(title: "Pelag HaMincha (Yalkut Yosef)".localized()),
                                  ZmanListEntry(title: "Sunset".localized())]))
         }
     }
