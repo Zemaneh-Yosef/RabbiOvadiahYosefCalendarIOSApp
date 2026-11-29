@@ -93,7 +93,7 @@ struct SiddurChooserView: View {
     private func getSunsetBasedJewishCalendar(_ adjust: Bool = true) -> JewishCalendar {
         var result = GlobalStruct.jewishCalendar
         if !showAllPrayers {
-            result = JewishCalendar(workingDate: Date(), timezone: .autoupdatingCurrent, inIsrael: GlobalStruct.jewishCalendar.inIsrael, useModernHolidays: true)
+            result = JewishCalendar(workingDate: Date(), timezone: GlobalStruct.geoLocation.timeZone, inIsrael: GlobalStruct.jewishCalendar.inIsrael, useModernHolidays: true)
             let currentZmanimCalendar = ComprehensiveZmanimCalendar(location: GlobalStruct.geoLocation)
             currentZmanimCalendar.astronomicalCalculator = SPACalculator()
             currentZmanimCalendar.useElevation = GlobalStruct.useElevation
@@ -959,7 +959,7 @@ struct SiddurChooserView: View {
         let currentZmanimCalendar = ComprehensiveZmanimCalendar(location: GlobalStruct.geoLocation)
         currentZmanimCalendar.astronomicalCalculator = SPACalculator()
         currentZmanimCalendar.useElevation = GlobalStruct.useElevation
-        let currentJewishCalendar = JewishCalendar(workingDate: Date(), timezone: .autoupdatingCurrent, inIsrael: GlobalStruct.jewishCalendar.inIsrael, useModernHolidays: true)
+        let currentJewishCalendar = JewishCalendar(workingDate: Date(), timezone: GlobalStruct.geoLocation.timeZone, inIsrael: GlobalStruct.jewishCalendar.inIsrael, useModernHolidays: true)
         // easier to check the case where it is Assur Bemelacha and NOT it
         return !(currentJewishCalendar.isAssurBemelacha() && Date() < (currentZmanimCalendar.getTzais13Point5MinutesZmanis() ?? Date())
         || (currentJewishCalendar.hasCandleLighting() && Date() > (currentZmanimCalendar.getSunset() ?? Date())))
