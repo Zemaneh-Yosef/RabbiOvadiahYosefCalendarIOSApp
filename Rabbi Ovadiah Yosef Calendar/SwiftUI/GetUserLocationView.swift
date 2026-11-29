@@ -191,11 +191,7 @@ struct GetiOS17PlusUserLocationView: View {
             Text("Please enter a valid zipcode or address.")
         }
         .onChange(of: showAdvancedAlert) {
-            AdvancedLocationName = ""
-            AdvancedLat = ""
-            AdvancedLong = ""
-            AdvancedElevation = ""
-            AdvancedTimezone = TimeZone.current.corrected().identifier
+            (AdvancedLocationName, AdvancedLat, AdvancedLong, AdvancedElevation, AdvancedTimezone) = AdvancedLocationSheet.savedValues(defaults: defaults)
         }
     }
     
@@ -647,11 +643,7 @@ struct GetiOS16MinusUserLocationView: View {
             Text("Please enter a valid zipcode or address.")
         }
         .onChange(of: showAdvancedAlert) { newShowAdvancedAlert in
-            AdvancedLocationName = ""
-            AdvancedLat = ""
-            AdvancedLong = ""
-            AdvancedElevation = ""
-            AdvancedTimezone = TimeZone.current.corrected().identifier
+            (AdvancedLocationName, AdvancedLat, AdvancedLong, AdvancedElevation, AdvancedTimezone) = AdvancedLocationSheet.savedValues(defaults: defaults)
         }
     }
     
@@ -962,6 +954,25 @@ struct AdvancedLocationSheet: View {
 
     private var isValid: Bool {
         Double(latitude) != nil && Double(longitude) != nil && TimeZone(identifier: timezone) != nil
+    }
+
+    static func savedValues(defaults: UserDefaults) -> (name: String, latitude: String, longitude: String, elevation: String, timezone: String) {
+        let deviceTimezone = TimeZone.current.corrected().identifier
+        guard defaults.object(forKey: "advancedLat") != nil, defaults.object(forKey: "advancedLong") != nil else {
+            return ("", "", "", "", deviceTimezone)
+        }
+        let name = defaults.string(forKey: "advancedLN") ?? ""
+        var elevation = ""
+        if defaults.object(forKey: "elevation" + name) != nil {
+            let value = defaults.double(forKey: "elevation" + name)
+            elevation = value.isFinite && value == value.rounded() ? String(Int(value)) : String(value)
+        }
+        let savedTimezone = defaults.string(forKey: "advancedTimezone") ?? ""
+        return (name,
+                String(defaults.double(forKey: "advancedLat")),
+                String(defaults.double(forKey: "advancedLong")),
+                elevation,
+                TimeZone(identifier: savedTimezone) != nil ? savedTimezone : deviceTimezone)
     }
 
     var body: some View {
