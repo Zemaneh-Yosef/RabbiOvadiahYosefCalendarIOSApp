@@ -14,6 +14,7 @@ struct UpcomingZmanimProvider: IntentTimelineProvider {
         return UpcomingZmanimEntry(
             date: Date(),
             zmanimInHebrew: false,
+            timezone: .current,
             upcomingZmanim: [ZmanListEntry(title: "Mincha Gedolah".localized()),
                              ZmanListEntry(title: "Mincha Ketana".localized()),
                              ZmanListEntry(title: "Pelag HaMincha (Halacha Berura)".localized()),
@@ -26,6 +27,7 @@ struct UpcomingZmanimProvider: IntentTimelineProvider {
             completion(UpcomingZmanimEntry(
                 date: Date(),
                 zmanimInHebrew: false,
+                timezone: zmanimCalendar.geoLocation.timeZone,
                 upcomingZmanim: [ZmanListEntry(title: "Mincha Gedolah".localized()),
                                  ZmanListEntry(title: "Mincha Ketana".localized()),
                                  ZmanListEntry(title: "Pelag HaMincha (Halacha Berura)".localized()),
@@ -43,6 +45,7 @@ struct UpcomingZmanimProvider: IntentTimelineProvider {
             let entry = UpcomingZmanimEntry(
                 date: upcomingZmanim.first?.zman ?? Date(),
                 zmanimInHebrew: defaults.bool(forKey: "isZmanimInHebrew"),
+                timezone: zmanimCalendar.geoLocation.timeZone,
                 upcomingZmanim: upcomingZmanim)
             
             entries.append(entry)
@@ -65,20 +68,15 @@ struct UpcomingZmanimProvider: IntentTimelineProvider {
 struct UpcomingZmanimEntry: TimelineEntry {
     var date: Date
     var zmanimInHebrew: Bool
+    var timezone: TimeZone
     let upcomingZmanim: [ZmanListEntry]
 }
 
 struct upcomingZmanimEntryView : View {
     var entry: UpcomingZmanimProvider.Entry
     @Environment(\.widgetFamily) var family
-    var dateFormat: DateFormatter {
-        let dateFormatter = DateFormatter()
-        if Locale.isHebrewLocale() {
-            dateFormatter.dateFormat = "H:mm"
-        } else {
-            dateFormatter.dateFormat = "h:mm aa"
-        }
-        return dateFormatter
+    func time(_ zmanEntry: ZmanListEntry) -> String {
+        return (zmanEntry.zman ?? Date()).format(defaults: UserDefaults.getMyUserDefaults(), timezone: entry.timezone, secondTreatment: zmanEntry.secondTreatment)
     }
     
     @ViewBuilder
@@ -87,7 +85,7 @@ struct upcomingZmanimEntryView : View {
             ForEach(0..<(family == .systemMedium ? 5 : 4), id: \.self) { index in
                 HStack {
                     if entry.zmanimInHebrew && !Locale.isHebrewLocale() {
-                        Text(entry.upcomingZmanim[index].zman ?? Date(), formatter: dateFormat)
+                        Text(time(entry.upcomingZmanim[index]))
                             .font(.system(size: 12))
                             .lineLimit(1)
                         Spacer()
@@ -99,7 +97,7 @@ struct upcomingZmanimEntryView : View {
                             .font(.system(size: 14))
                             .minimumScaleFactor(0.5)
                         Spacer()
-                        Text(entry.upcomingZmanim[index].zman ?? Date(), formatter: dateFormat)
+                        Text(time(entry.upcomingZmanim[index]))
                             .font(.system(size: 12))
                             .lineLimit(1)
                     }
