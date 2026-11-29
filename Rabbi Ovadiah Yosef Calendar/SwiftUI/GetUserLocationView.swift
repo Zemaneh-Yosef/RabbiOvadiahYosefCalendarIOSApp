@@ -307,6 +307,10 @@ struct GetiOS17PlusUserLocationView: View {
         } else {// There is some input
             let geoCoder = CLGeocoder()
             geoCoder.geocodeAddressString(searchQuery, in: nil, preferredLocale: .current, completionHandler: { i, j in
+                guard i?.first?.location != nil else {
+                    showEmptyError = true
+                    return
+                }
                 var name = ""
                 if i?.first?.locality != nil {
                     if let locality = i?.first?.locality {
@@ -770,6 +774,10 @@ struct GetiOS16MinusUserLocationView: View {
         } else {// There is some input
             let geoCoder = CLGeocoder()
             geoCoder.geocodeAddressString(searchQuery, in: nil, preferredLocale: .current, completionHandler: { i, j in
+                guard i?.first?.location != nil else {
+                    showEmptyError = true
+                    return
+                }
                 var name = ""
                 if i?.first?.locality != nil {
                     if let locality = i?.first?.locality {
