@@ -41,6 +41,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
         if response.actionIdentifier == "omerAction" {
             let storyboard = UIStoryboard(name: "Main", bundle: nil)
             let newViewController = storyboard.instantiateViewController(withIdentifier: "Omer") as! OmerViewController
+            newViewController.omerDay = response.notification.request.content.userInfo["omerDay"] as? Int
             newViewController.modalPresentationStyle = .fullScreen
             // Get the reference to the currently visible view controller
             if #available(iOS 15.0, *) {

@@ -10,6 +10,8 @@ import KosherSwift
 
 class OmerViewController: UIViewController {
     
+    var omerDay: Int?
+    
     let omerList = ["הַיּוֹם יוֹם אֶחָד לָעֹמֶר:",
                     "הַיּוֹם שְׁנֵי יָמִים לָעֹמֶר:",
                     "הַיּוֹם שְׁלֹשָׁה יָמִים לָעֹמֶר:",
@@ -129,7 +131,7 @@ class OmerViewController: UIViewController {
         
         let beracha = "בָּרוּךְ אַתָּה יְהֹוָה, אֱלֹהֵינוּ מֶלֶךְ הָעוֹלָם, אֲשֶׁר קִדְּשָׁנוּ בְּמִצְוֹתָיו וְצִוָּנוּ עַל סְפִירַת הָעֹמֶר:";
         
-        let omerDay = GlobalStruct.jewishCalendar.tomorrow().getDayOfOmer()
+        let omerDay = self.omerDay ?? GlobalStruct.jewishCalendar.tomorrow().getDayOfOmer()
         
         if omerDay != -1 {
             let firstString = beracha.appending("\n\n")
