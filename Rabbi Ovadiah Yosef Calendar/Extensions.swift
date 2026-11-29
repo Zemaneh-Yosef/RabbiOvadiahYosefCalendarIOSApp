@@ -614,6 +614,18 @@ public extension ZmanimCalendar {
 
 public extension ComprehensiveZmanimCalendar {
     
+    func getChatzot() -> Date? {
+        return getChatzos(begin: getSunriseBasedOnElevationSetting(), end: getSunsetBasedOnElevationSetting()) ?? getSunTransit()
+    }
+    
+    func getMinchaGedolaGreaterThan30() -> Date? {
+        let minchaGedola30 = ComprehensiveZmanimCalendar.getTimeOffset(time: getChatzot(), offset: 30 * ComprehensiveZmanimCalendar.MINUTE_SECONDS)
+        guard let minchaGedola = getMinchaGedolaGRA(), let minchaGedola30 else {
+            return minchaGedola30
+        }
+        return minchaGedola30 > minchaGedola ? minchaGedola30 : minchaGedola
+    }
+    
     func getAlotHashachar(defaults: UserDefaults) -> Date? {
         if defaults.bool(forKey: "LuachAmudeiHoraah") {
             return getAlosAmudeiHoraah()
