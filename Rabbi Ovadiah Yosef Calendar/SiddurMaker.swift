@@ -819,7 +819,7 @@ public class SiddurMaker {
             }
         } else {
             
-            if (jewishCalendar.getTachanun().contains("Some say Tachanun today")
+            if (jewishCalendar.getTachanun().contains("Some say Tachanun")
                 || jewishCalendar.getTachanun().contains("יש אומרים תחנון")) {
                 addToSiddur("[" + jewishCalendar.getTachanun() + "]");
             }

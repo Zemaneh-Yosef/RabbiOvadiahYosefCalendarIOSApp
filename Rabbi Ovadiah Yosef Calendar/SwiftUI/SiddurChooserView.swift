@@ -1169,6 +1169,46 @@ struct SiddurChooserView: View {
         return result
     }
     
+    private func isNoTachanunPurimMeshulash(_ jewishCalendar: JewishCalendar) -> Bool {
+        return jewishCalendar.isPurimMeshulash() && (defaults.bool(forKey: "isSafekMukafChoma") || defaults.bool(forKey: "isMukafChoma"))
+    }
+    
+    private func getShacharitTachanunText(_ jewishCalendar: JewishCalendar) -> String {
+        if isNoTachanunPurimMeshulash(jewishCalendar) {
+            return "יהי שם"
+        }
+        switch jewishCalendar.getTachanun() {
+        case "צדקתך":
+            return ""
+        case "לא אומרים תחנון", "No Tachanun today":
+            return "יהי שם"
+        case "יש אומרים תחנון", "Some say Tachanun today",
+             "יש אומרים תחנון בשחרית; אין תחנון במנחה", "Some say Tachanun in the morning; no Tachanun by mincha":
+            return "יש אומרים תחנון"
+        default:
+            return "תחנון"
+        }
+    }
+    
+    private func getMinchaTachanunText(_ jewishCalendar: JewishCalendar) -> String {
+        if isNoTachanunPurimMeshulash(jewishCalendar) {
+            return "יהי שם"
+        }
+        switch jewishCalendar.getTachanun() {
+        case "לא אומרים תחנון", "No Tachanun today",
+             "אומרים תחנון רק בבוקר", "Tachanun only in the morning",
+             "יש אומרים תחנון בשחרית; אין תחנון במנחה", "Some say Tachanun in the morning; no Tachanun by mincha":
+            return "יהי שם"
+        case "יש מדלגים תחנון במנחה", "Some skip Tachanun by mincha",
+             "יש אומרים תחנון", "Some say Tachanun today":
+            return "יש אומרים תחנון"
+        case "צדקתך":
+            return "צדקתך"
+        default:
+            return "תחנון"
+        }
+    }
+    
     func getSecondaryText(_ prayer: String) -> String? {
         var result: String? = nil
         let timeAdjustedJCal = getSunsetBasedJewishCalendar()
@@ -1191,20 +1231,7 @@ struct SiddurChooserView: View {
                 timeAdjustedJCal.isRoshChodesh() || timeAdjustedJCal.isCholHamoed() ? "יעלה ויבוא" : "",
                 timeAdjustedJCal.isPurim() || timeAdjustedJCal.getYomTovIndex() == JewishCalendar.SHUSHAN_PURIM ? "[על הניסים]" : "",
                 timeAdjustedJCal.isChanukah() ? "על הניסים" : "",
-                timeAdjustedJCal.getHallelOrChatziHallel() == "" ? timeAdjustedJCal.getTachanun()
-                    .replacingOccurrences(of: "צדקתך", with: "")
-                    .replacingOccurrences(of: "לא אומרים תחנון", with: "יהי שם")
-                    .replacingOccurrences(of: "אומרים תחנון רק בבוקר", with: "תחנון")
-                    .replacingOccurrences(of: "יש אומרים תחנון בשחרית; אין תחנון במנחה", with: "יש אומרים תחנון")
-                    .replacingOccurrences(of: "יש מדלגים תחנון במנחה", with: "תחנון")
-                    .replacingOccurrences(of: "אומרים תחנון", with: "תחנון")
-
-                    .replacingOccurrences(of: "No Tachanun today", with: "יהי שם")
-                    .replacingOccurrences(of: "Tachanun only in the morning", with: "תחנון")
-                    .replacingOccurrences(of: "Some say Tachanun in the morning; no Tachanun by mincha", with: "יש אומרים תחנון")
-                    .replacingOccurrences(of: "Some say Tachanun today", with: "יש אומרים תחנון")
-                    .replacingOccurrences(of: "Some skip Tachanun by mincha", with: "תחנון")
-                    .replacingOccurrences(of: "There is Tachanun today", with: "תחנון")
+                timeAdjustedJCal.getHallelOrChatziHallel() == "" ? getShacharitTachanunText(timeAdjustedJCal)
                 : timeAdjustedJCal.getHallelOrChatziHallel()
             ]
             entries = entries.filter { !$0.isEmpty }
@@ -1221,30 +1248,18 @@ struct SiddurChooserView: View {
             entries = entries.filter { !$0.isEmpty }
             result = entries.joined(separator: ", ")
         case "מנחה":
-            if isMinchaAfterSunsetBeforeTzeit {
+            if isMinchaAfterSunsetBeforeTzeit && !showAllPrayers {
                 timeAdjustedJCal.back()
             }
             var entries:[String] = [
                 timeAdjustedJCal.isRoshChodesh() || timeAdjustedJCal.isCholHamoed() ? "יעלה ויבוא" : "",
                 timeAdjustedJCal.isPurim() || timeAdjustedJCal.getYomTovIndex() == JewishCalendar.SHUSHAN_PURIM ? "[על הניסים]" : "",
                 timeAdjustedJCal.isChanukah() ? "על הניסים" : "",
-                timeAdjustedJCal.getTachanun()
-                    .replacingOccurrences(of: "לא אומרים תחנון", with: "יהי שם")
-                    .replacingOccurrences(of: "אומרים תחנון רק בבוקר", with: "יהי שם")
-                    .replacingOccurrences(of: "יש מדלגים תחנון במנחה", with: "יש אומרים תחנון")
-                    .replacingOccurrences(of: "אומרים תחנון", with: "תחנון")
-                    .replacingOccurrences(of: "יש אומרים תחנון בשחרית; אין תחנון במנחה", with: "יהי שם")
-                
-                    .replacingOccurrences(of: "No Tachanun today", with: "יהי שם")
-                    .replacingOccurrences(of: "Some say Tachanun in the morning; no Tachanun by mincha", with: "יהי שם")
-                    .replacingOccurrences(of: "Tachanun only in the morning", with: "יהי שם")
-                    .replacingOccurrences(of: "Some say Tachanun today", with: "יש אומרים תחנון")
-                    .replacingOccurrences(of: "Some skip Tachanun by mincha", with: "יש אומרים תחנון")
-                    .replacingOccurrences(of: "There is Tachanun today", with: "תחנון")
+                getMinchaTachanunText(timeAdjustedJCal)
             ]
             entries = entries.filter { !$0.isEmpty }
             result = entries.joined(separator: ", ")
-            if isMinchaAfterSunsetBeforeTzeit {
+            if isMinchaAfterSunsetBeforeTzeit && !showAllPrayers {
                 timeAdjustedJCal.forward()
             }
         case "ערבית":
