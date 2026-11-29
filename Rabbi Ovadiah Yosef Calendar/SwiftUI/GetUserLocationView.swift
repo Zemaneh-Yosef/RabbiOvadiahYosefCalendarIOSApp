@@ -121,23 +121,24 @@ struct GetiOS17PlusUserLocationView: View {
                         let coordinate = CLLocationCoordinate2D(latitude: location?.latitude ?? 0, longitude: location?.longitude ?? 0)
                         lat = coordinate.latitude
                         long = coordinate.longitude
-                        LocationManager.shared.resolveLocationName(with: CLLocation(latitude: lat, longitude: long)) { [self] locationName in
-                            self.locationName = locationName ?? ""
-                            CLGeocoder().geocodeAddressString(self.locationName, in: nil, preferredLocale: .current, completionHandler: { [self] i, j in
-                                if i?.first?.timeZone != nil {
-                                    self.timezone = (i?.first?.timeZone)!
-                                }
-                                defaults.setValue(true, forKey: "useAdvanced")
-                                defaults.setValue(false, forKey: "useZipcode")
-                                useLocation(location1: false, location2: false, location3: false, location4: false, location5: false)
-                                defaults.setValue(self.locationName, forKey: "advancedLN")
-                                defaults.setValue(lat, forKey: "advancedLat")
-                                defaults.setValue(long, forKey: "advancedLong")
-                                defaults.setValue(timezone.identifier, forKey: "advancedTimezone")
-                                withAnimation {
-                                    position = .item(MKMapItem(placemark: .init(coordinate: coordinate)))
-                                }
-                            })
+                        LocationManager.shared.reversePlacemark(for: CLLocation(latitude: lat, longitude: long)) { [self] place in
+                            guard let place, let placeTimezone = place.timeZone else {
+                                lat = 0
+                                long = 0
+                                return
+                            }
+                            self.locationName = LocationManager.formatName(place)
+                            self.timezone = placeTimezone
+                            defaults.setValue(true, forKey: "useAdvanced")
+                            defaults.setValue(false, forKey: "useZipcode")
+                            useLocation(location1: false, location2: false, location3: false, location4: false, location5: false)
+                            defaults.setValue(self.locationName, forKey: "advancedLN")
+                            defaults.setValue(lat, forKey: "advancedLat")
+                            defaults.setValue(long, forKey: "advancedLong")
+                            defaults.setValue(timezone.identifier, forKey: "advancedTimezone")
+                            withAnimation {
+                                position = .item(MKMapItem(placemark: .init(coordinate: coordinate)))
+                            }
                         }
                         showRedSnackbar = true
                     })
@@ -188,25 +189,24 @@ struct GetiOS17PlusUserLocationView: View {
             TextField(text: $AdvancedElevation, prompt: Text("ex: 30")) {}
             TextField(text: $AdvancedTimezone, prompt: Text("ex: America/New_York")) {}
             Button("OK") {
+                guard let advancedLat = Double(AdvancedLat), let advancedLong = Double(AdvancedLong), let advancedTimezone = TimeZone(identifier: AdvancedTimezone) else { // don't do anything if the coordinates or timezone are missing or invalid
+                    return
+                }
                 defaults.setValue(true, forKey: "useAdvanced")
                 defaults.setValue(false, forKey: "useZipcode")
                 useLocation(location1: false, location2: false, location3: false, location4: false, location5: false)
                 
                 locationName = AdvancedLocationName
-                lat = Double(AdvancedLat) ?? 0
-                long = Double(AdvancedLong) ?? 0
+                lat = advancedLat
+                long = advancedLong
+                timezone = advancedTimezone
                 let elevation = Double(AdvancedElevation)
-                let timezone = AdvancedTimezone
 
-                if timezone == "" { // don't do anything if the timezone was never filled in
-                    return
-                } else {
-                    defaults.setValue(locationName, forKey: "advancedLN")
-                    defaults.setValue(lat, forKey: "advancedLat")
-                    defaults.setValue(long, forKey: "advancedLong")
-                    defaults.setValue(elevation, forKey: "elevation".appending(locationName))
-                    defaults.setValue(timezone, forKey: "advancedTimezone")
-                }
+                defaults.setValue(locationName, forKey: "advancedLN")
+                defaults.setValue(lat, forKey: "advancedLat")
+                defaults.setValue(long, forKey: "advancedLong")
+                defaults.setValue(elevation, forKey: "elevation".appending(locationName))
+                defaults.setValue(timezone.identifier, forKey: "advancedTimezone")
                 position = .item(MKMapItem(placemark: .init(coordinate: .init(latitude: lat, longitude: long))))
             }
             Button("Cancel", role: .cancel) {}
@@ -307,6 +307,10 @@ struct GetiOS17PlusUserLocationView: View {
         } else {// There is some input
             let geoCoder = CLGeocoder()
             geoCoder.geocodeAddressString(searchQuery, in: nil, preferredLocale: .current, completionHandler: { i, j in
+                guard i?.first?.location != nil else {
+                    showEmptyError = true
+                    return
+                }
                 var name = ""
                 if i?.first?.locality != nil {
                     if let locality = i?.first?.locality {
@@ -365,7 +369,7 @@ struct GetiOS17PlusUserLocationView: View {
     func addSavedLocation(locationDefault: String) {
         let location = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: defaults.double(forKey: locationDefault.appending("Lat")), longitude: defaults.double(forKey: locationDefault.appending("Long")))))
         location.name = defaults.string(forKey: locationDefault)
-        location.timeZone = TimeZone(identifier: locationDefault.appending("Timezone"))
+        location.timeZone = TimeZone(identifier: defaults.string(forKey: locationDefault.appending("Timezone")) ?? "")
         if let l = defaults.string(forKey: locationDefault) {
             if !l.isEmpty {
                 searchResults.append(location)
@@ -385,48 +389,41 @@ struct GetiOS17PlusUserLocationView: View {
         long = coordinate.longitude
         timezone = item.timeZone ?? TimeZone.current.corrected()
         
-        CLGeocoder().geocodeAddressString(locationName, in: nil, preferredLocale: .current, completionHandler: { [self] i, j in
-            var name = ""
-            if i?.first?.locality != nil {
-                if let locality = i?.first?.locality {
+        let itemLocation = CLLocation(latitude: lat, longitude: long)
+        let savedIndex = (1...5).first { index in
+            let key = "location\(index)"
+            return defaults.string(forKey: key) == item.name &&
+                CLLocation(latitude: defaults.double(forKey: key + "Lat"), longitude: defaults.double(forKey: key + "Long")).distance(from: itemLocation) < 100
+        }
+        if let savedIndex {
+            defaults.setValue(false, forKey: "useAdvanced")
+            defaults.setValue(false, forKey: "useZipcode")
+            useLocation(location1: savedIndex == 1, location2: savedIndex == 2, location3: savedIndex == 3, location4: savedIndex == 4, location5: savedIndex == 5)
+        } else {
+            CLGeocoder().reverseGeocodeLocation(itemLocation, preferredLocale: .current) { [self] i, j in
+                let place = i?.first ?? item.placemark
+                var name = ""
+                if let locality = place.locality {
                     name += locality
                 }
-            }
-            if i?.first?.administrativeArea != nil {
-                if let adminRegion = i?.first?.administrativeArea {
-                    name += ", \(adminRegion)"
+                if let adminRegion = place.administrativeArea {
+                    name += name.isEmpty ? adminRegion : ", \(adminRegion)"
                 }
-            }
-            if name.isEmpty {
-                name = "No location name info".localized()
-            }
-            locationName = name
-            if i?.first?.timeZone != nil {
-                self.timezone = (i?.first?.timeZone)!
-                if locationName == defaults.string(forKey: "location1") ||
-                    locationName == defaults.string(forKey: "location2") ||
-                    locationName == defaults.string(forKey: "location3") ||
-                    locationName == defaults.string(forKey: "location4") ||
-                    locationName == defaults.string(forKey: "location5") {
-                    defaults.setValue(false, forKey: "useAdvanced")
-                    defaults.setValue(false, forKey: "useZipcode")
-                    useLocation(location1: locationName == defaults.string(forKey: "location1"),
-                                location2: locationName == defaults.string(forKey: "location2"),
-                                location3: locationName == defaults.string(forKey: "location3"),
-                                location4: locationName == defaults.string(forKey: "location4"),
-                                location5: locationName == defaults.string(forKey: "location5"))
-                } else {
-                    defaults.setValue(true, forKey: "useAdvanced")
-                    defaults.setValue(false, forKey: "useZipcode")
-                    useLocation(location1: false, location2: false, location3: false, location4: false, location5: false)
-                    defaults.setValue(locationName, forKey: "advancedLN")
-                    defaults.setValue(lat, forKey: "advancedLat")
-                    defaults.setValue(long, forKey: "advancedLong")
-                    defaults.setValue(timezone.identifier, forKey: "advancedTimezone")
-                    saveLocation()
+                if name.isEmpty {
+                    name = item.name ?? "No location name info".localized()
                 }
+                locationName = name
+                timezone = item.timeZone ?? i?.first?.timeZone ?? timezone
+                defaults.setValue(true, forKey: "useAdvanced")
+                defaults.setValue(false, forKey: "useZipcode")
+                useLocation(location1: false, location2: false, location3: false, location4: false, location5: false)
+                defaults.setValue(locationName, forKey: "advancedLN")
+                defaults.setValue(lat, forKey: "advancedLat")
+                defaults.setValue(long, forKey: "advancedLong")
+                defaults.setValue(timezone.identifier, forKey: "advancedTimezone")
+                saveLocation()
             }
-        })
+        }
         showRedSnackbar = true
         
         searchResults.removeAll()
@@ -654,25 +651,24 @@ struct GetiOS16MinusUserLocationView: View {
             TextField(text: $AdvancedElevation, prompt: Text("ex: 30")) {}
             TextField(text: $AdvancedTimezone, prompt: Text("ex: America/New_York")) {}
             Button("OK") {
+                guard let advancedLat = Double(AdvancedLat), let advancedLong = Double(AdvancedLong), let advancedTimezone = TimeZone(identifier: AdvancedTimezone) else { // don't do anything if the coordinates or timezone are missing or invalid
+                    return
+                }
                 defaults.setValue(true, forKey: "useAdvanced")
                 defaults.setValue(false, forKey: "useZipcode")
                 useLocation(location1: false, location2: false, location3: false, location4: false, location5: false)
                 
                 locationName = AdvancedLocationName
-                lat = Double(AdvancedLat) ?? 0
-                long = Double(AdvancedLong) ?? 0
+                lat = advancedLat
+                long = advancedLong
+                timezone = advancedTimezone
                 let elevation = Double(AdvancedElevation)
-                let timezone = AdvancedTimezone
 
-                if timezone == "" { // don't do anything if the timezone was never filled in
-                    return
-                } else {
-                    defaults.setValue(locationName, forKey: "advancedLN")
-                    defaults.setValue(lat, forKey: "advancedLat")
-                    defaults.setValue(long, forKey: "advancedLong")
-                    defaults.setValue(elevation, forKey: "elevation".appending(locationName))
-                    defaults.setValue(timezone, forKey: "advancedTimezone")
-                }
+                defaults.setValue(locationName, forKey: "advancedLN")
+                defaults.setValue(lat, forKey: "advancedLat")
+                defaults.setValue(long, forKey: "advancedLong")
+                defaults.setValue(elevation, forKey: "elevation".appending(locationName))
+                defaults.setValue(timezone.identifier, forKey: "advancedTimezone")
                 region = .init(center: .init(latitude: lat, longitude: long), span: MKCoordinateSpan(latitudeDelta: 0.005, longitudeDelta: 0.005))
             }
             Button("Cancel", role: .cancel) {}
@@ -697,6 +693,9 @@ struct GetiOS16MinusUserLocationView: View {
         if lat == 0 && long == 0 {
             showNoLocationSetSnackbar = true
             return
+        }
+        if lat < 29.4 || lat > 33.3 || long < 34.0 || long > 38.5 {
+            defaults.set(false, forKey: "inIsrael")
         }
         if GetUserLocationView.loneView {
             dismiss()// this is good for one view
@@ -770,6 +769,10 @@ struct GetiOS16MinusUserLocationView: View {
         } else {// There is some input
             let geoCoder = CLGeocoder()
             geoCoder.geocodeAddressString(searchQuery, in: nil, preferredLocale: .current, completionHandler: { i, j in
+                guard i?.first?.location != nil else {
+                    showEmptyError = true
+                    return
+                }
                 var name = ""
                 if i?.first?.locality != nil {
                     if let locality = i?.first?.locality {
@@ -828,7 +831,7 @@ struct GetiOS16MinusUserLocationView: View {
     func addSavedLocation(locationDefault: String) {
         let location = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: defaults.double(forKey: locationDefault.appending("Lat")), longitude: defaults.double(forKey: locationDefault.appending("Long")))))
         location.name = defaults.string(forKey: locationDefault)
-        location.timeZone = TimeZone(identifier: locationDefault.appending("Timezone"))
+        location.timeZone = TimeZone(identifier: defaults.string(forKey: locationDefault.appending("Timezone")) ?? "")
         if let l = defaults.string(forKey: locationDefault) {
             if !l.isEmpty {
                 searchResults.append(location)
@@ -848,48 +851,41 @@ struct GetiOS16MinusUserLocationView: View {
         long = coordinate.longitude
         timezone = item.timeZone ?? TimeZone.current.corrected()
         
-        CLGeocoder().geocodeAddressString(locationName, in: nil, preferredLocale: .current, completionHandler: { [self] i, j in
-            var name = ""
-            if i?.first?.locality != nil {
-                if let locality = i?.first?.locality {
+        let itemLocation = CLLocation(latitude: lat, longitude: long)
+        let savedIndex = (1...5).first { index in
+            let key = "location\(index)"
+            return defaults.string(forKey: key) == item.name &&
+                CLLocation(latitude: defaults.double(forKey: key + "Lat"), longitude: defaults.double(forKey: key + "Long")).distance(from: itemLocation) < 100
+        }
+        if let savedIndex {
+            defaults.setValue(false, forKey: "useAdvanced")
+            defaults.setValue(false, forKey: "useZipcode")
+            useLocation(location1: savedIndex == 1, location2: savedIndex == 2, location3: savedIndex == 3, location4: savedIndex == 4, location5: savedIndex == 5)
+        } else {
+            CLGeocoder().reverseGeocodeLocation(itemLocation, preferredLocale: .current) { [self] i, j in
+                let place = i?.first ?? item.placemark
+                var name = ""
+                if let locality = place.locality {
                     name += locality
                 }
-            }
-            if i?.first?.administrativeArea != nil {
-                if let adminRegion = i?.first?.administrativeArea {
-                    name += ", \(adminRegion)"
+                if let adminRegion = place.administrativeArea {
+                    name += name.isEmpty ? adminRegion : ", \(adminRegion)"
                 }
-            }
-            if name.isEmpty {
-                name = "No location name info".localized()
-            }
-            locationName = name
-            if i?.first?.timeZone != nil {
-                self.timezone = (i?.first?.timeZone)!
-                if locationName == defaults.string(forKey: "location1") ||
-                    locationName == defaults.string(forKey: "location2") ||
-                    locationName == defaults.string(forKey: "location3") ||
-                    locationName == defaults.string(forKey: "location4") ||
-                    locationName == defaults.string(forKey: "location5") {
-                    defaults.setValue(false, forKey: "useAdvanced")
-                    defaults.setValue(false, forKey: "useZipcode")
-                    useLocation(location1: locationName == defaults.string(forKey: "location1"),
-                                location2: locationName == defaults.string(forKey: "location2"),
-                                location3: locationName == defaults.string(forKey: "location3"),
-                                location4: locationName == defaults.string(forKey: "location4"),
-                                location5: locationName == defaults.string(forKey: "location5"))
-                } else {
-                    defaults.setValue(true, forKey: "useAdvanced")
-                    defaults.setValue(false, forKey: "useZipcode")
-                    useLocation(location1: false, location2: false, location3: false, location4: false, location5: false)
-                    defaults.setValue(locationName, forKey: "advancedLN")
-                    defaults.setValue(lat, forKey: "advancedLat")
-                    defaults.setValue(long, forKey: "advancedLong")
-                    defaults.setValue(timezone.identifier, forKey: "advancedTimezone")
-                    saveLocation()
+                if name.isEmpty {
+                    name = item.name ?? "No location name info".localized()
                 }
+                locationName = name
+                timezone = item.timeZone ?? i?.first?.timeZone ?? timezone
+                defaults.setValue(true, forKey: "useAdvanced")
+                defaults.setValue(false, forKey: "useZipcode")
+                useLocation(location1: false, location2: false, location3: false, location4: false, location5: false)
+                defaults.setValue(locationName, forKey: "advancedLN")
+                defaults.setValue(lat, forKey: "advancedLat")
+                defaults.setValue(long, forKey: "advancedLong")
+                defaults.setValue(timezone.identifier, forKey: "advancedTimezone")
+                saveLocation()
             }
-        })
+        }
         showRedSnackbar = true
         
         searchResults.removeAll()
