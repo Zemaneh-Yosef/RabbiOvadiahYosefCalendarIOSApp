@@ -82,7 +82,7 @@ struct upcomingZmanimEntryView : View {
     @ViewBuilder
     var body: some View {
         VStack(spacing: 4) { // Reduce spacing between rows
-            ForEach(0..<(family == .systemMedium ? 5 : 4), id: \.self) { index in
+            ForEach(0..<min(family == .systemMedium ? 5 : 4, entry.upcomingZmanim.count), id: \.self) { index in
                 HStack {
                     if entry.zmanimInHebrew && !Locale.isHebrewLocale() {
                         Text(time(entry.upcomingZmanim[index]))
