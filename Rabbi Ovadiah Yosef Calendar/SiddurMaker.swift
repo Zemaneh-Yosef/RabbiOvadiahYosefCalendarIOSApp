@@ -1243,7 +1243,7 @@ public class SiddurMaker {
             (jewishCalendar.getIsMukafChoma()
              && jewishCalendar.getDayOfWeek() == 6
              && jewishCalendar.getJewishDayOfMonth() == 14
-             && jewishCalendar.getJewishMonth() == (jewishCalendar.isJewishLeapYear() ? JewishCalendar.ADAR_II : JewishCalendar.ADAR))) {
+             && jewishCalendar.getJewishMonth() == JewishCalendar.ADAR_II)) {
             addCategoryToSiddur("קריאת המגילה");
             if (jewishCalendar.getIsSafekMukafChoma()) {
                 addToSiddur(lineBreak);
@@ -1809,7 +1809,7 @@ public class SiddurMaker {
                         && jewishCalendar.getJewishDayOfMonth() == 4
                         && jewishCalendar.getDayOfWeek() == 1)
         ||
-        (jewishCalendar.getJewishMonth() == JewishCalendar.ADAR
+        (jewishCalendar.getJewishMonth() == JewishCalendar.ADAR_II
          && !jewishCalendar.isJewishLeapYear()
          && (jewishCalendar.getJewishDayOfMonth() == 11 || jewishCalendar.getJewishDayOfMonth() == 12)
          && jewishCalendar.getDayOfWeek() == 5)
@@ -3666,7 +3666,7 @@ public class SiddurMaker {
         || (jewishCalendar.getIsMukafChoma() // edge case for purim meshulash when purim (the 15th) is on Shabbat in a Mukaf Choma (Jerusalem), the arvit of Thursday night will have megillah reading
             && jewishCalendar.getDayOfWeek() == 6
             && jewishCalendar.getJewishDayOfMonth() == 14
-            && jewishCalendar.getJewishMonth() == (jewishCalendar.isJewishLeapYear() ? JewishCalendar.ADAR_II : JewishCalendar.ADAR));
+            && jewishCalendar.getJewishMonth() == JewishCalendar.ADAR_II);
         let halfKaddish = !jewishCalendar.isTishaBav() && (jewishCalendar.getDayOfWeek() == 1 || purim);
         
         if (halfKaddish) {
