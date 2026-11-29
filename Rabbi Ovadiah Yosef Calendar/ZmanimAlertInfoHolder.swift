@@ -493,8 +493,8 @@ A further Makhloket is whether the first Tekufah used a fixed clock time of 12:0
         case JewishCalendar.KISLEV: return "Kislev - כסלו"
         case JewishCalendar.TEVES: return "Tevet - טבת"
         case JewishCalendar.SHEVAT: return "Shevat - שבט"
-        case JewishCalendar.ADAR: return "Adar - אדר"
-        case JewishCalendar.ADAR_II: return "Adar II - אדר ב׳"
+        case JewishCalendar.ADAR: return "Adar I - אדר א׳"
+        case JewishCalendar.ADAR_II: return GlobalStruct.jewishCalendar.isJewishLeapYear() ? "Adar II - אדר ב׳" : "Adar - אדר"
         default: return ""
         }
     }

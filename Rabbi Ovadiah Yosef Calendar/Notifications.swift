@@ -274,7 +274,7 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
             let action = UNNotificationAction(identifier: "omerAction", title: "See full text".localized(), options: [.foreground])
             // Add the action to the notification content
             content.categoryIdentifier = "omerCategory"
-            content.userInfo = ["omerAction": "showView"]
+            content.userInfo = ["omerAction": "showView", "omerDay": dayOfOmer + 1]
             // Create a notification category
             let category = UNNotificationCategory(identifier: "omerCategory", actions: [action], intentIdentifiers: [], options: [])
             // Register the notification category

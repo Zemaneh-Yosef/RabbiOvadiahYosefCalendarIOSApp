@@ -135,6 +135,10 @@ class SiddurViewController: UIViewController, CLLocationManagerDelegate, WKNavig
         if forNextDay {
             GlobalStruct.jewishCalendar.forward()
         }
+        let wasMukafChoma = GlobalStruct.jewishCalendar.getIsMukafChoma()
+        let wasSafekMukafChoma = GlobalStruct.jewishCalendar.getIsSafekMukafChoma()
+        GlobalStruct.jewishCalendar.setIsMukafChoma(isMukafChoma: defaults.bool(forKey: "isMukafChoma"))
+        GlobalStruct.jewishCalendar.setIsSafekMukafChoma(isSafekMukafChoma: defaults.bool(forKey: "isSafekMukafChoma"))
         GlobalStruct.chosenPrayer = GlobalStruct.chosenPrayer.replacingOccurrences(of: "+1", with: "")
         switch GlobalStruct.chosenPrayer {
         case "Selichot":
@@ -194,6 +198,8 @@ class SiddurViewController: UIViewController, CLLocationManagerDelegate, WKNavig
         if forNextDay {
             GlobalStruct.jewishCalendar.back()
         }
+        GlobalStruct.jewishCalendar.setIsMukafChoma(isMukafChoma: wasMukafChoma)
+        GlobalStruct.jewishCalendar.setIsSafekMukafChoma(isSafekMukafChoma: wasSafekMukafChoma)
         listOfTexts = appendUnicodeForDuplicates(in: listOfTexts)// to fix the issue of going to the same place for different categories with the same name
         dropdown.setTitle(dropDownTitle, for: .normal)
         dropdown.showsMenuAsPrimaryAction = true

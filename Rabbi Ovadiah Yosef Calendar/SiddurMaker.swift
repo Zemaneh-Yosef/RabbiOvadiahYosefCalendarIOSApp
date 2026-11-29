@@ -237,7 +237,7 @@ public class SiddurMaker {
                         && (jewishCalendar.getIsSafekMukafChoma() || jewishCalendar.getIsMukafChoma())
         
         self.isTachanunSaidInTheMorning = !noTachanunPurimMeshulash
-        && jewishCalendar.getTachanun() == "Tachanun only in the morning"
+        && (jewishCalendar.getTachanun() == "Tachanun only in the morning"
         || jewishCalendar.getTachanun() == "אומרים תחנון רק בבוקר"
         || jewishCalendar.getTachanun() == "Some say Tachanun today"
         || jewishCalendar.getTachanun() == "יש אומרים תחנון"
@@ -246,15 +246,15 @@ public class SiddurMaker {
         || jewishCalendar.getTachanun() == "אומרים תחנון"
         || jewishCalendar.getTachanun() == "יש מדלגים תחנון במנחה"
         || jewishCalendar.getTachanun() == "Some skip Tachanun by mincha"
-        || jewishCalendar.getTachanun() == "Some say Tachanun in the morning; no Tachanun by mincha"
+        || jewishCalendar.getTachanun() == "Some say Tachanun in the morning; no Tachanun by mincha")
         
         self.isTachanunSaidByMincha = !noTachanunPurimMeshulash
-        && jewishCalendar.getTachanun() == "There is Tachanun today"
+        && (jewishCalendar.getTachanun() == "There is Tachanun today"
         || jewishCalendar.getTachanun() == "אומרים תחנון"
         || jewishCalendar.getTachanun() == "Some say Tachanun today"
         || jewishCalendar.getTachanun() == "יש אומרים תחנון"
         || jewishCalendar.getTachanun() == "יש מדלגים תחנון במנחה"
-        || jewishCalendar.getTachanun() == "Some skip Tachanun by mincha"
+        || jewishCalendar.getTachanun() == "Some skip Tachanun by mincha")
         isHebrew = Locale.isHebrewLocale()
     }
     
@@ -819,7 +819,7 @@ public class SiddurMaker {
             }
         } else {
             
-            if (jewishCalendar.getTachanun().contains("Some say Tachanun today")
+            if (jewishCalendar.getTachanun().contains("Some say Tachanun")
                 || jewishCalendar.getTachanun().contains("יש אומרים תחנון")) {
                 addToSiddur("[" + jewishCalendar.getTachanun() + "]");
             }
@@ -1243,7 +1243,7 @@ public class SiddurMaker {
             (jewishCalendar.getIsMukafChoma()
              && jewishCalendar.getDayOfWeek() == 6
              && jewishCalendar.getJewishDayOfMonth() == 14
-             && jewishCalendar.getJewishMonth() == (jewishCalendar.isJewishLeapYear() ? JewishCalendar.ADAR_II : JewishCalendar.ADAR))) {
+             && jewishCalendar.getJewishMonth() == JewishCalendar.ADAR_II)) {
             addCategoryToSiddur("קריאת המגילה");
             if (jewishCalendar.getIsSafekMukafChoma()) {
                 addToSiddur(lineBreak);
@@ -1809,7 +1809,7 @@ public class SiddurMaker {
                         && jewishCalendar.getJewishDayOfMonth() == 4
                         && jewishCalendar.getDayOfWeek() == 1)
         ||
-        (jewishCalendar.getJewishMonth() == JewishCalendar.ADAR
+        (jewishCalendar.getJewishMonth() == JewishCalendar.ADAR_II
          && !jewishCalendar.isJewishLeapYear()
          && (jewishCalendar.getJewishDayOfMonth() == 11 || jewishCalendar.getJewishDayOfMonth() == 12)
          && jewishCalendar.getDayOfWeek() == 5)
@@ -3666,7 +3666,7 @@ public class SiddurMaker {
         || (jewishCalendar.getIsMukafChoma() // edge case for purim meshulash when purim (the 15th) is on Shabbat in a Mukaf Choma (Jerusalem), the arvit of Thursday night will have megillah reading
             && jewishCalendar.getDayOfWeek() == 6
             && jewishCalendar.getJewishDayOfMonth() == 14
-            && jewishCalendar.getJewishMonth() == (jewishCalendar.isJewishLeapYear() ? JewishCalendar.ADAR_II : JewishCalendar.ADAR));
+            && jewishCalendar.getJewishMonth() == JewishCalendar.ADAR_II);
         let halfKaddish = !jewishCalendar.isTishaBav() && (jewishCalendar.getDayOfWeek() == 1 || purim);
         
         if (halfKaddish) {

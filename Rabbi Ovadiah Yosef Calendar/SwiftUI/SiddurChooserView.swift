@@ -93,7 +93,7 @@ struct SiddurChooserView: View {
     private func getSunsetBasedJewishCalendar(_ adjust: Bool = true) -> JewishCalendar {
         var result = GlobalStruct.jewishCalendar
         if !showAllPrayers {
-            result = JewishCalendar(workingDate: Date(), timezone: .autoupdatingCurrent, inIsrael: GlobalStruct.jewishCalendar.inIsrael, useModernHolidays: true)
+            result = JewishCalendar(workingDate: Date(), timezone: GlobalStruct.geoLocation.timeZone, inIsrael: GlobalStruct.jewishCalendar.inIsrael, useModernHolidays: true)
             let currentZmanimCalendar = ComprehensiveZmanimCalendar(location: GlobalStruct.geoLocation)
             currentZmanimCalendar.astronomicalCalculator = SPACalculator()
             currentZmanimCalendar.useElevation = GlobalStruct.useElevation
@@ -787,19 +787,19 @@ struct SiddurChooserView: View {
         
             .alert("Are you in a walled (Mukaf Choma) city?", isPresented: $showMukafChomaAlert) {
                 Button("Yes (Jerusalem)") {
-                    GlobalStruct.jewishCalendar.setIsMukafChoma(isMukafChoma: true)
-                    GlobalStruct.jewishCalendar.setIsSafekMukafChoma(isSafekMukafChoma: false)
+                    defaults.set(true, forKey: "isMukafChoma")
+                    defaults.set(false, forKey: "isSafekMukafChoma")
                     showSiddur = true
                 }
                 Button("Doubt (Safek)") {
-                    GlobalStruct.jewishCalendar.setIsMukafChoma(isMukafChoma: false)
-                    GlobalStruct.jewishCalendar.setIsSafekMukafChoma(isSafekMukafChoma: true)
+                    defaults.set(false, forKey: "isMukafChoma")
+                    defaults.set(true, forKey: "isSafekMukafChoma")
                     showSiddur = true
                 }
                 Button("No") {
                     // Undo any previous settings
-                    GlobalStruct.jewishCalendar.setIsMukafChoma(isMukafChoma: false)
-                    GlobalStruct.jewishCalendar.setIsSafekMukafChoma(isSafekMukafChoma: false)
+                    defaults.set(false, forKey: "isMukafChoma")
+                    defaults.set(false, forKey: "isSafekMukafChoma")
                     showSiddur = true
                 }
             } message: {
@@ -844,7 +844,28 @@ struct SiddurChooserView: View {
     }
     
     private func openSiddurView() {
-        if (GlobalStruct.jewishCalendar.getYomTovIndex() == JewishCalendar.PURIM || GlobalStruct.jewishCalendar.getYomTovIndex() == JewishCalendar.SHUSHAN_PURIM)
+        if !showAllPrayers {
+            GlobalStruct.jewishCalendar = getSunsetBasedJewishCalendar()
+            let currentZmanimCalendar = ComprehensiveZmanimCalendar(location: GlobalStruct.geoLocation)
+            currentZmanimCalendar.astronomicalCalculator = SPACalculator()
+            currentZmanimCalendar.useElevation = GlobalStruct.useElevation
+            let sunset = currentZmanimCalendar.getSunset()
+            let tzeit = currentZmanimCalendar.getTzeitHacochavim(defaults: defaults)
+            let plag = currentZmanimCalendar.getPlagHaminchaGRA()
+            let isMinchaAfterSunsetBeforeTzeit = Date() > (sunset ?? Date()) && Date() < (tzeit ?? Date())
+            let isArvitAfterPlagBeforeSunset = Date() > (plag ?? Date()) && Date() < (sunset ?? Date())
+            if siddurPrayer == "Mincha" && isMinchaAfterSunsetBeforeTzeit {
+                GlobalStruct.jewishCalendar.back()
+            }
+            if siddurPrayer == "Arvit" && isArvitAfterPlagBeforeSunset {
+                GlobalStruct.jewishCalendar.forward()
+            }
+        }
+        let prayerDate = GlobalStruct.jewishCalendar.copy()
+        if siddurPrayer.contains("+1") {
+            prayerDate.forward()
+        }
+        if (prayerDate.getYomTovIndex() == JewishCalendar.PURIM || prayerDate.getYomTovIndex() == JewishCalendar.SHUSHAN_PURIM)
             && !siddurPrayer.contains("Birchat MeEyin Shalosh")
             && !siddurPrayer.contains("Birchat MeEyin Shalosh+1")
             && !siddurPrayer.contains("Birchat Halevana")
@@ -854,23 +875,6 @@ struct SiddurChooserView: View {
             && !siddurPrayer.contains("Tefilat HaDerech") {// if the prayer is dependant on isMukafChoma, we ask the user
             showMukafChomaAlert = true
         } else {
-            if !showAllPrayers {
-                GlobalStruct.jewishCalendar = getSunsetBasedJewishCalendar()
-                let currentZmanimCalendar = ComprehensiveZmanimCalendar(location: GlobalStruct.geoLocation)
-                currentZmanimCalendar.astronomicalCalculator = SPACalculator()
-                currentZmanimCalendar.useElevation = GlobalStruct.useElevation
-                let sunset = currentZmanimCalendar.getSunset()
-                let tzeit = currentZmanimCalendar.getTzeitHacochavim(defaults: defaults)
-                let plag = currentZmanimCalendar.getPlagHaminchaGRA()
-                let isMinchaAfterSunsetBeforeTzeit = Date() > (sunset ?? Date()) && Date() < (tzeit ?? Date())
-                let isArvitAfterPlagBeforeSunset = Date() > (plag ?? Date()) && Date() < (sunset ?? Date())
-                if siddurPrayer == "Mincha" && isMinchaAfterSunsetBeforeTzeit {
-                    GlobalStruct.jewishCalendar.back()
-                }
-                if siddurPrayer == "Arvit" && isArvitAfterPlagBeforeSunset {
-                    GlobalStruct.jewishCalendar.forward()
-                }
-            }
             // I am only doing this because SwiftUI is designed poorly. If we do not wait to set the showSiddur boolean to true, SwiftUI will show the view too quickly and the String will be old. So we need to delay the initialization by putting it on a background thread... There is probably a better way to do this, but I did not see any better way with UIKit. TODO fix this later when the SwiftUI view is working
             DispatchQueue.main.async {
                 showSiddur = true
@@ -959,7 +963,7 @@ struct SiddurChooserView: View {
         let currentZmanimCalendar = ComprehensiveZmanimCalendar(location: GlobalStruct.geoLocation)
         currentZmanimCalendar.astronomicalCalculator = SPACalculator()
         currentZmanimCalendar.useElevation = GlobalStruct.useElevation
-        let currentJewishCalendar = JewishCalendar(workingDate: Date(), timezone: .autoupdatingCurrent, inIsrael: GlobalStruct.jewishCalendar.inIsrael, useModernHolidays: true)
+        let currentJewishCalendar = JewishCalendar(workingDate: Date(), timezone: GlobalStruct.geoLocation.timeZone, inIsrael: GlobalStruct.jewishCalendar.inIsrael, useModernHolidays: true)
         // easier to check the case where it is Assur Bemelacha and NOT it
         return !(currentJewishCalendar.isAssurBemelacha() && Date() < (currentZmanimCalendar.getTzais13Point5MinutesZmanis() ?? Date())
         || (currentJewishCalendar.hasCandleLighting() && Date() > (currentZmanimCalendar.getSunset() ?? Date())))
@@ -1165,6 +1169,46 @@ struct SiddurChooserView: View {
         return result
     }
     
+    private func isNoTachanunPurimMeshulash(_ jewishCalendar: JewishCalendar) -> Bool {
+        return jewishCalendar.isPurimMeshulash() && (defaults.bool(forKey: "isSafekMukafChoma") || defaults.bool(forKey: "isMukafChoma"))
+    }
+    
+    private func getShacharitTachanunText(_ jewishCalendar: JewishCalendar) -> String {
+        if isNoTachanunPurimMeshulash(jewishCalendar) {
+            return "יהי שם"
+        }
+        switch jewishCalendar.getTachanun() {
+        case "צדקתך":
+            return ""
+        case "לא אומרים תחנון", "No Tachanun today":
+            return "יהי שם"
+        case "יש אומרים תחנון", "Some say Tachanun today",
+             "יש אומרים תחנון בשחרית; אין תחנון במנחה", "Some say Tachanun in the morning; no Tachanun by mincha":
+            return "יש אומרים תחנון"
+        default:
+            return "תחנון"
+        }
+    }
+    
+    private func getMinchaTachanunText(_ jewishCalendar: JewishCalendar) -> String {
+        if isNoTachanunPurimMeshulash(jewishCalendar) {
+            return "יהי שם"
+        }
+        switch jewishCalendar.getTachanun() {
+        case "לא אומרים תחנון", "No Tachanun today",
+             "אומרים תחנון רק בבוקר", "Tachanun only in the morning",
+             "יש אומרים תחנון בשחרית; אין תחנון במנחה", "Some say Tachanun in the morning; no Tachanun by mincha":
+            return "יהי שם"
+        case "יש מדלגים תחנון במנחה", "Some skip Tachanun by mincha",
+             "יש אומרים תחנון", "Some say Tachanun today":
+            return "יש אומרים תחנון"
+        case "צדקתך":
+            return "צדקתך"
+        default:
+            return "תחנון"
+        }
+    }
+    
     func getSecondaryText(_ prayer: String) -> String? {
         var result: String? = nil
         let timeAdjustedJCal = getSunsetBasedJewishCalendar()
@@ -1187,20 +1231,7 @@ struct SiddurChooserView: View {
                 timeAdjustedJCal.isRoshChodesh() || timeAdjustedJCal.isCholHamoed() ? "יעלה ויבוא" : "",
                 timeAdjustedJCal.isPurim() || timeAdjustedJCal.getYomTovIndex() == JewishCalendar.SHUSHAN_PURIM ? "[על הניסים]" : "",
                 timeAdjustedJCal.isChanukah() ? "על הניסים" : "",
-                timeAdjustedJCal.getHallelOrChatziHallel() == "" ? timeAdjustedJCal.getTachanun()
-                    .replacingOccurrences(of: "צדקתך", with: "")
-                    .replacingOccurrences(of: "לא אומרים תחנון", with: "יהי שם")
-                    .replacingOccurrences(of: "אומרים תחנון רק בבוקר", with: "תחנון")
-                    .replacingOccurrences(of: "יש אומרים תחנון בשחרית; אין תחנון במנחה", with: "יש אומרים תחנון")
-                    .replacingOccurrences(of: "יש מדלגים תחנון במנחה", with: "תחנון")
-                    .replacingOccurrences(of: "אומרים תחנון", with: "תחנון")
-
-                    .replacingOccurrences(of: "No Tachanun today", with: "יהי שם")
-                    .replacingOccurrences(of: "Tachanun only in the morning", with: "תחנון")
-                    .replacingOccurrences(of: "Some say Tachanun in the morning; no Tachanun by mincha", with: "יש אומרים תחנון")
-                    .replacingOccurrences(of: "Some say Tachanun today", with: "יש אומרים תחנון")
-                    .replacingOccurrences(of: "Some skip Tachanun by mincha", with: "תחנון")
-                    .replacingOccurrences(of: "There is Tachanun today", with: "תחנון")
+                timeAdjustedJCal.getHallelOrChatziHallel() == "" ? getShacharitTachanunText(timeAdjustedJCal)
                 : timeAdjustedJCal.getHallelOrChatziHallel()
             ]
             entries = entries.filter { !$0.isEmpty }
@@ -1217,30 +1248,18 @@ struct SiddurChooserView: View {
             entries = entries.filter { !$0.isEmpty }
             result = entries.joined(separator: ", ")
         case "מנחה":
-            if isMinchaAfterSunsetBeforeTzeit {
+            if isMinchaAfterSunsetBeforeTzeit && !showAllPrayers {
                 timeAdjustedJCal.back()
             }
             var entries:[String] = [
                 timeAdjustedJCal.isRoshChodesh() || timeAdjustedJCal.isCholHamoed() ? "יעלה ויבוא" : "",
                 timeAdjustedJCal.isPurim() || timeAdjustedJCal.getYomTovIndex() == JewishCalendar.SHUSHAN_PURIM ? "[על הניסים]" : "",
                 timeAdjustedJCal.isChanukah() ? "על הניסים" : "",
-                timeAdjustedJCal.getTachanun()
-                    .replacingOccurrences(of: "לא אומרים תחנון", with: "יהי שם")
-                    .replacingOccurrences(of: "אומרים תחנון רק בבוקר", with: "יהי שם")
-                    .replacingOccurrences(of: "יש מדלגים תחנון במנחה", with: "יש אומרים תחנון")
-                    .replacingOccurrences(of: "אומרים תחנון", with: "תחנון")
-                    .replacingOccurrences(of: "יש אומרים תחנון בשחרית; אין תחנון במנחה", with: "יהי שם")
-                
-                    .replacingOccurrences(of: "No Tachanun today", with: "יהי שם")
-                    .replacingOccurrences(of: "Some say Tachanun in the morning; no Tachanun by mincha", with: "יהי שם")
-                    .replacingOccurrences(of: "Tachanun only in the morning", with: "יהי שם")
-                    .replacingOccurrences(of: "Some say Tachanun today", with: "יש אומרים תחנון")
-                    .replacingOccurrences(of: "Some skip Tachanun by mincha", with: "יש אומרים תחנון")
-                    .replacingOccurrences(of: "There is Tachanun today", with: "תחנון")
+                getMinchaTachanunText(timeAdjustedJCal)
             ]
             entries = entries.filter { !$0.isEmpty }
             result = entries.joined(separator: ", ")
-            if isMinchaAfterSunsetBeforeTzeit {
+            if isMinchaAfterSunsetBeforeTzeit && !showAllPrayers {
                 timeAdjustedJCal.forward()
             }
         case "ערבית":
