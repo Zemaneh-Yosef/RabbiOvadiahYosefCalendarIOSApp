@@ -170,7 +170,7 @@ class JerusalemDirectionViewController: UIViewController, CLLocationManagerDeleg
         }
         
         // Get the heading (direction)
-        let heading = ((newHeading.trueHeading > 0) ? newHeading.trueHeading : newHeading.magneticHeading)
+        let heading = ((newHeading.trueHeading >= 0) ? newHeading.trueHeading : newHeading.magneticHeading)
         
         let bearing = currentGeolocation.getRhumbLineBearing(location: jerGeolocation)
         
