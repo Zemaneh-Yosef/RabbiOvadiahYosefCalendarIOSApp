@@ -262,19 +262,19 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
         content.title = "Day of Omer".localized()
         content.sound = .default
         content.subtitle = "Don't forget to count!".localized()
-        let dayOfOmer = jewishCalendar.getDayOfOmer()
-        if dayOfOmer != -1 && dayOfOmer != 49 {//we don't want to send a notification right before shavuot I.E. 49 + 1
+        let dayOfOmer = jewishCalendar.tomorrow().getDayOfOmer() // the count said tonight, including the first night (15 Nissan)
+        if dayOfOmer != -1 {
             if lastOmerNotification {
-                content.body = omerList[dayOfOmer].appending(" / This is the last omer notification until you open the app".localized())
+                content.body = omerList[dayOfOmer - 1].appending(" / This is the last omer notification until you open the app".localized())
             } else {
-                content.body = omerList[dayOfOmer]
+                content.body = omerList[dayOfOmer - 1]
             }
 
             // Create a notification action
             let action = UNNotificationAction(identifier: "omerAction", title: "See full text".localized(), options: [.foreground])
             // Add the action to the notification content
             content.categoryIdentifier = "omerCategory"
-            content.userInfo = ["omerAction": "showView", "omerDay": dayOfOmer + 1]
+            content.userInfo = ["omerAction": "showView", "omerDay": dayOfOmer]
             // Create a notification category
             let category = UNNotificationCategory(identifier: "omerCategory", actions: [action], intentIdentifiers: [], options: [])
             // Register the notification category
