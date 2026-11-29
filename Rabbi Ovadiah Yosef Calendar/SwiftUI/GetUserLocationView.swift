@@ -188,25 +188,24 @@ struct GetiOS17PlusUserLocationView: View {
             TextField(text: $AdvancedElevation, prompt: Text("ex: 30")) {}
             TextField(text: $AdvancedTimezone, prompt: Text("ex: America/New_York")) {}
             Button("OK") {
+                guard let advancedLat = Double(AdvancedLat), let advancedLong = Double(AdvancedLong), let advancedTimezone = TimeZone(identifier: AdvancedTimezone) else { // don't do anything if the coordinates or timezone are missing or invalid
+                    return
+                }
                 defaults.setValue(true, forKey: "useAdvanced")
                 defaults.setValue(false, forKey: "useZipcode")
                 useLocation(location1: false, location2: false, location3: false, location4: false, location5: false)
                 
                 locationName = AdvancedLocationName
-                lat = Double(AdvancedLat) ?? 0
-                long = Double(AdvancedLong) ?? 0
+                lat = advancedLat
+                long = advancedLong
+                timezone = advancedTimezone
                 let elevation = Double(AdvancedElevation)
-                let timezone = AdvancedTimezone
 
-                if timezone == "" { // don't do anything if the timezone was never filled in
-                    return
-                } else {
-                    defaults.setValue(locationName, forKey: "advancedLN")
-                    defaults.setValue(lat, forKey: "advancedLat")
-                    defaults.setValue(long, forKey: "advancedLong")
-                    defaults.setValue(elevation, forKey: "elevation".appending(locationName))
-                    defaults.setValue(timezone, forKey: "advancedTimezone")
-                }
+                defaults.setValue(locationName, forKey: "advancedLN")
+                defaults.setValue(lat, forKey: "advancedLat")
+                defaults.setValue(long, forKey: "advancedLong")
+                defaults.setValue(elevation, forKey: "elevation".appending(locationName))
+                defaults.setValue(timezone.identifier, forKey: "advancedTimezone")
                 position = .item(MKMapItem(placemark: .init(coordinate: .init(latitude: lat, longitude: long))))
             }
             Button("Cancel", role: .cancel) {}
@@ -651,25 +650,24 @@ struct GetiOS16MinusUserLocationView: View {
             TextField(text: $AdvancedElevation, prompt: Text("ex: 30")) {}
             TextField(text: $AdvancedTimezone, prompt: Text("ex: America/New_York")) {}
             Button("OK") {
+                guard let advancedLat = Double(AdvancedLat), let advancedLong = Double(AdvancedLong), let advancedTimezone = TimeZone(identifier: AdvancedTimezone) else { // don't do anything if the coordinates or timezone are missing or invalid
+                    return
+                }
                 defaults.setValue(true, forKey: "useAdvanced")
                 defaults.setValue(false, forKey: "useZipcode")
                 useLocation(location1: false, location2: false, location3: false, location4: false, location5: false)
                 
                 locationName = AdvancedLocationName
-                lat = Double(AdvancedLat) ?? 0
-                long = Double(AdvancedLong) ?? 0
+                lat = advancedLat
+                long = advancedLong
+                timezone = advancedTimezone
                 let elevation = Double(AdvancedElevation)
-                let timezone = AdvancedTimezone
 
-                if timezone == "" { // don't do anything if the timezone was never filled in
-                    return
-                } else {
-                    defaults.setValue(locationName, forKey: "advancedLN")
-                    defaults.setValue(lat, forKey: "advancedLat")
-                    defaults.setValue(long, forKey: "advancedLong")
-                    defaults.setValue(elevation, forKey: "elevation".appending(locationName))
-                    defaults.setValue(timezone, forKey: "advancedTimezone")
-                }
+                defaults.setValue(locationName, forKey: "advancedLN")
+                defaults.setValue(lat, forKey: "advancedLat")
+                defaults.setValue(long, forKey: "advancedLong")
+                defaults.setValue(elevation, forKey: "elevation".appending(locationName))
+                defaults.setValue(timezone.identifier, forKey: "advancedTimezone")
                 region = .init(center: .init(latitude: lat, longitude: long), span: MKCoordinateSpan(latitudeDelta: 0.005, longitudeDelta: 0.005))
             }
             Button("Cancel", role: .cancel) {}
