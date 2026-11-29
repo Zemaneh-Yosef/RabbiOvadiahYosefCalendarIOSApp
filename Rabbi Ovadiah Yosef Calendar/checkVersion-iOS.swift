@@ -52,7 +52,9 @@ class CheckUpdate: NSObject {
         self.isTestFlight = isTestFlight
         DispatchQueue.global().async {
             self.checkVersion(force: !withConfirmation, isForSwiftUI: isForSwiftUI) { needsUpdate, appURL  in
-                completion?(needsUpdate, appURL)
+                DispatchQueue.main.async {
+                    completion?(needsUpdate, appURL)
+                }
             }
         }
     }
@@ -70,7 +72,7 @@ class CheckUpdate: NSObject {
                 }
                 
                 if let appStoreAppVersion = info?.version { // Check app on App Store
-                    let needsUpdate = appStoreAppVersion > currentVersion
+                    let needsUpdate = appStoreAppVersion.compare(currentVersion, options: .numeric) == .orderedDescending
                     if isForSwiftUI {
                         completion?(needsUpdate, (info?.trackViewUrl)!)
                     } else if needsUpdate {
@@ -86,7 +88,7 @@ class CheckUpdate: NSObject {
                         }
                     }
                 } else if let testFlightAppVersion = data?.attributes.version { // Check app on TestFlight
-                    let needsUpdate = testFlightAppVersion > currentVersion
+                    let needsUpdate = testFlightAppVersion.compare(currentVersion, options: .numeric) == .orderedDescending
                     if isForSwiftUI {
                         completion?(needsUpdate, (info?.trackViewUrl)!)
                     } else if needsUpdate {
