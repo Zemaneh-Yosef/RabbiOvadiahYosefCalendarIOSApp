@@ -87,14 +87,7 @@ struct Provider: IntentTimelineProvider {
             
             entries.append(entry)
             
-            let formatter = DateFormatter()
-            formatter.dateFormat = "MM/dd/yyyy"
-            
-            if UserDefaults.standard.string(forKey: "lastTimeNotificationsWereUpdated") != formatter.string(from: Date()) {
-                NotificationManager.instance.initializeLocationObjectsAndSetNotifications()
-            }
-            
-            UserDefaults.standard.set(formatter.string(from: Date()), forKey: "lastTimeNotificationsWereUpdated")
+            NotificationManager.instance.setNotificationsIfNotDoneToday()
                         
             var calendar = Calendar(identifier: .gregorian)
             calendar.timeZone = timezone
