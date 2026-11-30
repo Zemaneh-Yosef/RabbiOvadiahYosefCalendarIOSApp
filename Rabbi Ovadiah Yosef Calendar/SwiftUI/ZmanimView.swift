@@ -1998,6 +1998,8 @@ struct ZmanimView: View {
         switch action {
         case .setupVisibleSunrise:
             nextView = .setupVisibleSunrise
+        case .setupElevation:
+            nextView = .setupElevation
         case .showFullText(let prayer):
             GlobalStruct.chosenPrayer = prayer
             nextView = .siddur

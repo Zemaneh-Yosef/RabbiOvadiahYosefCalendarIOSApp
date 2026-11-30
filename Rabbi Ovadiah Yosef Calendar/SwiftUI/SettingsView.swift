@@ -102,20 +102,6 @@ struct SettingsView: View {
                 }
             }
             Section {
-                Toggle("Are you in Israel?", isOn: $inIsrael)
-                    .onChange(of: inIsrael) { newValue in
-                        NotificationManager.instance.initializeLocationObjectsAndSetNotifications()
-                    }
-                Toggle("Show elevation?", isOn: $showElevation)
-                Toggle("Add elevated sunrise zman?", isOn: $showElevatedSunrise)
-                Toggle("Show if it is a leap year?", isOn: $showLeapYear)
-                Toggle("Show DST?", isOn: $showDST)
-            } header: {
-                VStack {
-                    Text("Debug").textCase(nil)
-                }
-            }
-            Section {
                 Picker("Siddur Font", selection: $siddurFont) {
                     Text("Guttman Keren").tag("Guttman Keren")
                     Text("Taamey D").tag("Taamey D")
@@ -134,6 +120,20 @@ struct SettingsView: View {
             } header: {
                 VStack {
                     Text("Help & Support").textCase(nil)
+                }
+            }
+            Section {
+                Toggle("Are you in Israel?", isOn: $inIsrael)
+                    .onChange(of: inIsrael) { newValue in
+                        NotificationManager.instance.initializeLocationObjectsAndSetNotifications()
+                    }
+                Toggle("Show elevation?", isOn: $showElevation)
+                Toggle("Add elevated sunrise zman?", isOn: $showElevatedSunrise)
+                Toggle("Show if it is a leap year?", isOn: $showLeapYear)
+                Toggle("Show DST?", isOn: $showDST)
+            } header: {
+                VStack {
+                    Text("Debug").textCase(nil)
                 }
             }
         }
