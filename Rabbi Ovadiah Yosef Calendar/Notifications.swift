@@ -621,17 +621,6 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
         zmanimCalendar.geoLocation = GeoLocation(locationName: locationName, latitude: lat, longitude: long, elevation: elevation, timeZone: timezone)
         zmanimCalendar.useElevation = defaults.bool(forKey: "useElevation")
         scheduleSunriseNotifications()// always call this first as it removes all previously set notifications
-        if !defaults.bool(forKey: "hasShownVSNotification") { // added after the clearing above so it is not removed with the old notifications
-            let content = UNMutableNotificationContent()
-            content.title = "Setup Visible Sunrise".localized()
-            content.sound = .default
-            content.body = "Setup visible sunrise now! (Want to try later? Visit the Sunrise description)".localized()
-            let notificationTrigger = trigger(at: Date())
-            
-            let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: notificationTrigger)
-            notificationCenter.add(request)
-            defaults.set(true, forKey: "hasShownVSNotification")
-        }
         scheduleSunsetNotifications()
         scheduleZmanimNotifications()
         finishSettingNotifications()
