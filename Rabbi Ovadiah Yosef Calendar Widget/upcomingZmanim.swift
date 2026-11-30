@@ -43,14 +43,14 @@ struct UpcomingZmanimProvider: IntentTimelineProvider {
         getZmanimCalendarWithLocation() { zmanimCalendar in
             let upcomingZmanim = getNextUpcomingZmanim(forTime: Date(), zmanimCalendar: zmanimCalendar)
             let entry = UpcomingZmanimEntry(
-                date: upcomingZmanim.first?.zman ?? Date(),
+                date: Date(),
                 zmanimInHebrew: defaults.bool(forKey: "isZmanimInHebrew"),
                 timezone: zmanimCalendar.geoLocation.timeZone,
                 upcomingZmanim: upcomingZmanim)
             
             entries.append(entry)
             
-            let timeline = Timeline(entries: entries, policy: .atEnd)
+            let timeline = Timeline(entries: entries, policy: .after(upcomingZmanim.first?.zman ?? Date().addingTimeInterval(3600)))
             completeAfterNotificationsAreSet {
                 completion(timeline)
             }

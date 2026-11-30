@@ -46,7 +46,7 @@ struct Provider: IntentTimelineProvider {
                 hebrewDate: getHebrewDate(language: configuration.language, timezone: timezone, forTomorrow: isAfterSunset),
                 parasha: getParshah(jewishCalendar: jewishCalendar),
                 upcomingZman: upcomingZman,
-                date: upcomingZman.zman!,
+                date: Date(),
                 tachanun: jewishCalendar.getTachanun(),
                 daf: daf,
                 configuration: configuration,
@@ -77,7 +77,7 @@ struct Provider: IntentTimelineProvider {
                 hebrewDate: getHebrewDate(language: configuration.language, timezone: timezone, forTomorrow: isAfterSunset),
                 parasha: getParshah(jewishCalendar: getJewishCalendar(timezone: timezone)),
                 upcomingZman: upcomingZman,
-                date: upcomingZman.zman ?? Date(),
+                date: Date(),
                 tachanun: getJewishCalendar(timezone: timezone).getTachanun(),
                 daf: daf,
                 configuration: configuration,
@@ -89,8 +89,8 @@ struct Provider: IntentTimelineProvider {
             
             var calendar = Calendar(identifier: .gregorian)
             calendar.timeZone = timezone
-            let nextMidnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: Date())) ?? entry.date
-            let timeline = Timeline(entries: entries, policy: .after(min(entry.date, nextMidnight)))
+            let nextMidnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: Date())) ?? Date().addingTimeInterval(3600)
+            let timeline = Timeline(entries: entries, policy: .after(min(upcomingZman.zman ?? nextMidnight, nextMidnight)))
             completeAfterNotificationsAreSet {
                 completion(timeline)
             }
@@ -176,7 +176,7 @@ struct Rabbi_Ovadiah_Yosef_Calendar_WidgetEntryView : View {
                 VStack {
                     Text(entry.upcomingZman.title)
                         .padding(.bottom, .leastNormalMagnitude)
-                    Text(entry.date.format(defaults: UserDefaults.getMyUserDefaults(), timezone: entry.timezone, secondTreatment: entry.upcomingZman.secondTreatment)).bold()
+                    Text((entry.upcomingZman.zman ?? entry.date).format(defaults: UserDefaults.getMyUserDefaults(), timezone: entry.timezone, secondTreatment: entry.upcomingZman.secondTreatment)).bold()
                 }
                 VStack {
                     Text(entry.tachanun
