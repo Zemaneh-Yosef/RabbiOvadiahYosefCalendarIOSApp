@@ -402,7 +402,7 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
     }
 
     /// Like Android: a reminder at Tzeit on each night of the next 30 days that Birkat Halevana can be said,
-    /// until the user answers "I said it" or "No reminder this month" for that month.
+    /// until the user answers "I said it" or "No reminder this month" for that month. Not on Shabbat or Yom Tov nights, when it isn't said.
     func scheduleBirkatHalevanaNotifications() {
         guard defaults.bool(forKey: "birkat_halevana_notifications") else { return }
         zmanimCalendar.workingDate = Date()
@@ -410,7 +410,7 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
         for _ in 0..<30 {
             let status = jewishCalendar.getBirchatLevanaStatus()
             let monthKey = "\(jewishCalendar.getJewishYear())-\(jewishCalendar.getJewishMonth())"
-            if !status.isEmpty && monthKey != defaults.string(forKey: Self.birkatHalevanaDoneMonthKey),
+            if !status.isEmpty && monthKey != defaults.string(forKey: Self.birkatHalevanaDoneMonthKey) && !jewishCalendar.tomorrow().isAssurBemelacha(),
                let tzeit = zmanimCalendar.getTzeitHacochavim(defaults: defaults), tzeit > Date() {
                 let tomorrow = zmanimCalendar.copy()
                 tomorrow.workingDate = zmanimCalendar.workingDate.addingTimeInterval(86400)
