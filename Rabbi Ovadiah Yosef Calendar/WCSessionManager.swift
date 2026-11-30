@@ -84,7 +84,8 @@ class WCSessionManager: NSObject, WCSessionDelegate, ObservableObject {
         }
         let tableKey = "visibleSunriseTable\(locationName)\(jewishYear)"
         settings[tableKey] = defaults.string(forKey: tableKey) ?? ""
-        for key in ["elevation" + locationName, "useMishorSunrise" + locationName] where defaults.object(forKey: key) != nil {
+        for key in ["elevation" + locationName, "useMishorSunrise" + locationName, NotificationManager.lastDeviceLatKey, NotificationManager.lastDeviceLongKey,
+                    NotificationManager.lastDeviceNameKey, NotificationManager.lastDeviceTimezoneKey] where defaults.object(forKey: key) != nil {
             settings[key] = defaults.object(forKey: key)
         }
         return settings

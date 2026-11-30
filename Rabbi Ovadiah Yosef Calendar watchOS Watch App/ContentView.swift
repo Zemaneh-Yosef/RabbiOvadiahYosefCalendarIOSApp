@@ -842,9 +842,13 @@ private func watchCalendar(locationName: String, lat: Double, long: Double, time
 
 /// The last device location the watch found, used while waiting for a new one.
 private func lastWatchDeviceLocation() -> (name: String, lat: Double, long: Double, timezone: TimeZone)? {
-    guard defaults.object(forKey: "watchLastDeviceLat") != nil else { return nil }
-    let timezone = TimeZone(identifier: defaults.string(forKey: "watchLastDeviceTimezone") ?? "") ?? TimeZone.current
-    return (defaults.string(forKey: "watchLastDeviceName") ?? "", defaults.double(forKey: "watchLastDeviceLat"), defaults.double(forKey: "watchLastDeviceLong"), timezone)
+    if defaults.object(forKey: "watchLastDeviceLat") != nil {
+        let timezone = TimeZone(identifier: defaults.string(forKey: "watchLastDeviceTimezone") ?? "") ?? TimeZone.current
+        return (defaults.string(forKey: "watchLastDeviceName") ?? "", defaults.double(forKey: "watchLastDeviceLat"), defaults.double(forKey: "watchLastDeviceLong"), timezone)
+    }
+    guard defaults.object(forKey: "lastDeviceLat") != nil else { return nil }
+    let timezone = TimeZone(identifier: defaults.string(forKey: "lastDeviceTimezone") ?? "") ?? TimeZone.current
+    return (defaults.string(forKey: "lastDeviceLocationName") ?? "", defaults.double(forKey: "lastDeviceLat"), defaults.double(forKey: "lastDeviceLong"), timezone)
 }
 
 private func saveWatchDeviceLocation(name: String, lat: Double, long: Double, timezone: TimeZone) {
