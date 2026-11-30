@@ -218,6 +218,50 @@
     "(ילקוט יוסף מהדורא תשפ״א סימן פ״ט סעיף ג)" : {
       "shouldTranslate" : false
     },
+    "Daily Nasi: " : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "נשיא יומי: "
+          }
+        }
+      }
+    },
+    "Halacha Yomi: " : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הלכה יומי: "
+          }
+        }
+      }
+    },
+    "Rambam Yomi 3 Chapters: " : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "רמב״ם יומי ג פרקים: "
+          }
+        }
+      }
+    },
+    "Rambam Yomi: " : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "רמב״ם יומי: "
+          }
+        }
+      }
+    },
     "[Tap to dismiss]" : {
       "extractionState" : "manual",
       "localizations" : {

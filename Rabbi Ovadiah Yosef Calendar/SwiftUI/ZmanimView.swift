@@ -300,7 +300,7 @@ struct ZmanimView: View {
             }
         }
         if jewishCalendar.isBirkasHachamah() {
-            zmanimList.append(ZmanListEntry(title: "Birchat Ha'Ḥamah is said today".localized(), type: .birkatHachamah))
+            zmanimList.append(ZmanListEntry(title: "Birkat Ha'Ḥamah is said today".localized(), type: .birkatHachamah))
         }
         
         if (jewishCalendar.tomorrow().getDayOfWeek() == 7
@@ -459,7 +459,7 @@ struct ZmanimView: View {
                 zmanimList.append(ZmanListEntry(title: "Sixth year of Shemita".localized(), type: .shmitaYear))
                 break;
             default:
-                zmanimList.append(ZmanListEntry(title: "This year is a Shemita Year".localized(), type: .shmitaYear))
+                zmanimList.append(ZmanListEntry(title: "This year is a Shemita year".localized(), type: .shmitaYear))
                 break;
             }
         }
