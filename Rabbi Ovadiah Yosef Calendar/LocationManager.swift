@@ -34,7 +34,7 @@ class LocationManager: NSObject, CLLocationManagerDelegate {
     /// Gets the device location once. The completion is always called exactly once, on the main thread: with the location,
     /// or with nil if access is denied, location services fail or no location arrives in time.
     /// Calls made while a request is already running share its answer instead of starting another one.
-    public func getUserLocation(completion: @escaping ((CLLocation?) -> Void)) {
+    public func getUserLocation(timeout: TimeInterval = LocationManager.timeout, completion: @escaping ((CLLocation?) -> Void)) {
         DispatchQueue.main.async { [self] in
             waiting.append(completion)
             guard waiting.count == 1 else { return } // a request is already running
@@ -47,7 +47,7 @@ class LocationManager: NSObject, CLLocationManagerDelegate {
             }
             manager.requestAlwaysAuthorization()
             manager.startUpdatingLocation()
-            DispatchQueue.main.asyncAfter(deadline: .now() + Self.timeout) { [weak self] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in
                 guard let self, self.requestID == thisRequest, !self.waiting.isEmpty else { return }
                 self.finish(with: nil)
             }

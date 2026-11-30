@@ -59,6 +59,7 @@ struct Provider: IntentTimelineProvider {
     }
 
     func getTimeline(for configuration: ConfigurationIntent, in context: Context, completion: @escaping (Timeline<Entry>) -> ()) {
+        let deadline = Date().addingTimeInterval(25)
         var entries: [SimpleEntry] = []
         
         let formatter = HebrewDateFormatter()
@@ -91,7 +92,7 @@ struct Provider: IntentTimelineProvider {
             calendar.timeZone = timezone
             let nextMidnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: Date())) ?? Date().addingTimeInterval(3600)
             let timeline = Timeline(entries: entries, policy: .after(min(upcomingZman.zman ?? nextMidnight, nextMidnight)))
-            completeAfterNotificationsAreSet {
+            completeAfterNotificationsAreSet(by: deadline) {
                 completion(timeline)
             }
         }
@@ -354,7 +355,7 @@ public func getZmanimCalendarWithLocation(completion: @escaping (ComprehensiveZm
     } else {
         let concurrentQueue = DispatchQueue(label: "widget", attributes: .concurrent)
 
-        return LocationManager.shared.getUserLocation {
+        return LocationManager.shared.getUserLocation(timeout: 10) {
             location in concurrentQueue.async {
                 if location != nil {
                     lat = location!.coordinate.latitude
@@ -460,9 +461,9 @@ func isCurrentLanguageHebrew(lang: LanguageSetting) -> Bool {
     }
 }
 
-/// Returns the timeline once the notifications are set (or after a short wait), so the widget's process isn't suspended while it is
-/// in the middle of clearing and adding them.
-func completeAfterNotificationsAreSet(_ completion: @escaping () -> Void) {
+/// Returns the timeline once the notifications are set (or at the deadline), so the widget's process isn't suspended while it is
+/// in the middle of clearing and adding them. WidgetKit stops a timeline request after 30 seconds, so the deadline must come before that.
+func completeAfterNotificationsAreSet(by deadline: Date, _ completion: @escaping () -> Void) {
     let lock = NSLock()
     var pending: (() -> Void)? = completion
     let finish = {
@@ -473,5 +474,5 @@ func completeAfterNotificationsAreSet(_ completion: @escaping () -> Void) {
         action?()
     }
     NotificationManager.instance.setNotificationsIfNotDoneToday(completion: finish)
-    DispatchQueue.global().asyncAfter(deadline: .now() + 20, execute: finish)
+    DispatchQueue.global().asyncAfter(deadline: .now() + max(0, deadline.timeIntervalSinceNow), execute: finish)
 }
