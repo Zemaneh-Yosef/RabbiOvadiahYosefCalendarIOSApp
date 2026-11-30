@@ -69,6 +69,7 @@ class ZmanimFactory {
             temp.append(ZmanListEntry(title: zmanimNames.getBirkatHachamaString(),
                                       zman: zmanimCalendar.getSofZmanShmaGRA(),
                                       type: .birkatHachmahZman,
+                                      isNoteworthyZman: true,
                                       secondTreatment: .roundEarlier))
         }
         temp.append(ZmanListEntry(title: zmanimNames.getShmaGraString(),
@@ -281,7 +282,7 @@ class ZmanimFactory {
         }
         var endShabbat = ZmanListEntry(title: zmanimNames.getTzaitString() + getShabbatAndOrChag(defaults: defaults, jewishCalendar: jewishCalendar) + zmanimNames.getEndsString(),
                                        zman: useAHZmanim ? zmanimCalendar.getTzaisShabbosAmudeiHoraah() : zmanimCalendar.getTzaisAteretTorah(),
-                                       type: .shabbatChagEndsZman)
+                                       type: isForCandLighting ? .candlelightingZman : .shabbatChagEndsZman)
         
         if defaults.bool(forKey: "overrideAHEndShabbatTime") {// if user wants to override
             if defaults.integer(forKey: "endOfShabbatOpinion") == 1 || defaults.object(forKey: "endOfShabbatOpinion") == nil {
