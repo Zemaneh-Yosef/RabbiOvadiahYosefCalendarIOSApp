@@ -475,7 +475,10 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
                         zmanContent.body = zmanContent.body.appending(" / Last notification until the app is opened again.".localized())
                     }
 
-                    if !defaults.bool(forKey: "zmanim_notifications_on_shabbat") && jewishCalendar.isAssurBemelacha() {
+                    let notifyOnShabbatYomTov = defaults.bool(forKey: "zmanim_notifications_on_shabbat")
+                    let afterShabbatYomTovZman = ["Rabbeinu Tam", "Shabbat Ends", "Chatzot Layla"].contains(zmanEntry.desc)
+                    let nightZman = afterShabbatYomTovZman || ["Tzeit Hacochavim", "Tzeit Hacochavim (Stringent)"].contains(zmanEntry.desc)
+                    if !notifyOnShabbatYomTov && ((jewishCalendar.isAssurBemelacha() && !afterShabbatYomTovZman) || (nightZman && jewishCalendar.tomorrow().isAssurBemelacha())) {
                         //no notification
                     } else {//notify
                         if amountOfNotificationsSet <= amountOfPossibleNotifications && editableZmanim.contains(zmanEntry.desc) {
