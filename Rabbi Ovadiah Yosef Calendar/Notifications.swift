@@ -61,6 +61,9 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
     private var nextRun: RunOptions?
     /// Callers waiting for the current run, and any rerun it leads to, to finish.
     private var completions: [() -> Void] = []
+    private var runIsAboutToStart = false
+    private var waitingForElevation = false
+    static let combineRequestsWindow: TimeInterval = 2
 
     /// The last day the notifications were set, shared by the app, the widgets and the background refresh (app group).
     static let lastScheduledDayKey = "lastTimeNotificationsWereUpdated"
@@ -527,11 +530,18 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
                     options.deviceLocation = queued.deviceLocation // keep a location someone already handed us
                 }
             }
-            if notificationsAreBeingSet {
-                nextRun = options // pick up the newest settings once the current run finishes
-                return
+            nextRun = options
+            if notificationsAreBeingSet || runIsAboutToStart {
+                return // the newest settings are picked up by the run that is about to start, or once the current run finishes
             }
-            startRun(options)
+            runIsAboutToStart = true
+            workQueue.asyncAfter(deadline: .now() + Self.combineRequestsWindow) { [self] in
+                runIsAboutToStart = false
+                if let options = nextRun, !notificationsAreBeingSet {
+                    nextRun = nil
+                    startRun(options)
+                }
+            }
         }
     }
 
@@ -618,6 +628,9 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
             }
             return // prevent the code at the bottom from running since it will happen in the above mmethod's callback
         }
+        if waitingForElevation {
+            return
+        }
         zmanimCalendar.geoLocation = GeoLocation(locationName: locationName, latitude: lat, longitude: long, elevation: elevation, timeZone: timezone)
         zmanimCalendar.useElevation = defaults.bool(forKey: "useElevation")
         scheduleSunriseNotifications()// always call this first as it removes all previously set notifications
@@ -690,6 +703,9 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
         timezone = timeZone.corrected()
         self.locationName = elevationName
         resolveElevation()
+        if waitingForElevation {
+            return
+        }
         if !locationName.isEmpty {
             self.locationName = locationName
         }
@@ -734,8 +750,14 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
             }
         } else {//we have never been here before, get the elevation from online
             if self.defaults.bool(forKey: "useElevation") {
-                self.elevation = 0 // not the previous location's elevation; the notifications are set again once the lookup finishes
-                self.getElevationFromOnline(saveAs: elevationKey, setNotificationsAgain: !currentRun.onlyForElevation)
+                self.elevation = 0 // not the previous location's elevation; the notifications are set once the lookup finishes
+                if !currentRun.onlyForElevation {
+                    waitingForElevation = true
+                    getElevationFromOnline(saveAs: elevationKey) { [self] in
+                        waitingForElevation = false
+                        startRun(RunOptions(onlyForElevation: true, deviceLocation: .saved))
+                    }
+                }
             } else {
                 self.elevation = 0//undo any previous values
             }
@@ -757,9 +779,9 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
         }
     }
     
-    /// Looks the elevation up and saves it under elevationKey. If setNotificationsAgain, the notifications are then set again with it
-    /// (from the saved device location, without another GPS fix); that run never starts another, so a lookup can't repeat forever.
-    func getElevationFromOnline(saveAs elevationKey: String, setNotificationsAgain: Bool) {
+    /// Looks the elevation up and saves it under elevationKey, then calls completion on the work queue, also when the lookup failed.
+    /// The run that continues with it (from the saved device location, without another GPS fix) never looks up again, so a lookup can't repeat forever.
+    func getElevationFromOnline(saveAs elevationKey: String, completion: @escaping () -> Void) {
         var intArray: [Int] = []
         var e1:Int = 0
         var e2:Int = 0
@@ -809,14 +831,13 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
             if intArray.isEmpty {
                 // Every source failed (offline, or GeoNames refused the request). Keep the current elevation and do not
                 // save anything, so we try again next time instead of storing 0 for this location forever.
+                completion()
                 return
             }
             let count = Double(intArray.count)
             let text = String(Double(e1 + e2 + e3) / Double(count))
             self.defaults.set(Double(text) ?? 0, forKey: elevationKey)
-            if setNotificationsAgain {
-                self.requestRun(onlyForElevation: true, deviceLocation: .saved, completion: nil)
-            }
+            completion()
         }
     }
     
