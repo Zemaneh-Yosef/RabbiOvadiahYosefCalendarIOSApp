@@ -865,7 +865,7 @@ struct SiddurChooserView: View {
         if siddurPrayer.contains("+1") {
             prayerDate.forward()
         }
-        if (prayerDate.getYomTovIndex() == JewishCalendar.PURIM || prayerDate.getYomTovIndex() == JewishCalendar.SHUSHAN_PURIM)
+        if (prayerDate.getYomTovIndex() == JewishCalendar.PURIM || prayerDate.getYomTovIndex() == JewishCalendar.SHUSHAN_PURIM || prayerDate.isPurimMeshulash())
             && !siddurPrayer.contains("Birchat MeEyin Shalosh")
             && !siddurPrayer.contains("Birchat MeEyin Shalosh+1")
             && !siddurPrayer.contains("Birchat Halevana")
