@@ -25,15 +25,69 @@ class WCSessionManager: NSObject, WCSessionDelegate, ObservableObject {
         }
     }
 
-    // Send a message to the Watch
-    func sendMessage(_ message: [String: Any]) {
-        if WCSession.default.isPaired {
-            if WCSession.default.isWatchAppInstalled {
-                WCSession.default.sendMessage(message, replyHandler: nil) { error in
-                    print("WCSession Error: \(error.localizedDescription)")
-                }
+    /// Settings waiting for the session to finish activating.
+    private var pendingSettings: [String: Any]?
+
+    /// Sends the settings the watch needs. The application context keeps only the latest copy and is delivered whenever the
+    /// watch app next runs, even if it was closed; a message is also sent so a watch app that is open now updates right away.
+    func sendSettings(locationName: String, jewishYear: Int) {
+        guard WCSession.isSupported() else { return }
+        let settings = WCSessionManager.watchSettings(locationName: locationName, jewishYear: jewishYear)
+        guard WCSession.default.activationState == .activated else {
+            pendingSettings = settings
+            return
+        }
+        send(settings)
+    }
+
+    private func send(_ settings: [String: Any]) {
+        guard WCSession.default.isPaired && WCSession.default.isWatchAppInstalled else { return }
+        do {
+            try WCSession.default.updateApplicationContext(settings)
+        } catch {
+            print("WCSession Error: \(error.localizedDescription)")
+        }
+        if WCSession.default.isReachable {
+            WCSession.default.sendMessage(settings, replyHandler: nil) { error in
+                print("WCSession Error: \(error.localizedDescription)")
             }
         }
+    }
+
+    /// Every setting the watch reads (its own screen plus the shared ZmanimFactory, ZmanimTimeNames, ChaiTables and Extensions code).
+    /// Number settings that have no value on the phone are left out, so the watch also uses its defaults for them.
+    static func watchSettings(locationName: String, jewishYear: Int) -> [String: Any] {
+        let defaults = UserDefaults.getMyUserDefaults()
+        var settings: [String: Any] = [:]
+        let boolKeys = ["useElevation", "showSeconds", "inIsrael", "LuachAmudeiHoraah", "isZmanimInHebrew", "isZmanimEnglishTranslated",
+                        "isZmanimAmericanized", "alwaysShowMishorSunrise", "showPreferredMisheyakirZman", "showWhenShabbatChagEnds",
+                        "showRegularWhenShabbatChagEnds", "showRTWhenShabbatChagEnds", "overrideAHEndShabbatTime", "overrideRTZman",
+                        "showTzeitLChumra", "alwaysShowRT", "showShabbatMevarchim", "showShmita", "setElevationToLastKnownLocation",
+                        "useZipcode", "useAdvanced", "useLocation1", "useLocation2", "useLocation3", "useLocation4", "useLocation5"]
+        for key in boolKeys {
+            settings[key] = defaults.bool(forKey: key)
+        }
+        for key in ["tekufaOpinion", "plagOpinion", "candleLightingOffset", "shabbatOffset", "endOfShabbatOpinion"] where defaults.object(forKey: key) != nil {
+            settings[key] = defaults.integer(forKey: key)
+        }
+        var stringKeys = ["locationName", "lastKnownLocation", "timezone", "advancedLN", "advancedTimezone"]
+        var doubleKeys = ["lat", "long", "advancedLat", "advancedLong"]
+        for number in 1...5 {
+            stringKeys += ["location\(number)", "location\(number)Timezone"]
+            doubleKeys += ["location\(number)Lat", "location\(number)Long"]
+        }
+        for key in stringKeys {
+            settings[key] = defaults.string(forKey: key) ?? ""
+        }
+        for key in doubleKeys {
+            settings[key] = defaults.double(forKey: key)
+        }
+        let tableKey = "visibleSunriseTable\(locationName)\(jewishYear)"
+        settings[tableKey] = defaults.string(forKey: tableKey) ?? ""
+        for key in ["elevation" + locationName, "useMishorSunrise" + locationName] where defaults.object(forKey: key) != nil {
+            settings[key] = defaults.object(forKey: key)
+        }
+        return settings
     }
 
     // Receive message from Watch
@@ -46,7 +100,14 @@ class WCSessionManager: NSObject, WCSessionDelegate, ObservableObject {
     }
 
     // Required WCSession delegate methods
-    func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {}
+    func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
+        DispatchQueue.main.async {
+            if state == .activated, let settings = self.pendingSettings {
+                self.pendingSettings = nil
+                self.send(settings)
+            }
+        }
+    }
     func sessionDidBecomeInactive(_ session: WCSession) {}
     func sessionDidDeactivate(_ session: WCSession) {
         WCSession.default.activate()

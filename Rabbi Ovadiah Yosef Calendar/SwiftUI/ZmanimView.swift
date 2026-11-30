@@ -783,7 +783,7 @@ struct ZmanimView: View {
                     forceUpdate += 1
                     NotificationManager.instance.requestAuthorization()
                     NotificationManager.instance.initializeLocationObjectsAndSetNotifications()
-                    sessionManager.sendMessage(self.getSettingsDictionary())
+                    sessionManager.sendSettings(locationName: self.locationName, jewishYear: jewishCalendar.getJewishYear())
                 }
             } else {
                 print("location is nil. Try again later if we do not have a location name")
@@ -803,68 +803,6 @@ struct ZmanimView: View {
                 }
             }
         }
-    }
-    
-    func getSettingsDictionary() -> [String : Any] {
-        return ["useElevation" : defaults.bool(forKey: "useElevation"),
-                "showSeconds" : defaults.bool(forKey: "showSeconds"),
-                "inIsrael" : defaults.bool(forKey: "inIsrael"),
-                "tekufaOpinion" : defaults.integer(forKey: "tekufaOpinion"),
-                "LuachAmudeiHoraah" : defaults.bool(forKey: "LuachAmudeiHoraah"),
-                "isZmanimInHebrew" : defaults.bool(forKey: "isZmanimInHebrew"),
-                "isZmanimEnglishTranslated" : defaults.bool(forKey: "isZmanimEnglishTranslated"),
-                "visibleSunriseTable\(locationName)\(jewishCalendar.getJewishYear())" : defaults.string(forKey: "visibleSunriseTable\(locationName)\(jewishCalendar.getJewishYear())") ?? "",
-                "alwaysShowMishorSunrise" : defaults.bool(forKey: "alwaysShowMishorSunrise"),
-                "showPreferredMisheyakirZman" : defaults.bool(forKey: "showPreferredMisheyakirZman"),
-                "plagOpinion" : defaults.integer(forKey: "plagOpinion"),
-                "candleLightingOffset" : defaults.integer(forKey: "candleLightingOffset"),
-                "showWhenShabbatChagEnds" : defaults.bool(forKey: "showWhenShabbatChagEnds"),
-                "showRegularWhenShabbatChagEnds" : defaults.bool(forKey: "showRegularWhenShabbatChagEnds"),
-                "shabbatOffset" : defaults.integer(forKey: "shabbatOffset"),
-                "endOfShabbatOpinion" : defaults.integer(forKey: "endOfShabbatOpinion"),
-                "showRTWhenShabbatChagEnds" : defaults.bool(forKey: "showRTWhenShabbatChagEnds"),
-                "overrideAHEndShabbatTime" : defaults.bool(forKey: "overrideAHEndShabbatTime"),
-                "showTzeitLChumra" : defaults.bool(forKey: "showTzeitLChumra"),
-                "alwaysShowRT" : defaults.bool(forKey: "alwaysShowRT"),
-                "useZipcode" : defaults.string(forKey: "useZipcode") ?? "",
-                "locationName" : defaults.string(forKey: "locationName") ?? "",
-                "lat" : defaults.double(forKey: "lat"),
-                "long" : defaults.double(forKey: "long"),
-                "elevation" + locationName : defaults.double(forKey: "elevation" + locationName),
-                "setElevationToLastKnownLocation" : defaults.bool(forKey: "setElevationToLastKnownLocation"),
-                "lastKnownLocation" : defaults.string(forKey: "lastKnownLocation") ?? "",
-                "timezone" : defaults.string(forKey: "timezone") ?? "",
-                "useAdvanced" : defaults.bool(forKey: "useAdvanced"),
-                "advancedLN" : defaults.string(forKey: "advancedLN") ?? "",
-                "advancedLat" : defaults.double(forKey: "advancedLat"),
-                "advancedLong" : defaults.double(forKey: "advancedLong"),
-                "advancedTimezone" : defaults.string(forKey: "advancedTimezone") ?? "",
-                "useLocation1" : defaults.bool(forKey: "useLocation1"),
-                "useLocation2" : defaults.bool(forKey: "useLocation2"),
-                "useLocation3" : defaults.bool(forKey: "useLocation3"),
-                "useLocation4" : defaults.bool(forKey: "useLocation4"),
-                "useLocation5" : defaults.bool(forKey: "useLocation5"),
-                "location1" : defaults.string(forKey: "location1") ?? "",
-                "location1Lat" : defaults.double(forKey: "location1Lat"),
-                "location1Long" : defaults.double(forKey: "location1Long"),
-                "location1Timezone" : defaults.string(forKey: "location1Timezone") ?? "",
-                "location2" : defaults.string(forKey: "location2") ?? "",
-                "location2Lat" : defaults.double(forKey: "location2Lat"),
-                "location2Long" : defaults.double(forKey: "location2Long"),
-                "location2Timezone" : defaults.string(forKey: "location2Timezone") ?? "",
-                "location3" : defaults.string(forKey: "location3") ?? "",
-                "location3Lat" : defaults.double(forKey: "location3Lat"),
-                "location3Long" : defaults.double(forKey: "location3Long"),
-                "location3Timezone" : defaults.string(forKey: "location3Timezone") ?? "",
-                "location4" : defaults.string(forKey: "location4") ?? "",
-                "location4Lat" : defaults.double(forKey: "location4Lat"),
-                "location4Long" : defaults.double(forKey: "location4Long"),
-                "location4Timezone" : defaults.string(forKey: "location4Timezone") ?? "",
-                "location5" : defaults.string(forKey: "location5") ?? "",
-                "location5Lat" : defaults.double(forKey: "location5Lat"),
-                "location5Long" : defaults.double(forKey: "location5Long"),
-                "location5Timezone" : defaults.string(forKey: "location5Timezone") ?? "",
-        ]
     }
     
     func resolveElevation() {
@@ -949,6 +887,7 @@ struct ZmanimView: View {
             self.jewishCalendar = JewishCalendar(workingDate: Date(), timezone: self.timezone, inIsrael: self.defaults.bool(forKey: "inIsrael"), useModernHolidays: true)
             self.setNextUpcomingZman()
             self.updateZmanimList()
+            self.sessionManager.sendSettings(locationName: self.locationName, jewishYear: self.jewishCalendar.getJewishYear())
         }
     }
     
@@ -991,6 +930,7 @@ struct ZmanimView: View {
         updateZmanimList()
         NotificationManager.instance.requestAuthorization()
         NotificationManager.instance.initializeLocationObjectsAndSetNotifications()
+        sessionManager.sendSettings(locationName: locationName, jewishYear: jewishCalendar.getJewishYear())
     }
     
     func syncOldDefaults() {
