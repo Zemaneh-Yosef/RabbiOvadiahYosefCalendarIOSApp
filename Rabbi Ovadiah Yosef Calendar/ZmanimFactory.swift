@@ -36,6 +36,12 @@ class ZmanimFactory {
                                       type: .misheyakir66Zman,
                                       secondTreatment: .roundLater))
         }
+        if defaults.bool(forKey: "ShowElevatedSunrise") {
+            temp.append(ZmanListEntry(title: "\(zmanimNames.getHaNetzString()) \(zmanimNames.getElevatedString())",
+                                      zman: zmanimCalendar.getSunrise(),
+                                      type: .hanetzZman,
+                                      secondTreatment: .roundLater))
+        }
         let chaitables = ChaiTables(locationName: zmanimCalendar.geoLocation.locationName,
                                     jewishCalendar: jewishCalendar,
                                     defaults: defaults)

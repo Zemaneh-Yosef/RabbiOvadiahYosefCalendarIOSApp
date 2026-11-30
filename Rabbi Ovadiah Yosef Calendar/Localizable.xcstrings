@@ -421,6 +421,17 @@
         }
       }
     },
+    "Add elevated sunrise zman?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הצגת זמן זריחה מוגבהת"
+          }
+        }
+      }
+    },
     "Advanced" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -526,6 +537,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "האם אתה נמצא כעת בישראל?"
+          }
+        }
+      }
+    },
+    "Are you in Israel?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אתה בישראל?"
           }
         }
       }
@@ -1107,6 +1129,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "יום בעומר"
+          }
+        }
+      }
+    },
+    "Daylight Savings Time is off" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שעון קיץ כבוי"
+          }
+        }
+      }
+    },
+    "Daylight Savings Time is on" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שעון קיץ פועל"
+          }
+        }
+      }
+    },
+    "Debug" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ניפוי באגים"
           }
         }
       }
@@ -3563,6 +3618,17 @@
         }
       }
     },
+    "Show DST?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "להציג את שעון הקיץ"
+          }
+        }
+      }
+    },
     "Show Full Text" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3649,6 +3715,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "הצגת דקות רגילות"
+          }
+        }
+      }
+    },
+    "Show elevation?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הצגת גובה"
+          }
+        }
+      }
+    },
+    "Show if it is a leap year?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "להראות אם זו שנה מעוברת"
           }
         }
       }
@@ -4188,6 +4276,17 @@
         }
       }
     },
+    "This year is a Jewish leap year!" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שנה מעוברת"
+          }
+        }
+      }
+    },
     "This year is a Shemita year" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4195,6 +4294,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "שנה זו היא שנת שמיטה"
+          }
+        }
+      }
+    },
+    "This year is not a Jewish leap year!" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אינה שנה מעוברת"
           }
         }
       }

@@ -26,6 +26,11 @@ struct SettingsView: View {
     @AppStorage("showShabbatMevarchim", store: defaults) private var showShabbatMevarchim: Bool = false
     @AppStorage("setElevationToLastKnownLocation", store: defaults) private var setElevationToLastKnownLocation: Bool = false
     @AppStorage("fontName", store: defaults) private var siddurFont: String = "Guttman Keren"
+    @AppStorage("inIsrael", store: defaults) private var inIsrael: Bool = false
+    @AppStorage("ShowElevation", store: defaults) private var showElevation: Bool = false
+    @AppStorage("ShowElevatedSunrise", store: defaults) private var showElevatedSunrise: Bool = false
+    @AppStorage("ShowLeapYear", store: defaults) private var showLeapYear: Bool = false
+    @AppStorage("ShowDST", store: defaults) private var showDST: Bool = false
 
     @State private var showSecondsAlert = false
     @State private var showHaskamotAlert = false
@@ -94,6 +99,20 @@ struct SettingsView: View {
             } header: {
                 VStack {
                     Text("Other Settings").textCase(nil)
+                }
+            }
+            Section {
+                Toggle("Are you in Israel?", isOn: $inIsrael)
+                    .onChange(of: inIsrael) { newValue in
+                        NotificationManager.instance.initializeLocationObjectsAndSetNotifications()
+                    }
+                Toggle("Show elevation?", isOn: $showElevation)
+                Toggle("Add elevated sunrise zman?", isOn: $showElevatedSunrise)
+                Toggle("Show if it is a leap year?", isOn: $showLeapYear)
+                Toggle("Show DST?", isOn: $showDST)
+            } header: {
+                VStack {
+                    Text("Debug").textCase(nil)
                 }
             }
             Section {
