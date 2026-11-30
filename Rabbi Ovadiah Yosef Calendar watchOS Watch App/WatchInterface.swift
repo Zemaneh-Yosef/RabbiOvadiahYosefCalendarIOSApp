@@ -74,21 +74,31 @@ class InterfaceController: WCSessionDelegate, ObservableObject {
     
     func sessionReachabilityDidChange(_ session: WCSession) {}
     
-    func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {}
+    func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
+        if activationState == .activated && !session.receivedApplicationContext.isEmpty {
+            apply(session.receivedApplicationContext)
+        }
+    }
     
     func session(_ session: WCSession, didReceiveMessage message: [String : Any]) {
+        apply(message)
+    }
+    
+    func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String : Any]) {
+        apply(applicationContext)
+    }
+    
+    /// Number settings the phone only sends when they have a value; without one the shared code uses its defaults.
+    private static let optionalNumberKeys = ["tekufaOpinion", "plagOpinion", "candleLightingOffset", "shabbatOffset", "endOfShabbatOpinion"]
+    
+    /// Stores the phone's settings as they are (a 0 stays 0 instead of meaning "not set").
+    private func apply(_ settings: [String : Any]) {
         DispatchQueue.main.async {
-            for (key, value) in message {
-                if value as? Int == 0 {
-                    UserDefaults.standard.set(false, forKey: key)
-                    if key == "shabbatOffset" || key == "endOfShabbatOpinion" || key == "plagOpinion" || key == "tekufaOpinion" || key == "candleLightingOffset" {// ugly but it works
-                        UserDefaults.standard.set(nil, forKey: key)
-                    }
-                } else if value as? Int == 1 {
-                    UserDefaults.standard.set(true, forKey: key)
-                } else {
-                    UserDefaults.standard.set(value, forKey: key)
-                }
+            for (key, value) in settings {
+                UserDefaults.standard.set(value, forKey: key)
+            }
+            for key in InterfaceController.optionalNumberKeys where settings[key] == nil {
+                UserDefaults.standard.removeObject(forKey: key)
             }
             UserDefaults.standard.setValue(true, forKey: "hasGottenDataFromApp")
             self.hash += 1
