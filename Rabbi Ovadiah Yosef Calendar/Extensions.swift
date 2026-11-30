@@ -449,12 +449,13 @@ public extension JewishCalendar {
     func getBirchatLevanaStatus() -> String {
         let molad = getMoladAsDate()
         
-        let calendar = Calendar(identifier: .gregorian)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone // the location's day, like the rest of the day's information
         
         let sevenDays = calendar.date(byAdding: .day, value: 7, to: molad)!
         
         if getJewishMonth() != JewishCalendar.AV {
-            if Calendar.current.isDate(workingDate, inSameDayAs: sevenDays) {
+            if calendar.isDate(workingDate, inSameDayAs: sevenDays) {
                 return "Birkat Halevana starts tonight".localized();
             }
         } else {
@@ -472,11 +473,14 @@ public extension JewishCalendar {
             return "Last night for Birkat Halevana".localized();
         }
         
-        let latest = Calendar(identifier: .hebrew).date(bySetting: .day, value: 14, of: sevenDays)!
+        var hebrewCalendar = Calendar(identifier: .hebrew)
+        hebrewCalendar.timeZone = timeZone
+        let latest = hebrewCalendar.date(bySetting: .day, value: 14, of: sevenDays)!
         
         if workingDate.timeIntervalSince1970 > sevenDays.timeIntervalSince1970 && workingDate.timeIntervalSince1970 < latest.timeIntervalSince1970 {
             let format = DateFormatter()
             format.dateFormat = "MMM d"
+            format.timeZone = timeZone
             if Locale.isHebrewLocale() {
                 return "ברכת הלבנה עד ליל טו'"
             }
