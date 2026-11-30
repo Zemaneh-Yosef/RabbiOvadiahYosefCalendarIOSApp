@@ -141,7 +141,7 @@ struct LimudimView: View {
                 "קיט:א - קיט:צו", // 119:1 - 119:96
                 "קיט:צז - קיט:קעו", // 119:97 - 119:176
                 "קכ - קלד",     // 120 - 134
-                "קל - קלט",     // 135 - 139
+                "קלה - קלט",     // 135 - 139
                 "קמ - " + (GlobalStruct.jewishCalendar.getDaysInJewishMonth() == 29 ? "קנ" : "קמה"), // 140 - 150 or 145
                 "קמה - קנ"       // 145 - 150
             ]
@@ -285,7 +285,7 @@ struct LimudimView: View {
                         hiloulot.append(entry)
                     }
                 }
-                if month == 12 { // Adar I with Nissan starting method. Only occurs in leap years
+                if month == 12 && !GlobalStruct.jewishCalendar.isJewishLeapYear() { // plain Adar gets both Adars' hillulot; in a leap year Adar II's stay in Adar II, as on Android
                     // Retrieve the array from the JSON for the other Adar
                     if let currentHillulot = json["13\(dayString)"].array {
                         
@@ -528,14 +528,22 @@ struct LimudimView: View {
     }
     
     func shouldShowAlert(title: String) -> Bool {
-        if title.contains("Tehilim") || title.contains("תהלים") {
-            if title.contains("Monthly") || title.contains("חודשי") {
+        if title.contains("Daily Tehilim ".localized()) {
+            // the same day the list shows (after sunset, the next day)
+            let shift = isToday() && isAfterSunset() && shouldAdjust
+            if shift {
+                GlobalStruct.jewishCalendar.forward()
+            }
+            if title.contains("(Monthly)".localized()) {
                 let monthlyTehilim = [1, 10, 18, 23, 29, 35, 39, 44, 49, 55, 60, 66, 69, 72, 77, 79, 83, 88, 90, 97, 104, 106, 108, 113, 119, 119, 120, 135, 140, 145]
                 GlobalStruct.tehilimToScrollTo = monthlyTehilim[GlobalStruct.jewishCalendar.getJewishDayOfMonth() - 1]
             }
-            if title.contains("Weekly") || title.contains("שבועי") {
+            if title.contains("(Weekly)".localized()) {
                 let weeklyTehilim = [1, 30, 51, 73, 90, 107, 120]
                 GlobalStruct.tehilimToScrollTo = weeklyTehilim[GlobalStruct.jewishCalendar.getDayOfWeek() - 1]
+            }
+            if shift {
+                GlobalStruct.jewishCalendar.back()
             }
             GlobalStruct.chosenPrayer = "Tehilim"
             showSiddur = true
@@ -584,9 +592,10 @@ struct LimudimView: View {
     }
     
     func openSefariaLink(selectedLimud: ZmanListEntry?) {
-        if isToday() && isAfterSunset() {
+        // the same day the list shows (after sunset, the next day), undone below with the same flag
+        let shift = isToday() && isAfterSunset() && shouldAdjust
+        if shift {
             GlobalStruct.jewishCalendar.forward()
-            userChosenDate = userChosenDate.addingTimeInterval(86400)
         }
         if selectedLimud!.title.contains("Daf Yomi: ".localized()) {
             let dafObject = YomiCalculator.getDafYomiBavli(jewishCalendar: GlobalStruct.jewishCalendar)
@@ -648,7 +657,7 @@ struct LimudimView: View {
                 }
             }
         } else if selectedLimud!.title.contains("Halacha Yomi: ".localized()) {
-            let halachaYomi = HalachaYomi.getDailyLearning(date: GlobalStruct.userChosenDate)
+            let halachaYomi = HalachaYomi.getDailyLearning(date: GlobalStruct.jewishCalendar.workingDate)
             if halachaYomi != nil {
                 let halachaYomiLink = "https://www.sefaria.org/".appending((halachaYomi![0].bookName == "שו\"ע - או\"ח" ? "Shulchan_Arukh%2C_Orach_Chayim." : "Kitzur_Shulchan_Arukh."))
                     .appending(String(halachaYomi![0].siman))
@@ -659,9 +668,8 @@ struct LimudimView: View {
                 }
             }
         }
-        if isToday() && isAfterSunset() {
+        if shift {
             GlobalStruct.jewishCalendar.back()
-            userChosenDate = userChosenDate.addingTimeInterval(-86400)
         }
     }
 }

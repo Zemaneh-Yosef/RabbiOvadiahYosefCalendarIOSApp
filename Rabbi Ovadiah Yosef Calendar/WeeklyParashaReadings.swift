@@ -61,6 +61,7 @@ class WeeklyParashaReadings {
                     "וַיֹּ֗אמֶר כִּֽי־יָד֙ עַל־כֵּ֣ס יָ֔הּ מִלְחָמָ֥ה לַיהֹוָ֖ה בַּֽעֲמָלֵ֑ק מִדֹּ֖ר דֹּֽר׃ וַיֹּ֗אמֶר כִּֽי־יָד֙ עַל־כֵּ֣ס יָ֔הּ מִלְחָמָ֥ה לַיהֹוָ֖ה בַּֽעֲמָלֵ֑ק מִדֹּ֖ר דֹּֽר׃\n\n" +
                     "(את הפסוק האחרון קוראים ב' פעמים כדי להשלים עשרה פסוקים)"
                 .replace(Locale.isHebrewLocale() ? "@" : "את הפסוק האחרון קוראים ב' פעמים כדי להשלים עשרה פסוקים", "We say the last verse twice in order to complete the requirement to have 10 verses when reading the torah in public")))
+            return readings
         } else if (isTaanit) {
             readings.append(HighlightString("(אם יש ששה אנשים הצמים):\n\n".replace(Locale.isHebrewLocale() ? "@" : "אם יש ששה אנשים הצמים", "If there are more than 6 people fasting") +
                     "וַיְחַ֣ל מֹשֶׁ֔ה אֶת־פְּנֵ֖י יְהֹוָ֣ה אֱלֹהָ֑יו וַיֹּ֗אמֶר לָמָ֤ה יְהֹוָה֙ יֶחֱרֶ֤ה אַפְּךָ֙ בְּעַמֶּ֔ךָ אֲשֶׁ֤ר הוֹצֵ֙אתָ֙ מֵאֶ֣רֶץ מִצְרַ֔יִם בְּכֹ֥חַ גָּד֖וֹל וּבְיָ֥ד חֲזָקָֽה׃ \n" +

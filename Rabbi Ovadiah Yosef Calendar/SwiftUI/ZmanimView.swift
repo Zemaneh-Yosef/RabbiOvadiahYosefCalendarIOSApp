@@ -1602,19 +1602,8 @@ struct ZmanimView: View {
                 let data = try Data(contentsOf: URL(fileURLWithPath: path))
                 let jsonArray = try JSON(data: data).arrayValue.map { $0.stringValue }
 
-                if let makamList = makam["GABRIEL A SHREM 1964 SUHV"], !makamList.isEmpty {
-                    var makamStr = (Locale.isHebrewLocale() ? "מקאם: " : "Makam: ")
-
-                    for makamInd in makamList {
-                        if let index = Makam.allCases.firstIndex(of: makamInd), index < jsonArray.count {
-                            makamStr += jsonArray[index] + " "
-                        } else {
-                            // Fallback if index not found or out of bounds
-                            makamStr += "\(makamInd) "
-                        }
-                    }
-
-                    announcements.append(makamStr.trimmingCharacters(in: .whitespaces))
+                if let makamStr = makamText(makam, names: jsonArray) {
+                    announcements.append(makamStr)
                 }
             } catch {
                 print("Error reading makam.json: \(error)")
@@ -1803,6 +1792,24 @@ struct ZmanimView: View {
         return WeeklySephardicHaftarot.getThisWeeksHaftarah(jCal: local)
     }
     
+    /// The makam line from the first source that has one, in the Android app's order.
+    func makamText(_ makam: [String: [Makam]], names: [String]) -> String? {
+        for source in ["GABRIEL A SHREM 1964 SUHV", "ADES: 24793", "Eliahou Yaaqob DWECK-KESAR"] {
+            guard let makamList = makam[source], !makamList.isEmpty else { continue }
+            var makamStr = (Locale.isHebrewLocale() ? "מקאם: " : "Makam: ")
+            for makamInd in makamList {
+                if let index = Makam.allCases.firstIndex(of: makamInd), index < names.count {
+                    makamStr += names[index] + " "
+                } else {
+                    // Fallback if index not found or out of bounds
+                    makamStr += "\(makamInd) "
+                }
+            }
+            return makamStr.trimmingCharacters(in: .whitespaces)
+        }
+        return nil
+    }
+    
     func getThisWeeksMakam() -> String {
         let local = jewishCalendar.copy() // avoid changing the global variable
         while local.getDayOfWeek() != 7 {// forward jewish calendar to saturday
@@ -1814,34 +1821,8 @@ struct ZmanimView: View {
                 let data = try Data(contentsOf: URL(fileURLWithPath: path))
                 let jsonArray = try JSON(data: data).arrayValue.map { $0.stringValue }
                 
-                if let makamList = makam["GABRIEL A SHREM 1964 SUHV"], !makamList.isEmpty {
-                    var makamStr = (Locale.isHebrewLocale() ? "מקאם: " : "Makam: ")
-                    
-                    for makamInd in makamList {
-                        if let index = Makam.allCases.firstIndex(of: makamInd), index < jsonArray.count {
-                            makamStr += jsonArray[index] + " "
-                        } else {
-                            // Fallback if index not found or out of bounds
-                            makamStr += "\(makamInd) "
-                        }
-                    }
-                    
-                    return makamStr.trimmingCharacters(in: .whitespaces)
-                }
-                
-                if let makamList = makam["Eliahou Yaaqob DWECK-KESAR"], !makamList.isEmpty {
-                    var makamStr = (Locale.isHebrewLocale() ? "מקאם: " : "Makam: ")
-                    
-                    for makamInd in makamList {
-                        if let index = Makam.allCases.firstIndex(of: makamInd), index < jsonArray.count {
-                            makamStr += jsonArray[index] + " "
-                        } else {
-                            // Fallback if index not found or out of bounds
-                            makamStr += "\(makamInd) "
-                        }
-                    }
-                    
-                    return makamStr.trimmingCharacters(in: .whitespaces)
+                if let makamStr = makamText(makam, names: jsonArray) {
+                    return makamStr
                 }
                 
             } catch {
