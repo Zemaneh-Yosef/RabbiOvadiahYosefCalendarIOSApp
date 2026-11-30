@@ -1425,12 +1425,10 @@ struct ZmanimView: View {
         
         for zman in zmanim {
             if zman.isNoteworthyZman {
-                let result = zman.zman?.format(defaults: defaults, timezone: timezone, secondTreatment: zman.secondTreatment) ?? ""
-                if !result.isEmpty {
-                    announcements.append(zman.title
-                        .appending(defaults.bool(forKey: "isZmanimInHebrew") && Locale.isHebrewLocale() ? ": " : ": ‪")
-                        .appending(result))
-                }
+                let result = zman.zman?.format(defaults: defaults, timezone: timezone, secondTreatment: zman.secondTreatment) ?? "XX:XX"
+                announcements.append(zman.title
+                    .appending(defaults.bool(forKey: "isZmanimInHebrew") && Locale.isHebrewLocale() ? ": " : ": ‪")
+                    .appending(result))
             }
         }
         
