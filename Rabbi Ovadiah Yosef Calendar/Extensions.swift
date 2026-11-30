@@ -672,7 +672,7 @@ public extension ComprehensiveZmanimCalendar {
     }
     
     func getTzeit20MinutesZmanit() -> Date? {
-        let seasonalHour = getTemporalHour()
+        let seasonalHour = getShaahZmanisGRA()
         if seasonalHour != nil {
             return AstronomicalCalendar.getTimeOffset(time: getSunsetBasedOnElevationSetting(), offset: seasonalHour! / 3)
         } else {
