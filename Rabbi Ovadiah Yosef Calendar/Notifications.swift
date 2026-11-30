@@ -404,9 +404,6 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
             }
             return
         }
-        let zmanTimeFormatter = DateFormatter()
-        zmanTimeFormatter.dateFormat = (Locale.isHebrewLocale() ? "H" : "h") + ":mm" + (defaults.bool(forKey: "showSeconds") ? ":ss" : "") + (Locale.isHebrewLocale() ? "" : " aa")
-        zmanTimeFormatter.timeZone = timezone
         var editableZmanim = ["Alot Hashachar",
                               "Talit And Tefilin",
                               "Sunrise",
@@ -466,10 +463,11 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
                     zmanContent.sound = .default
                     zmanContent.subtitle = locationName
                     zmanContent.interruptionLevel = .timeSensitive
+                    let zmanTime = (zman ?? Date()).format(defaults: defaults, timezone: timezone, secondTreatment: zmanEntry.secondTreatment)
                     if isHebrew {
-                        zmanContent.body = zmanTimeFormatter.string(from: zman ?? Date()) + " : " + zmanEntry.title
+                        zmanContent.body = zmanTime + " : " + zmanEntry.title
                     } else {
-                        zmanContent.body = zmanEntry.title + " is at " + zmanTimeFormatter.string(from: zman ?? Date())
+                        zmanContent.body = zmanEntry.title + " is at " + zmanTime
                     }
                     if amountOfNotificationsSet == amountOfPossibleNotifications {// if this is the last notification being set
                         zmanContent.body = zmanContent.body.appending(" / Last notification until the app is opened again.".localized())
