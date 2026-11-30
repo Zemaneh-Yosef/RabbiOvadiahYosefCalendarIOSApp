@@ -638,9 +638,10 @@ struct LimudimView: View {
                                                      "Bava_Batra", "Shevuot", "Makkot", "Sanhedrin", "Avodah_Zarah", "Horayot", "Niddah", "No Daf Today" ]
             if dafYomiYerushalmi != nil {
                 dafYomiYerushalmi!.setYerushalmiMasechtaTransliterated(masechtosYerushalmiTransliterated: masechtotYerushalmiTransliterated)
-                let yerushalmiYomiLink = "https://www.sefaria.org/Jerusalem_Talmud_\(dafYomiYerushalmi!.getYerushalmiMasechtaTransliterated())"
-                if let url = URL(string: yerushalmiYomiLink) {
-                    UIApplication.shared.open(url)
+                YerushalmiSefariaLink.link(masechta: dafYomiYerushalmi!.getYerushalmiMasechtaTransliterated(), daf: dafYomiYerushalmi!.getDaf()) { url in
+                    if let url {
+                        UIApplication.shared.open(url)
+                    }
                 }
             }
         } else if selectedLimud!.title.contains("Mishna Yomi: ".localized()) {
