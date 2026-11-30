@@ -7,6 +7,8 @@
 
 import UIKit
 import KosherSwift
+import BackgroundTasks
+import CoreLocation
 
 class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterDelegate {
 
@@ -14,7 +16,50 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
         // Override point for customization after application launch.
         UNUserNotificationCenter.current().delegate = self
         UIApplication.shared.applicationIconBadgeNumber = 0
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: AppDelegate.refreshTaskIdentifier, using: nil) { task in
+            guard let refreshTask = task as? BGAppRefreshTask else {
+                task.setTaskCompleted(success: false)
+                return
+            }
+            AppDelegate.handleRefresh(refreshTask)
+        }
+        AppDelegate.scheduleRefresh()
+        SignificantLocationMonitor.shared.startIfNeeded() // also needed when iOS relaunches the app in the background for a location change
         return true
+    }
+
+    // MARK: Background refresh
+
+    /// Listed in Info.plist under BGTaskSchedulerPermittedIdentifiers ($(PRODUCT_BUNDLE_IDENTIFIER)).
+    static let refreshTaskIdentifier = Bundle.main.bundleIdentifier ?? "com.elyjacobi.Rabbi-Ovadiah-Yosef-Calendar"
+
+    /// Asks iOS to wake the app now and then to set the notifications, for people who rarely open it and have no widget.
+    /// iOS decides when (and whether) it runs; this is only the earliest time.
+    static func scheduleRefresh() {
+        let request = BGAppRefreshTaskRequest(identifier: refreshTaskIdentifier)
+        request.earliestBeginDate = Date(timeIntervalSinceNow: 6 * 60 * 60)
+        try? BGTaskScheduler.shared.submit(request)
+    }
+
+    static func handleRefresh(_ task: BGAppRefreshTask) {
+        scheduleRefresh()
+        let lock = NSLock()
+        var completed = false
+        func complete(_ success: Bool) {
+            lock.lock()
+            defer { lock.unlock() }
+            if completed {
+                return
+            }
+            completed = true
+            task.setTaskCompleted(success: success)
+        }
+        task.expirationHandler = {
+            complete(false)
+        }
+        NotificationManager.instance.setNotificationsIfNotDoneToday {
+            complete(true)
+        }
     }
 
     // MARK: UISceneSession Lifecycle
@@ -59,3 +104,68 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
     }
 }
 
+/// Sets the notifications again after a big move (a flight or a long drive) when they follow the device location, since they
+/// are calculated in advance for the place where they were set. iOS wakes the app for these location changes even when it is closed.
+final class SignificantLocationMonitor: NSObject, CLLocationManagerDelegate {
+    static let shared = SignificantLocationMonitor()
+
+    /// Moving less than this keeps the notifications as they are.
+    static let rescheduleDistance: CLLocationDistance = 20_000
+    private static let latitudeKey = "lastNotificationsLatitude"
+    private static let longitudeKey = "lastNotificationsLongitude"
+    private static let timeZoneKey = "lastNotificationsTimeZone"
+
+    private let manager = CLLocationManager()
+    private let defaults = UserDefaults.getMyUserDefaults()
+
+    override init() {
+        super.init()
+        manager.delegate = self
+    }
+
+    /// Watches for big moves only while the notifications follow the device location and the app may use the location in the background.
+    func startIfNeeded() {
+        let usesSavedLocation = ["useAdvanced", "useZipcode", "useLocation1", "useLocation2", "useLocation3", "useLocation4", "useLocation5"]
+            .contains { defaults.bool(forKey: $0) }
+        if !usesSavedLocation && CLLocationManager.significantLocationChangeMonitoringAvailable() && manager.authorizationStatus == .authorizedAlways {
+            manager.startMonitoringSignificantLocationChanges()
+        } else {
+            manager.stopMonitoringSignificantLocationChanges()
+        }
+    }
+
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard let location = locations.last else { return }
+        let timeZone = TimeZone.current.identifier
+        if defaults.object(forKey: Self.latitudeKey) != nil && defaults.object(forKey: Self.longitudeKey) != nil {
+            let last = CLLocation(latitude: defaults.double(forKey: Self.latitudeKey), longitude: defaults.double(forKey: Self.longitudeKey))
+            if last.distance(from: location) < Self.rescheduleDistance && defaults.string(forKey: Self.timeZoneKey) == timeZone {
+                return
+            }
+        }
+        defaults.set(location.coordinate.latitude, forKey: Self.latitudeKey)
+        defaults.set(location.coordinate.longitude, forKey: Self.longitudeKey)
+        defaults.set(timeZone, forKey: Self.timeZoneKey)
+
+        // Keep running in the background until the notifications are set.
+        var backgroundTask = UIBackgroundTaskIdentifier.invalid
+        let endBackgroundTask = {
+            if backgroundTask != .invalid {
+                UIApplication.shared.endBackgroundTask(backgroundTask)
+                backgroundTask = .invalid
+            }
+        }
+        backgroundTask = UIApplication.shared.beginBackgroundTask(expirationHandler: endBackgroundTask)
+        NotificationManager.instance.initializeLocationObjectsAndSetNotifications {
+            DispatchQueue.main.async(execute: endBackgroundTask)
+        }
+    }
+
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        print(error)
+    }
+
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        startIfNeeded()
+    }
+}

@@ -38,6 +38,17 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
     private let workQueue = DispatchQueue(label: "NotificationManager.work", qos: .utility)
     /// Set when someone asks for notifications while they are already being set (e.g. a settings toggle), so we run once more afterwards with the new settings.
     private var rerunRequested = false
+    /// Callers waiting for the current run, and any rerun it leads to, to finish.
+    private var completions: [() -> Void] = []
+
+    /// The last day the notifications were set, shared by the app, the widgets and the background refresh (app group).
+    static let lastScheduledDayKey = "lastTimeNotificationsWereUpdated"
+
+    static func todayString() -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: Date())
+    }
     
     func requestAuthorization() {
         notificationCenter.requestAuthorization(options: [.alert, .badge, .sound, .carPlay]) {(success, error) in}
@@ -472,8 +483,12 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
     // MARK: - Helper methods
 
     /// Reschedules all notifications. Safe to call from any thread: it returns right away and does the work on a background queue.
-    func initializeLocationObjectsAndSetNotifications() {
+    /// The completion is called on the work queue once the notifications are set.
+    func initializeLocationObjectsAndSetNotifications(completion: (() -> Void)? = nil) {
         workQueue.async { [self] in
+            if let completion {
+                completions.append(completion)
+            }
             if notificationsAreBeingSet {
                 rerunRequested = true // pick up the newest settings once the current run finishes
                 return
@@ -483,14 +498,34 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
+    /// For the widgets and the background refresh: sets the notifications unless the app, a widget or a background refresh already did
+    /// today, so two processes don't clear and add them at the same time.
+    func setNotificationsIfNotDoneToday(completion: (() -> Void)? = nil) {
+        if defaults.string(forKey: Self.lastScheduledDayKey) == Self.todayString() {
+            completion?()
+            return
+        }
+        defaults.set(Self.todayString(), forKey: Self.lastScheduledDayKey)
+        initializeLocationObjectsAndSetNotifications(completion: completion)
+    }
+
     /// Called on the work queue when a run is done.
-    private func finishSettingNotifications() {
+    private func finishSettingNotifications(scheduled: Bool = true) {
         notificationsAreBeingSet = false
+        if scheduled {
+            defaults.set(Self.todayString(), forKey: Self.lastScheduledDayKey)
+        } else {
+            defaults.removeObject(forKey: Self.lastScheduledDayKey) // nothing was set, so let a widget or the background refresh try again today
+        }
         if rerunRequested {
             rerunRequested = false
             notificationsAreBeingSet = true
             setNotificationsOnWorkQueue()
+            return
         }
+        let finished = completions
+        completions = []
+        finished.forEach { $0() }
     }
 
     private func setNotificationsOnWorkQueue() {
@@ -521,7 +556,7 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
                             scheduleForCurrentLocation(latitude: saved.latitude, longitude: saved.longitude, timeZone: saved.timeZone, locationName: saved.name)
                         } else {
                             print("Could not get the location for notifications and none is saved. Skipping until the app opens again")
-                            finishSettingNotifications()
+                            finishSettingNotifications(scheduled: false)
                         }
                         return
                     }

@@ -50,14 +50,7 @@ struct UpcomingZmanimProvider: IntentTimelineProvider {
             
             entries.append(entry)
             
-            let formatter = DateFormatter()
-            formatter.dateFormat = "MM/dd/yyyy"
-            
-            if UserDefaults.standard.string(forKey: "lastTimeNotificationsWereUpdated") != formatter.string(from: Date()) {
-                NotificationManager.instance.initializeLocationObjectsAndSetNotifications()
-            }
-            
-            UserDefaults.standard.set(formatter.string(from: Date()), forKey: "lastTimeNotificationsWereUpdated")
+            NotificationManager.instance.setNotificationsIfNotDoneToday()
                         
             let timeline = Timeline(entries: entries, policy: .atEnd)
             completion(timeline)
