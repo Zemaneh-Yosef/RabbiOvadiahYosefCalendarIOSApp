@@ -1417,7 +1417,7 @@ struct ZmanimView: View {
         zCal.workingDate = date
         let jCal = jewishCalendar.copy()
         jCal.workingDate = date
-        return ZmanimFactory.addZmanim(list: [], defaults: defaults, zmanimCalendar: zCal, jewishCalendar: jCal, add66Misheyakir: true)
+        return ZmanimFactory.addZmanim(list: [], defaults: defaults, zmanimCalendar: zCal, jewishCalendar: jCal, add66Misheyakir: true, isForWeeklyZmanim: true)
     }
     
     func getAnnouncementsForDate(date: Date, zmanim: Array<ZmanListEntry>) -> Array<String> {

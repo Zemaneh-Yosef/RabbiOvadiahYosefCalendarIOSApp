@@ -404,9 +404,6 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
             }
             return
         }
-        let zmanTimeFormatter = DateFormatter()
-        zmanTimeFormatter.dateFormat = (Locale.isHebrewLocale() ? "H" : "h") + ":mm" + (defaults.bool(forKey: "showSeconds") ? ":ss" : "") + (Locale.isHebrewLocale() ? "" : " aa")
-        zmanTimeFormatter.timeZone = timezone
         var editableZmanim = ["Alot Hashachar",
                               "Talit And Tefilin",
                               "Sunrise",
@@ -466,16 +463,20 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
                     zmanContent.sound = .default
                     zmanContent.subtitle = locationName
                     zmanContent.interruptionLevel = .timeSensitive
+                    let zmanTime = (zman ?? Date()).format(defaults: defaults, timezone: timezone, secondTreatment: zmanEntry.secondTreatment)
                     if isHebrew {
-                        zmanContent.body = zmanTimeFormatter.string(from: zman ?? Date()) + " : " + zmanEntry.title
+                        zmanContent.body = zmanTime + " : " + zmanEntry.title
                     } else {
-                        zmanContent.body = zmanEntry.title + " is at " + zmanTimeFormatter.string(from: zman ?? Date())
+                        zmanContent.body = zmanEntry.title + " is at " + zmanTime
                     }
                     if amountOfNotificationsSet == amountOfPossibleNotifications {// if this is the last notification being set
                         zmanContent.body = zmanContent.body.appending(" / Last notification until the app is opened again.".localized())
                     }
 
-                    if !defaults.bool(forKey: "zmanim_notifications_on_shabbat") && jewishCalendar.isAssurBemelacha() {
+                    let notifyOnShabbatYomTov = defaults.bool(forKey: "zmanim_notifications_on_shabbat")
+                    let afterShabbatYomTovZman = ["Rabbeinu Tam", "Shabbat Ends", "Chatzot Layla"].contains(zmanEntry.desc)
+                    let nightZman = afterShabbatYomTovZman || ["Tzeit Hacochavim", "Tzeit Hacochavim (Stringent)"].contains(zmanEntry.desc)
+                    if !notifyOnShabbatYomTov && ((jewishCalendar.isAssurBemelacha() && !afterShabbatYomTovZman) || (nightZman && jewishCalendar.tomorrow().isAssurBemelacha())) {
                         //no notification
                     } else {//notify
                         if amountOfNotificationsSet <= amountOfPossibleNotifications && editableZmanim.contains(zmanEntry.desc) {
@@ -697,7 +698,7 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
     private func scheduleForCurrentLocation(latitude: Double, longitude: Double, timeZone: TimeZone, locationName: String, elevationName: String) {
         lat = latitude
         long = longitude
-        timezone = timeZone
+        timezone = timeZone.corrected()
         self.locationName = elevationName
         resolveElevation()
         if !locationName.isEmpty {
@@ -719,7 +720,7 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
         lat = defaults.double(forKey: defaultsLat)
         long = defaults.double(forKey: defaultsLong)
         resolveElevation()
-        timezone = TimeZone.init(identifier: defaults.string(forKey: defaultsTimezone) ?? TimeZone.current.identifier) ?? TimeZone.current
+        timezone = (TimeZone.init(identifier: defaults.string(forKey: defaultsTimezone) ?? TimeZone.current.identifier) ?? TimeZone.current).corrected()
         jewishCalendar = JewishCalendar(workingDate: Date(), timezone: timezone)
         jewishCalendar.inIsrael = defaults.bool(forKey: "inIsrael")
         jewishCalendar.useModernHolidays = true
