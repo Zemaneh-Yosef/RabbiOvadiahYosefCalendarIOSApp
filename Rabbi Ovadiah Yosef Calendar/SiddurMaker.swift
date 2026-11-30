@@ -4684,7 +4684,7 @@ public class SiddurMaker {
         }
         
         if (jewishCalendar.getDayOfWeek() == 1 || jewishCalendar.yesterday().isYomKippur()) {
-            if (jewishCalendar.yesterday().isYomKippur()) {
+            if (jewishCalendar.yesterday().isYomKippur() && jewishCalendar.getDayOfWeek() != 1) {
                 addToSiddurHighlighted(isHebrew ? "מברכים על נר שהיה דולק מערב יום כיפור" : "Only say the beracha on a fire that was lit from before Yom Kippur started");
             }
             addToSiddur("בָּרוּךְ אַתָּה יְהֹוָה, אֱלֹהֵֽינוּ מֶֽלֶךְ הָעוֹלָם, בּוֹרֵא מְאוֹרֵי הָאֵשׁ:");
