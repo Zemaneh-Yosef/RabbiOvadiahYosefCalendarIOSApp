@@ -600,7 +600,7 @@ struct LimudimView: View {
         if selectedLimud!.title.contains("Daf Yomi: ".localized()) {
             let dafObject = YomiCalculator.getDafYomiBavli(jewishCalendar: GlobalStruct.jewishCalendar)
             let masechtotBavliSefariaTransliterated = ["Berakhot", "Shabbat", "Eruvin", "Pesachim", "Shekalim",
-                                                       "Yoma", "Sukkah", "Beitzah", "Rosh_Hashana", "Taanit", "Megillah", "Moed_Katan", "Chagigah", "Yevamot",
+                                                       "Yoma", "Sukkah", "Beitzah", "Rosh_Hashanah", "Taanit", "Megillah", "Moed_Katan", "Chagigah", "Yevamot",
                                                        "Ketubot", "Nedarim", "Nazir", "Sotah", "Gittin", "Kiddushin", "Bava_Kamma", "Bava_Metzia", "Bava_Batra",
                                                        "Sanhedrin", "Makkot", "Shevuot", "Avodah_Zarah", "Horayot", "Zevachim", "Menachot", "Chullin", "Bekhorot",
                                                        "Arakhin", "Temurah", "Keritot", "Meilah", "Kinnim", "Tamid", "Midot", "Niddah" ]
@@ -633,14 +633,15 @@ struct LimudimView: View {
             let dafYomiYerushalmi = YerushalmiYomiCalculator.getDafYomiYerushalmi(jewishCalendar: GlobalStruct.jewishCalendar)
             let masechtotYerushalmiTransliterated = ["Berakhot", "Peah", "Demai", "Kilayim", "Sheviit",
                                                      "Terumot", "Maasrot", "Maaser_Sheni", "Challah", "Orlah", "Bikkurim", "Shabbat", "Eruvin", "Pesachim",
-                                                     "Beitzah", "Rosh_Hashana", "Yoma", "Sukkah", "Taanit", "Shekalim", "Megillah", "Chagigah", "Moed_Katan",
+                                                     "Beitzah", "Rosh_Hashanah", "Yoma", "Sukkah", "Taanit", "Shekalim", "Megillah", "Chagigah", "Moed_Katan",
                                                      "Yevamot", "Ketubot", "Sotah", "Nedarim", "Nazir", "Gittin", "Kiddushin", "Bava_Kamma", "Bava_Metzia",
                                                      "Bava_Batra", "Shevuot", "Makkot", "Sanhedrin", "Avodah_Zarah", "Horayot", "Niddah", "No Daf Today" ]
             if dafYomiYerushalmi != nil {
                 dafYomiYerushalmi!.setYerushalmiMasechtaTransliterated(masechtosYerushalmiTransliterated: masechtotYerushalmiTransliterated)
-                let yerushalmiYomiLink = "https://www.sefaria.org/Jerusalem_Talmud_\(dafYomiYerushalmi!.getYerushalmiMasechtaTransliterated())"
-                if let url = URL(string: yerushalmiYomiLink) {
-                    UIApplication.shared.open(url)
+                YerushalmiSefariaLink.link(masechta: dafYomiYerushalmi!.getYerushalmiMasechtaTransliterated(), daf: dafYomiYerushalmi!.getDaf()) { url in
+                    if let url {
+                        UIApplication.shared.open(url)
+                    }
                 }
             }
         } else if selectedLimud!.title.contains("Mishna Yomi: ".localized()) {
