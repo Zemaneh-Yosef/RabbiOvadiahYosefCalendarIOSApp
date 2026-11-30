@@ -107,7 +107,7 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
         }
 
         //So... Ideally, I wanted to make the notifications like the android version that fires at sunrise/sunset everyday. But it seems like Apple/IOS does not not allow different trigger times for local notifications in the background. And apparently there is no way to run any code in the background while the app is closed. So there is no way to update the notifications unless the user interacts with the application. Best I can do is set the notifications in advanced for a week. Not what I wanted, but it'll have to do until Apple adds more options to local notifications or lets developers run background tasks/threads while the app is closed.
-        let notificationTrigger = trigger(at: zmanimCalendar.getSeaLevelSunrise() ?? zmanimCalendar.getSunTransit() ?? Date()) // no sunrise during polar day/night: use solar noon so it still fires that day
+        let notificationTrigger = trigger(at: zmanimCalendar.getSunriseBasedOnElevationSetting() ?? zmanimCalendar.getSunTransit() ?? Date()) // no sunrise during polar day/night: use solar noon so it still fires that day
 
         let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: notificationTrigger)
         if content.body != "Today is ".localized() {//avoid scheduling notifications that are not going to be displayed
