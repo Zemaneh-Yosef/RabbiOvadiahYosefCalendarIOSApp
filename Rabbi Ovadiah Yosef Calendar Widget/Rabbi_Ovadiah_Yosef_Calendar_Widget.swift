@@ -46,7 +46,7 @@ struct Provider: IntentTimelineProvider {
                 hebrewDate: getHebrewDate(language: configuration.language, timezone: timezone, forTomorrow: isAfterSunset),
                 parasha: getParshah(jewishCalendar: jewishCalendar),
                 upcomingZman: upcomingZman,
-                date: upcomingZman.zman!,
+                date: Date(),
                 tachanun: jewishCalendar.getTachanun(),
                 daf: daf,
                 configuration: configuration,
@@ -59,6 +59,7 @@ struct Provider: IntentTimelineProvider {
     }
 
     func getTimeline(for configuration: ConfigurationIntent, in context: Context, completion: @escaping (Timeline<Entry>) -> ()) {
+        let deadline = Date().addingTimeInterval(25)
         var entries: [SimpleEntry] = []
         
         let formatter = HebrewDateFormatter()
@@ -77,7 +78,7 @@ struct Provider: IntentTimelineProvider {
                 hebrewDate: getHebrewDate(language: configuration.language, timezone: timezone, forTomorrow: isAfterSunset),
                 parasha: getParshah(jewishCalendar: getJewishCalendar(timezone: timezone)),
                 upcomingZman: upcomingZman,
-                date: upcomingZman.zman ?? Date(),
+                date: Date(),
                 tachanun: getJewishCalendar(timezone: timezone).getTachanun(),
                 daf: daf,
                 configuration: configuration,
@@ -89,9 +90,9 @@ struct Provider: IntentTimelineProvider {
             
             var calendar = Calendar(identifier: .gregorian)
             calendar.timeZone = timezone
-            let nextMidnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: Date())) ?? entry.date
-            let timeline = Timeline(entries: entries, policy: .after(min(entry.date, nextMidnight)))
-            completeAfterNotificationsAreSet {
+            let nextMidnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: Date())) ?? Date().addingTimeInterval(3600)
+            let timeline = Timeline(entries: entries, policy: .after(min(upcomingZman.zman ?? nextMidnight, nextMidnight)))
+            completeAfterNotificationsAreSet(by: deadline) {
                 completion(timeline)
             }
         }
@@ -176,7 +177,7 @@ struct Rabbi_Ovadiah_Yosef_Calendar_WidgetEntryView : View {
                 VStack {
                     Text(entry.upcomingZman.title)
                         .padding(.bottom, .leastNormalMagnitude)
-                    Text(entry.date.format(defaults: UserDefaults.getMyUserDefaults(), timezone: entry.timezone, secondTreatment: entry.upcomingZman.secondTreatment)).bold()
+                    Text((entry.upcomingZman.zman ?? entry.date).format(defaults: UserDefaults.getMyUserDefaults(), timezone: entry.timezone, secondTreatment: entry.upcomingZman.secondTreatment)).bold()
                 }
                 VStack {
                     Text(entry.tachanun
@@ -277,12 +278,16 @@ func getHebrewDate(language: LanguageSetting, timezone: TimeZone = .current, for
     }
 
     let jewishCalendar = forTomorrow ? getJewishCalendar(timezone: timezone).tomorrow() : getJewishCalendar(timezone: timezone)
-    let heb = formatter.format(jewishCalendar: jewishCalendar)
-
-    var parts = heb.split(separator: " ").map { String($0) }
-    parts[0] = parts[0].replacingOccurrences(of: "׳", with: "")
-                       .replacingOccurrences(of: "״", with: "")
-    return parts
+    if formatter.hebrewFormat {
+        return [formatter.formatHebrewNumber(number: jewishCalendar.getJewishDayOfMonth())
+                    .replacingOccurrences(of: "׳", with: "")
+                    .replacingOccurrences(of: "״", with: ""),
+                formatter.formatMonth(jewishCalendar: jewishCalendar),
+                formatter.formatHebrewNumber(number: jewishCalendar.getJewishYear())]
+    }
+    return [String(jewishCalendar.getJewishDayOfMonth()),
+            formatter.formatMonth(jewishCalendar: jewishCalendar) + ",",
+            String(jewishCalendar.getJewishYear())]
 }
 
 public func getZmanimCalendarWithLocation(completion: @escaping (ComprehensiveZmanimCalendar) -> Void) {
@@ -350,7 +355,7 @@ public func getZmanimCalendarWithLocation(completion: @escaping (ComprehensiveZm
     } else {
         let concurrentQueue = DispatchQueue(label: "widget", attributes: .concurrent)
 
-        return LocationManager.shared.getUserLocation {
+        return LocationManager.shared.getUserLocation(timeout: 10) {
             location in concurrentQueue.async {
                 if location != nil {
                     lat = location!.coordinate.latitude
@@ -456,9 +461,9 @@ func isCurrentLanguageHebrew(lang: LanguageSetting) -> Bool {
     }
 }
 
-/// Returns the timeline once the notifications are set (or after a short wait), so the widget's process isn't suspended while it is
-/// in the middle of clearing and adding them.
-func completeAfterNotificationsAreSet(_ completion: @escaping () -> Void) {
+/// Returns the timeline once the notifications are set (or at the deadline), so the widget's process isn't suspended while it is
+/// in the middle of clearing and adding them. WidgetKit stops a timeline request after 30 seconds, so the deadline must come before that.
+func completeAfterNotificationsAreSet(by deadline: Date, _ completion: @escaping () -> Void) {
     let lock = NSLock()
     var pending: (() -> Void)? = completion
     let finish = {
@@ -469,5 +474,5 @@ func completeAfterNotificationsAreSet(_ completion: @escaping () -> Void) {
         action?()
     }
     NotificationManager.instance.setNotificationsIfNotDoneToday(completion: finish)
-    DispatchQueue.global().asyncAfter(deadline: .now() + 20, execute: finish)
+    DispatchQueue.global().asyncAfter(deadline: .now() + max(0, deadline.timeIntervalSinceNow), execute: finish)
 }
