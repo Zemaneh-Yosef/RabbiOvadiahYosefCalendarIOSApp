@@ -10,7 +10,7 @@ import KosherSwift
 
 class ZmanimFactory {
     
-    public static func addZmanim(list:Array<ZmanListEntry>, defaults: UserDefaults, zmanimCalendar: ComprehensiveZmanimCalendar, jewishCalendar: JewishCalendar, add66Misheyakir: Bool = false) -> Array<ZmanListEntry> {
+    public static func addZmanim(list:Array<ZmanListEntry>, defaults: UserDefaults, zmanimCalendar: ComprehensiveZmanimCalendar, jewishCalendar: JewishCalendar, add66Misheyakir: Bool = false, isForWeeklyZmanim: Bool = false) -> Array<ZmanListEntry> {
         let useAHZmanim = defaults.bool(forKey: "LuachAmudeiHoraah")
         var temp = list
         let zmanimNames = ZmanimTimeNames(defaults: defaults)
@@ -137,7 +137,7 @@ class ZmanimFactory {
                                       isNoteworthyZman: true,
                                       secondTreatment: .roundEarlier))
         }
-        if defaults.bool(forKey: "showWhenShabbatChagEnds") {
+        if defaults.bool(forKey: "showWhenShabbatChagEnds") && !isForWeeklyZmanim {
             if jewishCalendar.isTomorrowShabbosOrYomTov() {
                 jewishCalendar.forward()
                 zmanimCalendar.workingDate = jewishCalendar.workingDate// go to the next day
@@ -299,7 +299,7 @@ class ZmanimFactory {
             endShabbat.title = zmanimNames.getCandleLightingString()
         }
         endShabbat.isNoteworthyZman = true
-        endShabbat.desc = "Shabbat Ends"
+        endShabbat.desc = isForTommorow ? "" : "Shabbat Ends"
         endShabbat.secondTreatment = .roundLater
         temp.append(endShabbat)
         return temp
@@ -318,7 +318,7 @@ class ZmanimFactory {
             rt.title += zmanimNames.getMacharString()
         }
         rt.title = rt.title.trimmingCharacters(in: .whitespaces)
-        rt.desc = "Rabbeinu Tam"
+        rt.desc = isForTommorow ? "" : "Rabbeinu Tam"
         rt.secondTreatment = .roundLater
         rt.isNoteworthyZman = true
         temp.append(rt)
