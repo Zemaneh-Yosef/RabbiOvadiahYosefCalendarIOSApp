@@ -72,7 +72,7 @@ class NetzViewModel: ObservableObject {
                         .appending(formatter.string(from: secondsRemaining) ?? "")
                 } else {
                     self?.timer?.cancel()
-                    self?.countdownText = "Netz/Sunrise has passed. Count will automatically restart at sunset. Swipe down to restart.".localized()
+                    self?.countdownText = "Netz/Sunrise has passed. Count will automatically restart at sunset. Swipe down to countdown again.".localized()
                     self?.setTimerForSunset()
                 }
             }
@@ -204,7 +204,7 @@ struct NetzView: View {
 //                        .appending(formatter.string(from: secondsRemaining) ?? "")
 //                } else {
 //                    self?.timer?.cancel()
-//                    self?.countdownText = "Netz/Sunrise has passed. Count will automatically restart at sunset. Swipe down to restart.".localized()
+//                    self?.countdownText = "Netz/Sunrise has passed. Count will automatically restart at sunset. Swipe down to countdown again.".localized()
 //                    self?.setTimerForSunset()
 //                }
 //            }

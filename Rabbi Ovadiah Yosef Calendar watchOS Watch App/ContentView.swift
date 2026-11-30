@@ -426,7 +426,7 @@ func updateZmanimList() -> Array<ZmanListEntry> {
         }
     }
     if jewishCalendar.isBirkasHachamah() {
-        zmanimList.append(ZmanListEntry(title: "Birchat HaChamah is said today".localized()))
+        zmanimList.append(ZmanListEntry(title: "Birkat Ha'Ḥamah is said today".localized()))
     }
     if Locale.isHebrewLocale() {
         dateFormatter.dateFormat = "H:mm"
@@ -570,7 +570,7 @@ func updateZmanimList() -> Array<ZmanListEntry> {
             zmanimList.append(ZmanListEntry(title: "Sixth year of Shemita".localized()))
                 break;
             default:
-            zmanimList.append(ZmanListEntry(title: "This year is a Shemita Year".localized()))
+            zmanimList.append(ZmanListEntry(title: "This year is a Shemita year".localized()))
                 break;
         }
     }
