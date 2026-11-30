@@ -528,14 +528,22 @@ struct LimudimView: View {
     }
     
     func shouldShowAlert(title: String) -> Bool {
-        if title.contains("Tehilim") || title.contains("תהלים") {
-            if title.contains("Monthly") || title.contains("חודשי") {
+        if title.contains("Daily Tehilim ".localized()) {
+            // the same day the list shows (after sunset, the next day)
+            let shift = isToday() && isAfterSunset() && shouldAdjust
+            if shift {
+                GlobalStruct.jewishCalendar.forward()
+            }
+            if title.contains("(Monthly)".localized()) {
                 let monthlyTehilim = [1, 10, 18, 23, 29, 35, 39, 44, 49, 55, 60, 66, 69, 72, 77, 79, 83, 88, 90, 97, 104, 106, 108, 113, 119, 119, 120, 135, 140, 145]
                 GlobalStruct.tehilimToScrollTo = monthlyTehilim[GlobalStruct.jewishCalendar.getJewishDayOfMonth() - 1]
             }
-            if title.contains("Weekly") || title.contains("שבועי") {
+            if title.contains("(Weekly)".localized()) {
                 let weeklyTehilim = [1, 30, 51, 73, 90, 107, 120]
                 GlobalStruct.tehilimToScrollTo = weeklyTehilim[GlobalStruct.jewishCalendar.getDayOfWeek() - 1]
+            }
+            if shift {
+                GlobalStruct.jewishCalendar.back()
             }
             GlobalStruct.chosenPrayer = "Tehilim"
             showSiddur = true
