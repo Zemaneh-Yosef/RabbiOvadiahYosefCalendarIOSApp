@@ -629,6 +629,17 @@
         }
       }
     },
+    "Birkat Halevana tonight" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ברכת הלבנה הלילה"
+          }
+        }
+      }
+    },
     "Biur Chametz" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1852,6 +1863,17 @@
       "comment" : "Not translatable",
       "shouldTranslate" : false
     },
+    "I said it" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אמרתי"
+          }
+        }
+      }
+    },
     "Ideal:" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2579,6 +2601,17 @@
         }
       }
     },
+    "No reminder this month" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אין צורך בתזכורת החודש"
+          }
+        }
+      }
+    },
     "Not now" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3022,6 +3055,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "הסכמה מאת הרב יצחק יוסף"
+          }
+        }
+      }
+    },
+    "Receive Birkat Halevana notifications" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "קבלת התראות לברכת הלבנה"
           }
         }
       }

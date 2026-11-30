@@ -511,54 +511,8 @@ struct ZmanimView: View {
         return formatter.string(from: TimeInterval(seconds)) ?? "XX:XX"
     }
     
-    /// Describes the moon between nightfall and dawn: up until moonset, rising later, up all night, or not up.
-    /// Returns an empty string if it can't be computed.
     private func getMoonSummary(start: Date, dawn: Date) -> String {
-        guard dawn > start else { return "" }
-
-        let hebrew = Locale.isHebrewLocale()
-        let label = hebrew ? "נראות הירח: " : "Moon Visibility: "
-
-        do {
-            let moon = try MoonTimes.compute()
-                .on(start)
-                .at(lat, long)
-                .timezone(timezone)
-                .limit(dawn.timeIntervalSince(start)) // one night only, not a full day
-                .execute()
-
-            if moon.alwaysUp {
-                return label + (hebrew ? "כל הלילה" : "all night")
-            }
-            if moon.alwaysDown {
-                return label + (hebrew ? "לא נראה הלילה" : "none tonight")
-            }
-
-            let formatter = DateFormatter()
-            formatter.timeZone = timezone
-            formatter.dateFormat = hebrew ? "H:mm" : "h:mm aa"
-            let from = hebrew ? "מ-" : "from "
-            let until = hebrew ? "עד " : "until "
-
-            let rise = moon.rise.map { Date(timeIntervalSince1970: $0.timeIntervalSince1970) }
-            let set = moon.set.map { Date(timeIntervalSince1970: $0.timeIntervalSince1970) }
-
-            switch (rise, set) {
-            case let (rise?, set?):
-                return rise < set
-                    ? label + from + formatter.string(from: rise) + " " + until + formatter.string(from: set)
-                    : label + until + formatter.string(from: set) + ", " + from + formatter.string(from: rise)
-            case let (nil, set?):
-                return label + until + formatter.string(from: set)  // up at nightfall, sets during the night
-            case let (rise?, nil):
-                return label + from + formatter.string(from: rise)  // rises during the night, up until dawn
-            default:
-                return ""
-            }
-        } catch {
-            print(error) // the moon line is a bonus, still show everything else
-            return ""
-        }
+        NotificationManager.moonSummary(latitude: lat, longitude: long, timeZone: timezone, start: start, dawn: dawn)
     }
     
     func addTekufaLength(_ tekufa: Date?, _ dateFormatter: DateFormatter) {

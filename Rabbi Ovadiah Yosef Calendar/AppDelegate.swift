@@ -82,6 +82,16 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
     }
     
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        if response.actionIdentifier == NotificationManager.birkatHalevanaSaidAction || response.actionIdentifier == NotificationManager.birkatHalevanaSkipAction {
+            if let month = response.notification.request.content.userInfo["birkatHalevanaMonth"] as? String {
+                UserDefaults.getMyUserDefaults().set(month, forKey: NotificationManager.birkatHalevanaDoneMonthKey)
+            }
+            // The app may only be running in the background for this button, so wait until the reminders are rescheduled.
+            await withCheckedContinuation { continuation in
+                NotificationManager.instance.initializeLocationObjectsAndSetNotifications(completion: { continuation.resume() }, deviceLocation: .saved)
+            }
+            return
+        }
         NotificationManager.instance.initializeLocationObjectsAndSetNotifications()
         if response.actionIdentifier == "omerAction" {
             let storyboard = UIStoryboard(name: "Main", bundle: nil)

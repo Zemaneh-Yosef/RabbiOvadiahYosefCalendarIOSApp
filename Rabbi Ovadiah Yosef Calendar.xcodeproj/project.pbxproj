@@ -86,6 +86,7 @@
 		CE7E2BC02C07E4F50080D898 /* checkVersion-iOS.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE7E2BBF2C07E4F50080D898 /* checkVersion-iOS.swift */; };
 		CE7EEB5C2CAA641500FFCD0A /* KosherSwift in Frameworks */ = {isa = PBXBuildFile; productRef = CE7EEB5B2CAA641500FFCD0A /* KosherSwift */; };
 		CE7EEB5E2CAA642000FFCD0A /* KosherSwift in Frameworks */ = {isa = PBXBuildFile; productRef = CE7EEB5D2CAA642000FFCD0A /* KosherSwift */; };
+		CEB1A1E12F7A00000000A001 /* SunCalc in Frameworks */ = {isa = PBXBuildFile; productRef = CEB1A1E02F7A00000000A001 /* SunCalc */; };
 		CE7EEB602CAA642C00FFCD0A /* KosherSwift in Frameworks */ = {isa = PBXBuildFile; productRef = CE7EEB5F2CAA642C00FFCD0A /* KosherSwift */; };
 		CE92B89E3012B74B00A95CC1 /* SupportsLongPress.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE92B89D3012B74B00A95CC1 /* SupportsLongPress.swift */; };
 		CE9641B52B71A46800BA7BC7 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = CE9641B42B71A46800BA7BC7 /* Localizable.xcstrings */; };
@@ -267,6 +268,7 @@
 			files = (
 				525950962A9B3AE500872955 /* SwiftUI.framework in Frameworks */,
 				CE7EEB5E2CAA642000FFCD0A /* KosherSwift in Frameworks */,
+				CEB1A1E12F7A00000000A001 /* SunCalc in Frameworks */,
 				525950942A9B3AE500872955 /* WidgetKit.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -468,6 +470,7 @@
 			name = "Rabbi Ovadiah Yosef Calendar WidgetExtension";
 			packageProductDependencies = (
 				CE7EEB5D2CAA642000FFCD0A /* KosherSwift */,
+				CEB1A1E02F7A00000000A001 /* SunCalc */,
 			);
 			productName = "Rabbi Ovadiah Yosef Calendar WidgetExtension";
 			productReference = 525950922A9B3AE500872955 /* Rabbi Ovadiah Yosef Calendar WidgetExtension.appex */;
@@ -1270,6 +1273,11 @@
 		};
 		CE97D7C62D4CAB7000C019AA /* SunCalc */ = {
 			isa = XCSwiftPackageProductDependency;
+			productName = SunCalc;
+		};
+		CEB1A1E02F7A00000000A001 /* SunCalc */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = CE1EB9782CAA2E3900936F3A /* XCRemoteSwiftPackageReference "SunCalc" */;
 			productName = SunCalc;
 		};
 /* End XCSwiftPackageProductDependency section */

@@ -14,6 +14,7 @@ struct SettingsView: View {
 
     @AppStorage("zmanim_notifications", store: defaults) private var zmanimNotifications: Bool = false
     @AppStorage("omerNotifications", store: defaults) private var omerNotifications: Bool = true
+    @AppStorage("birkat_halevana_notifications", store: defaults) private var birkatHalevanaNotifications: Bool = false
     @AppStorage("showSeconds", store: defaults) private var showSeconds: Bool = false
     @AppStorage("alwaysShowRT", store: defaults) private var alwaysShowRT: Bool = false
     @AppStorage("keepMainScreenOn", store: defaults) private var keepMainScreenOn: Bool = false
@@ -60,6 +61,10 @@ struct SettingsView: View {
                 }
                 Toggle("Receive omer notifications", isOn: $omerNotifications)
                     .onChange(of: omerNotifications) { newValue in
+                        NotificationManager.instance.initializeLocationObjectsAndSetNotifications()
+                    }
+                Toggle("Receive Birkat Halevana notifications", isOn: $birkatHalevanaNotifications)
+                    .onChange(of: birkatHalevanaNotifications) { newValue in
                         NotificationManager.instance.initializeLocationObjectsAndSetNotifications()
                     }
             } header: {
