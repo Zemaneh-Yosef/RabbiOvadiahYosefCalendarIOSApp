@@ -13,6 +13,7 @@ struct ZmanEntryInfoView: View {
         case setupVisibleSunrise
         case showFullText(prayer: String)
         case showDatePicker
+        case setupElevation
     }
 
     @Environment(\.dismiss) private var dismiss
@@ -56,6 +57,7 @@ struct ZmanEntryInfoView: View {
     private var showsVisibleSunrise: Bool { currentType == .hanetzZman }
     private var showsBirchatHalevana: Bool { currentType == .birchatHalevana }
     private var showsOmer: Bool { currentType == .dayOfOmer }
+    private var showsSetupElevation: Bool { currentType == .elevationValue }
 
     private var canStartLiveActivity: Bool {
         guard #available(iOS 16.2, *), ActivityAuthorizationInfo().areActivitiesEnabled else { return false }
@@ -64,7 +66,7 @@ struct ZmanEntryInfoView: View {
     }
 
     private var hasActions: Bool {
-        showsVisibleSunrise || showsBirchatHalevana || showsOmer || showsDatePicker || canStartLiveActivity
+        showsVisibleSunrise || showsBirchatHalevana || showsOmer || showsDatePicker || showsSetupElevation || canStartLiveActivity
     }
 
     var body: some View {
@@ -144,6 +146,11 @@ struct ZmanEntryInfoView: View {
             if showsDatePicker {
                 actionButton("Change Date", icon: "calendar") {
                     perform(.showDatePicker)
+                }
+            }
+            if showsSetupElevation {
+                actionButton("Setup Elevation", icon: "mountain.2.fill") {
+                    perform(.setupElevation)
                 }
             }
             if canStartLiveActivity {

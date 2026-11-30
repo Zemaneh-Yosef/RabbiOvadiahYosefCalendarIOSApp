@@ -63,7 +63,7 @@ class WCSessionManager: NSObject, WCSessionDelegate, ObservableObject {
                         "isZmanimAmericanized", "alwaysShowMishorSunrise", "showPreferredMisheyakirZman", "showWhenShabbatChagEnds",
                         "showRegularWhenShabbatChagEnds", "showRTWhenShabbatChagEnds", "overrideAHEndShabbatTime", "overrideRTZman",
                         "showTzeitLChumra", "alwaysShowRT", "showShabbatMevarchim", "showShmita", "setElevationToLastKnownLocation",
-                        "useZipcode", "useAdvanced", "useLocation1", "useLocation2", "useLocation3", "useLocation4", "useLocation5"]
+                        "ShowElevatedSunrise", "useZipcode", "useAdvanced", "useLocation1", "useLocation2", "useLocation3", "useLocation4", "useLocation5"]
         for key in boolKeys {
             settings[key] = defaults.bool(forKey: key)
         }

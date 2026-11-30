@@ -127,6 +127,12 @@ struct ZmanimAlertInfoHolder {
         case .shaahZmanitMGA:
             return "Shaah Zemanit MG\"A - שעה זמנית מג\"א"
             
+        case .elevationValue:
+            return "Elevation".localized()
+            
+        case .dst:
+            return "Daylight Savings Time - שעון קיץ"
+            
         default:
             return ""
         }
@@ -475,6 +481,13 @@ A further Makhloket is whether the first Tekufah used a fixed clock time of 12:0
                 
             }
             return "According to the Magen Avraham (MG\"A) and the Terumat Hadeshen, a Shaah Zemanit (proportional/seasonal halachic hour) is calculated by dividing the time between dawn (Alot HaShachar) and nightfall (Tzet HaKokhavim) into 12 equal parts (further dividing by 60 if a seasonal minute is needed), rather than measuring from sunrise to sunset.\n\nTo calculate as such in a symmetric fashion (so that the midpoint of both sunrise to sunset and alot to tzet line up), one would need to measure Tzet Hakokhavim by Rabbenu Tam\'s time; otherwise, there is a missing 58.5 minutes between the time of the Geonic Tzet Hakokhavim and Rabbenu Tam\'s. The length of each halachic hour varies according to the season and the length of the day, and elevation affects the times.\n\nAccording to the Minkhat Cohen (Maamar 2:4 as quoted by Rabbi David Yosef in Halacha Berurah Siman 261:13), the distance from the equator must be taken into account for these hours. This is how the Amudei Horaah calendar calculated the times as well. In order to figure out how to adjust the zemanim based on the equator, we use the degree that the sun is at in Israel and by setting the date of the calculations to the Equinox where a day is a perfect 12 hours (i.e. there are 60 minutes every hour), we can figure out how much to adjust.\n\nFor example:\nIf we want to figure out when is nightfall according to the geonim (13.5 zemaniyot minutes), we would first go to Israel on the Equinox (around March 21st) and then find out what degree the sun is at when 13.5 minutes have passed after sunset. In our testing, this has been around 3.7 degrees. Then we can take that degree count and go back to New York. On March 21st in New York, we can check how many regular minutes need to pass until the sun reaches 3.7 degrees. In our testing, this has been around 16–17 minutes. Now that we know how much the zemanim have been adjusted, we can use that year round! So Nightfall of the geonim is at around 16–17 seasonal minutes after sunset in New York year round.\n\nThis adjustment is used even in places closer to the equator where it would cause even less time needed to get to nightfall of the geonim because it is more accurate to the nature of the sky there.\n\n%r".replacingOccurrences(of: "%r", with: UserDefaults.getMyUserDefaults().bool(forKey: "LuachAmudeiHoraah") ? "You are currently adjusting the zemanim like the Amudeh Horaah calendar based on the distance from the equator." : "You are currently using regular zemaniyot (seasonal) minutes like the Ohr HaChaim calendar which is not based on the distance from the equator.")
+        case .elevationValue:
+            if Locale.isHebrewLocale() {
+                return "מספר זה מייצג את גובה המיקום שאתה מחביא לזמנים שלך כדי לראות זריחה/שקיעה בעיר הנוכחית שלך במטרים. אם המספר מוגדר ל-0, אז אתה מחשב את הזמנים לפי זריחה ושקיעה במשור/ים הים.  יש טענות בנוגע לאיזו החלטה היה הרב עובדיה יוסף ז\"ל בנוגע לשימוש בגובה לצורך חישוב הזמנים. (ראה בהלכה ברורה כרך 14, באוצרות יוסף (קונטרוס כי בא השמש), סימן 6, פרק 21 לדיון מעמיק) לוח הער הוא מקור השתמש בגובה בחישובי הזמנים שלהם, אך רבי דוד יוסף שליט\"א החזיק כי גובה לא ישמש לחישובי הזמנים. הרב ליאור דהן שליט\"א אמר לי שיש הגיון להשתמש בגובה באזורים הנמצאים על ראשי הרים. עם זאת, באזורים הסמוכים לים, למשל ניו יורק, אין להשתמש בגובה."
+            }
+            return "This number represents the amount of elevation that you are applying to your zmanim to see sunrise/sunset in your current city in meters. If the number is set to 0, then you are calculating the zmanim by mishor/sea level sunrise and sunset.\n\nThere is a debate as to what Rabbi Ovadiah Yosef Z\"TL held about using elevation for zmanim. (See Halacha Berura vol. 14, in Otzrot Yosef (Kuntrus Ki Ba Hashemesh), Siman 6, Perek 21 for an in depth discussion) The Ohr HaChaim calendar uses elevation for their zmanim, however, Rabbi David Yosef Shlita holds that the elevation is not used for zmanim. Rabbi Leeor Dahan Shlita has told me that it makes sense to use elevation in areas that are located on top of mountains. However, in areas that are by the sea, for example New York, you would not use elevation."
+        case .dst:
+            return TimeZoneDescriber.describe(GlobalStruct.geoLocation.timeZone, hebrew: Locale.isHebrewLocale())
         default:
             return ""
         }

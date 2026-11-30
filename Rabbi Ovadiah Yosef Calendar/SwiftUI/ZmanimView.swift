@@ -437,7 +437,12 @@ struct ZmanimView: View {
             ))
         }
 
-        
+        if defaults.bool(forKey: "ShowLeapYear") {
+            zmanimList.append(ZmanListEntry(title: (jewishCalendar.isJewishLeapYear() ? "This year is a Jewish leap year!" : "This year is not a Jewish leap year!").localized(), type: .leapYear))
+        }
+        if defaults.bool(forKey: "ShowDST") {
+            zmanimList.append(ZmanListEntry(title: getDSTStatus(), type: .dst))
+        }
         if defaults.bool(forKey: "showShmita") {
             switch (jewishCalendar.getYearOfShmitaCycle()) {
             case 1:
@@ -463,6 +468,21 @@ struct ZmanimView: View {
                 break;
             }
         }
+        if defaults.bool(forKey: "ShowElevation") {
+            zmanimList.append(ZmanListEntry(title: "Elevation".localized() + ": \(elevation) " + "meters".localized(), type: .elevationValue))
+        }
+    }
+
+    func getDSTStatus() -> String {
+        let startOfDay = locationCalendar.startOfDay(for: userChosenDate)
+        let endOfDay = locationCalendar.date(byAdding: .day, value: 1, to: startOfDay) ?? startOfDay.addingTimeInterval(86400)
+        let isDSTAtStartOfDay = timezone.isDaylightSavingTime(for: startOfDay)
+        if let transition = timezone.nextDaylightSavingTimeTransition(after: startOfDay.addingTimeInterval(-1)), transition < endOfDay {
+            return (isDSTAtStartOfDay ? "Daylight Savings Time is off" : "Daylight Savings Time is on").localized()
+                + (Locale.isHebrewLocale() ? " ב " : " at ")
+                + transition.format(defaults: defaults, timezone: timezone, secondTreatment: .roundEarlier)
+        }
+        return (isDSTAtStartOfDay ? "Daylight Savings Time is on" : "Daylight Savings Time is off").localized()
     }
     
     /// A Gregorian calendar in the chosen location's time zone, for "same day" and "today" checks.
@@ -1978,6 +1998,8 @@ struct ZmanimView: View {
         switch action {
         case .setupVisibleSunrise:
             nextView = .setupVisibleSunrise
+        case .setupElevation:
+            nextView = .setupElevation
         case .showFullText(let prayer):
             GlobalStruct.chosenPrayer = prayer
             nextView = .siddur
