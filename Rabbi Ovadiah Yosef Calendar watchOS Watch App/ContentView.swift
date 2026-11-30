@@ -380,9 +380,15 @@ func updateZmanimList() -> Array<ZmanListEntry> {
     if !specialDay.isEmpty {
         zmanimList.append(ZmanListEntry(title:specialDay))
     }
+    if jewishCalendar.isEruvTavshilimMadeToday() {
+        zmanimList.append(ZmanListEntry(title: "Eruv Tavshilin".localized(), type: .eruvTavshilin))
+    }
     let omerDay = jewishCalendar.addDayOfOmer(result: Array())
     if omerDay.count == 1 && !omerDay[0].isEmpty {
         zmanimList.append(ZmanListEntry(title:omerDay[0]))
+    }
+    if jewishCalendar.tomorrow().getDayOfWeek() == 7 && jewishCalendar.tomorrow().getYomTovIndex() == JewishCalendar.EREV_PESACH {
+        zmanimList.append(ZmanListEntry(title: "Burn your Ḥametz today".localized(), type: .burnChametz))
     }
     if jewishCalendar.is3Weeks() {
         if jewishCalendar.is9Days() {
