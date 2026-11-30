@@ -10,6 +10,7 @@ import KosherSwift
 import UserNotifications
 import UIKit
 import CoreLocation
+import SunCalc
 #if canImport(WidgetKit) && os(iOS)
 import WidgetKit
 #endif
@@ -159,6 +160,7 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
     func scheduleSunriseNotifications() {
         amountOfNotificationsSet = 0
         removeAllPendingNotificationsAndWait()
+        registerNotificationCategories()
         // Always start from today. The calendars are reused between runs and the previous run left them weeks ahead,
         // which skipped the first two weeks (e.g. all of Chanukah) whenever notifications were set more than once.
         zmanimCalendar.workingDate = Date()
@@ -326,15 +328,8 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
                 content.body = omerList[dayOfOmer - 1]
             }
 
-            // Create a notification action
-            let action = UNNotificationAction(identifier: "omerAction", title: "See full text".localized(), options: [.foreground])
-            // Add the action to the notification content
             content.categoryIdentifier = "omerCategory"
             content.userInfo = ["omerAction": "showView", "omerDay": dayOfOmer]
-            // Create a notification category
-            let category = UNNotificationCategory(identifier: "omerCategory", actions: [action], intentIdentifiers: [], options: [])
-            // Register the notification category
-            notificationCenter.setNotificationCategories([category])
 
             //same issue as described in scheduleDailyNotifications()
             let notificationTrigger = trigger(at: zmanimCalendar.getTzeitHacochavim(defaults: defaults) ?? zmanimCalendar.getSunsetBasedOnElevationSetting() ?? zmanimCalendar.getSolarMidnight() ?? Date()) // in white nights there may be no tzeit or sunset: fall back to sunset, then solar midnight
@@ -367,6 +362,7 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
             scheduleOmerNotifications()
             lastOmerNotification = false // clean up for next run
         }
+        scheduleBirkatHalevanaNotifications()
         
         zmanimCalendar.workingDate = Date()
         jewishCalendar.workingDate = zmanimCalendar.workingDate//reset to today
@@ -389,6 +385,103 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
         amountOfNotificationsSet+=1
         zmanimCalendar.workingDate = Date()
         jewishCalendar.workingDate = zmanimCalendar.workingDate//reset to today
+    }
+    
+    static let birkatHalevanaDoneMonthKey = "birkatHalevanaDoneMonth"
+    static let birkatHalevanaSaidAction = "birkatHalevanaSaid"
+    static let birkatHalevanaSkipAction = "birkatHalevanaSkip"
+
+    /// Registers every category at once, since setting the categories replaces the ones registered before.
+    private func registerNotificationCategories() {
+        let omerAction = UNNotificationAction(identifier: "omerAction", title: "See full text".localized(), options: [.foreground])
+        let omerCategory = UNNotificationCategory(identifier: "omerCategory", actions: [omerAction], intentIdentifiers: [], options: [])
+        let saidAction = UNNotificationAction(identifier: Self.birkatHalevanaSaidAction, title: "I said it".localized(), options: [])
+        let skipAction = UNNotificationAction(identifier: Self.birkatHalevanaSkipAction, title: "No reminder this month".localized(), options: [])
+        let halevanaCategory = UNNotificationCategory(identifier: "birkatHalevanaCategory", actions: [saidAction, skipAction], intentIdentifiers: [], options: [])
+        notificationCenter.setNotificationCategories([omerCategory, halevanaCategory])
+    }
+
+    /// Like Android: a reminder at Tzeit on each night of the next 30 days that Birkat Halevana can be said,
+    /// until the user answers "I said it" or "No reminder this month" for that month.
+    func scheduleBirkatHalevanaNotifications() {
+        guard defaults.bool(forKey: "birkat_halevana_notifications") else { return }
+        zmanimCalendar.workingDate = Date()
+        jewishCalendar.workingDate = zmanimCalendar.workingDate
+        for _ in 0..<30 {
+            let status = jewishCalendar.getBirchatLevanaStatus()
+            let monthKey = "\(jewishCalendar.getJewishYear())-\(jewishCalendar.getJewishMonth())"
+            if !status.isEmpty && monthKey != defaults.string(forKey: Self.birkatHalevanaDoneMonthKey),
+               let tzeit = zmanimCalendar.getTzeitHacochavim(defaults: defaults), tzeit > Date() {
+                let tomorrow = zmanimCalendar.copy()
+                tomorrow.workingDate = zmanimCalendar.workingDate.addingTimeInterval(86400)
+                let moon = tomorrow.getAlotHashachar(defaults: defaults).map {
+                    Self.moonSummary(latitude: lat, longitude: long, timeZone: timezone, start: tzeit, dawn: $0)
+                } ?? ""
+                let content = UNMutableNotificationContent()
+                content.title = "Birkat Halevana tonight".localized()
+                content.sound = .default
+                content.subtitle = locationName
+                content.body = moon.isEmpty ? status : status + "\n" + moon
+                content.categoryIdentifier = "birkatHalevanaCategory"
+                content.userInfo = ["birkatHalevanaMonth": monthKey]
+                let request = UNNotificationRequest(identifier: "BirkatHalevana" + String(Int(tzeit.timeIntervalSince1970)), content: content, trigger: trigger(at: tzeit))
+                notificationCenter.add(request)
+                amountOfNotificationsSet += 1
+            }
+            addOneDayToCalendars()
+        }
+        zmanimCalendar.workingDate = Date()
+        jewishCalendar.workingDate = zmanimCalendar.workingDate
+    }
+
+    /// Describes the moon between nightfall and dawn: up until moonset, rising later, up all night, or not up.
+    /// Returns an empty string if it can't be computed.
+    static func moonSummary(latitude: Double, longitude: Double, timeZone: TimeZone, start: Date, dawn: Date) -> String {
+        guard dawn > start else { return "" }
+
+        let hebrew = Locale.isHebrewLocale()
+        let label = hebrew ? "נראות הירח: " : "Moon Visibility: "
+
+        do {
+            let moon = try MoonTimes.compute()
+                .on(start)
+                .at(latitude, longitude)
+                .timezone(timeZone)
+                .limit(dawn.timeIntervalSince(start)) // one night only, not a full day
+                .execute()
+
+            if moon.alwaysUp {
+                return label + (hebrew ? "כל הלילה" : "all night")
+            }
+            if moon.alwaysDown {
+                return label + (hebrew ? "לא נראה הלילה" : "none tonight")
+            }
+
+            let formatter = DateFormatter()
+            formatter.timeZone = timeZone
+            formatter.dateFormat = hebrew ? "H:mm" : "h:mm aa"
+            let from = hebrew ? "מ-" : "from "
+            let until = hebrew ? "עד " : "until "
+
+            let rise = moon.rise.map { Date(timeIntervalSince1970: $0.timeIntervalSince1970) }
+            let set = moon.set.map { Date(timeIntervalSince1970: $0.timeIntervalSince1970) }
+
+            switch (rise, set) {
+            case let (rise?, set?):
+                return rise < set
+                    ? label + from + formatter.string(from: rise) + " " + until + formatter.string(from: set)
+                    : label + until + formatter.string(from: set) + ", " + from + formatter.string(from: rise)
+            case let (nil, set?):
+                return label + until + formatter.string(from: set)  // up at nightfall, sets during the night
+            case let (rise?, nil):
+                return label + from + formatter.string(from: rise)  // rises during the night, up until dawn
+            default:
+                return ""
+            }
+        } catch {
+            print(error) // the moon line is a bonus, still show everything else
+            return ""
+        }
     }
     
     func scheduleZmanimNotifications() {
