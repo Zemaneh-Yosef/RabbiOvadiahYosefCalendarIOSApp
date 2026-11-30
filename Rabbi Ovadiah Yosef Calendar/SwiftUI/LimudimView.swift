@@ -285,7 +285,7 @@ struct LimudimView: View {
                         hiloulot.append(entry)
                     }
                 }
-                if month == 12 { // Adar I with Nissan starting method. Only occurs in leap years
+                if month == 12 && !GlobalStruct.jewishCalendar.isJewishLeapYear() { // plain Adar gets both Adars' hillulot; in a leap year Adar II's stay in Adar II, as on Android
                     // Retrieve the array from the JSON for the other Adar
                     if let currentHillulot = json["13\(dayString)"].array {
                         
