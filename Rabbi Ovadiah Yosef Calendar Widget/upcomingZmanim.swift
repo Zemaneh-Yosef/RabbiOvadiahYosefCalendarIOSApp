@@ -50,10 +50,10 @@ struct UpcomingZmanimProvider: IntentTimelineProvider {
             
             entries.append(entry)
             
-            NotificationManager.instance.setNotificationsIfNotDoneToday()
-                        
             let timeline = Timeline(entries: entries, policy: .atEnd)
-            completion(timeline)
+            completeAfterNotificationsAreSet {
+                completion(timeline)
+            }
         }
     }
 }

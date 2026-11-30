@@ -143,10 +143,6 @@ final class SignificantLocationMonitor: NSObject, CLLocationManagerDelegate {
                 return
             }
         }
-        defaults.set(location.coordinate.latitude, forKey: Self.latitudeKey)
-        defaults.set(location.coordinate.longitude, forKey: Self.longitudeKey)
-        defaults.set(timeZone, forKey: Self.timeZoneKey)
-
         // Keep running in the background until the notifications are set.
         var backgroundTask = UIBackgroundTaskIdentifier.invalid
         let endBackgroundTask = {
@@ -156,9 +152,16 @@ final class SignificantLocationMonitor: NSObject, CLLocationManagerDelegate {
             }
         }
         backgroundTask = UIApplication.shared.beginBackgroundTask(expirationHandler: endBackgroundTask)
-        NotificationManager.instance.initializeLocationObjectsAndSetNotifications {
-            DispatchQueue.main.async(execute: endBackgroundTask)
-        }
+        // Use the location iOS just gave us instead of waiting for another fix, and remember it only once the notifications are set,
+        // so a run that was cut short is tried again on the next location change.
+        NotificationManager.instance.initializeLocationObjectsAndSetNotifications(completion: {
+            DispatchQueue.main.async {
+                self.defaults.set(location.coordinate.latitude, forKey: Self.latitudeKey)
+                self.defaults.set(location.coordinate.longitude, forKey: Self.longitudeKey)
+                self.defaults.set(timeZone, forKey: Self.timeZoneKey)
+                endBackgroundTask()
+            }
+        }, deviceLocation: .given(location))
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {

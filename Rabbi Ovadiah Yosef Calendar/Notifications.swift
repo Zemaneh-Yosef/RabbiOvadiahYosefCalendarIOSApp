@@ -10,6 +10,9 @@ import KosherSwift
 import UserNotifications
 import UIKit
 import CoreLocation
+#if canImport(WidgetKit) && os(iOS)
+import WidgetKit
+#endif
 
 class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
     
@@ -36,13 +39,36 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
     /// All scheduling work runs here so it never blocks the UI. Everything that touches the calendars and the
     /// location fields of this class happens on this queue.
     private let workQueue = DispatchQueue(label: "NotificationManager.work", qos: .utility)
+    /// Where the device is, for a run that follows the device location.
+    enum DeviceLocationSource {
+        /// Ask for a fresh GPS fix (the app is open).
+        case live
+        /// A location iOS already gave us (a significant location change).
+        case given(CLLocation)
+        /// The last device location the app found, so a background run doesn't wait for a GPS fix it may not get.
+        case saved
+    }
+
+    private struct RunOptions {
+        /// The run was started only to pick up an elevation that was just looked up, so it must not start another lookup run.
+        var onlyForElevation: Bool
+        var deviceLocation: DeviceLocationSource
+    }
+
+    /// The run in progress.
+    private var currentRun = RunOptions(onlyForElevation: false, deviceLocation: .live)
     /// Set when someone asks for notifications while they are already being set (e.g. a settings toggle), so we run once more afterwards with the new settings.
-    private var rerunRequested = false
+    private var nextRun: RunOptions?
     /// Callers waiting for the current run, and any rerun it leads to, to finish.
     private var completions: [() -> Void] = []
 
     /// The last day the notifications were set, shared by the app, the widgets and the background refresh (app group).
     static let lastScheduledDayKey = "lastTimeNotificationsWereUpdated"
+
+    /// When a run started, in any process (app, widget or background refresh), so another process doesn't start one at the same time.
+    static let runStartedAtKey = "notificationsRunStartedAt"
+    /// A run that started longer ago than this is treated as finished (its process was likely stopped).
+    static let runTimeout: TimeInterval = 120
 
     static func todayString() -> String {
         let formatter = DateFormatter()
@@ -484,45 +510,70 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
 
     /// Reschedules all notifications. Safe to call from any thread: it returns right away and does the work on a background queue.
     /// The completion is called on the work queue once the notifications are set.
-    func initializeLocationObjectsAndSetNotifications(completion: (() -> Void)? = nil) {
+    func initializeLocationObjectsAndSetNotifications(completion: (() -> Void)? = nil, deviceLocation: DeviceLocationSource = .live) {
+        requestRun(onlyForElevation: false, deviceLocation: deviceLocation, completion: completion)
+    }
+
+    private func requestRun(onlyForElevation: Bool, deviceLocation: DeviceLocationSource, completion: (() -> Void)?) {
         workQueue.async { [self] in
             if let completion {
                 completions.append(completion)
             }
+            var options = RunOptions(onlyForElevation: onlyForElevation, deviceLocation: deviceLocation)
+            if let queued = nextRun {
+                options.onlyForElevation = queued.onlyForElevation && onlyForElevation
+                if case .live = deviceLocation {
+                    options.deviceLocation = queued.deviceLocation // keep a location someone already handed us
+                }
+            }
             if notificationsAreBeingSet {
-                rerunRequested = true // pick up the newest settings once the current run finishes
+                nextRun = options // pick up the newest settings once the current run finishes
                 return
             }
-            notificationsAreBeingSet = true
-            setNotificationsOnWorkQueue()
+            startRun(options)
         }
+    }
+
+    private func startRun(_ options: RunOptions) {
+        notificationsAreBeingSet = true
+        currentRun = options
+        defaults.set(Date().timeIntervalSince1970, forKey: Self.runStartedAtKey)
+        setNotificationsOnWorkQueue()
     }
 
     /// For the widgets and the background refresh: sets the notifications unless the app, a widget or a background refresh already did
     /// today, so two processes don't clear and add them at the same time.
-    func setNotificationsIfNotDoneToday(completion: (() -> Void)? = nil) {
-        if defaults.string(forKey: Self.lastScheduledDayKey) == Self.todayString() {
+    /// The day is only marked once a run finishes, so a run that was cut short is tried again.
+    func setNotificationsIfNotDoneToday(deviceLocation: DeviceLocationSource = .saved, completion: (() -> Void)? = nil) {
+        let startedAt = defaults.double(forKey: Self.runStartedAtKey)
+        let runInProgress = startedAt > 0 && Date().timeIntervalSince1970 - startedAt < Self.runTimeout
+        if defaults.string(forKey: Self.lastScheduledDayKey) == Self.todayString() || runInProgress {
             completion?()
             return
         }
-        defaults.set(Self.todayString(), forKey: Self.lastScheduledDayKey)
-        initializeLocationObjectsAndSetNotifications(completion: completion)
+        defaults.set(Date().timeIntervalSince1970, forKey: Self.runStartedAtKey) // claim it before the work queue starts the run
+        initializeLocationObjectsAndSetNotifications(completion: completion, deviceLocation: deviceLocation)
     }
 
     /// Called on the work queue when a run is done.
     private func finishSettingNotifications(scheduled: Bool = true) {
         notificationsAreBeingSet = false
+        defaults.removeObject(forKey: Self.runStartedAtKey)
         if scheduled {
             defaults.set(Self.todayString(), forKey: Self.lastScheduledDayKey)
         } else {
             defaults.removeObject(forKey: Self.lastScheduledDayKey) // nothing was set, so let a widget or the background refresh try again today
         }
-        if rerunRequested {
-            rerunRequested = false
-            notificationsAreBeingSet = true
-            setNotificationsOnWorkQueue()
+        if let next = nextRun {
+            nextRun = nil
+            startRun(next)
             return
         }
+        #if canImport(WidgetKit) && os(iOS)
+        if scheduled && !Bundle.main.bundlePath.hasSuffix(".appex") {
+            WidgetCenter.shared.reloadAllTimelines() // the location or settings may have changed; not from a widget, which would reload itself
+        }
+        #endif
         let finished = completions
         completions = []
         finished.forEach { $0() }
@@ -545,27 +596,22 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
         } else if defaults.bool(forKey: "useZipcode") {
             setLocation(defaultsLN: "locationName", defaultsLat: "lat", defaultsLong: "long", defaultsTimezone: "timezone")
         } else {
-            // LocationManager answers every caller (the main screen and notifications can ask at the same time) on the main thread,
-            // so the callbacks hop back to the work queue for the actual scheduling.
-            LocationManager.shared.getUserLocation { location in
-                self.workQueue.async { [self] in
-                    guard let location else {
-                        // No live location: fall back to the last one the main screen found, so notifications still get rescheduled.
-                        if let saved = Self.lastDeviceLocation() {
-                            print("Could not get the location for notifications, using the last saved device location")
-                            scheduleForCurrentLocation(latitude: saved.latitude, longitude: saved.longitude, timeZone: saved.timeZone, locationName: saved.name)
-                        } else {
-                            print("Could not get the location for notifications and none is saved. Skipping until the app opens again")
-                            finishSettingNotifications(scheduled: false)
+            switch currentRun.deviceLocation {
+            case .given(let location):
+                scheduleForDeviceLocation(location)
+            case .saved where Self.lastDeviceLocation() != nil:
+                scheduleForSavedDeviceLocation()
+            case .live, .saved:
+                // LocationManager answers every caller (the main screen and notifications can ask at the same time) on the main thread,
+                // so the callbacks hop back to the work queue for the actual scheduling.
+                LocationManager.shared.getUserLocation { location in
+                    self.workQueue.async { [self] in
+                        guard let location else {
+                            // No live location: fall back to the last one the main screen found, so notifications still get rescheduled.
+                            scheduleForSavedDeviceLocation()
+                            return
                         }
-                        return
-                    }
-                    LocationManager.shared.resolveShortLocationName(with: location) { locationName in
-                        self.workQueue.async { [self] in
-                            // If the name lookup failed, reuse the saved name when we are still in the same place.
-                            let name = locationName ?? Self.savedDeviceLocationName(near: location) ?? ""
-                            scheduleForCurrentLocation(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude, timeZone: TimeZone.current, locationName: name)
-                        }
+                        scheduleForDeviceLocation(location)
                     }
                 }
             }
@@ -621,16 +667,44 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
         return savedLocation.distance(from: location) < 5000 ? saved.name : nil
     }
 
+    /// Runs on the work queue: names a device location the same way the main screen does (for the saved elevation) and schedules for it.
+    private func scheduleForDeviceLocation(_ location: CLLocation) {
+        LocationManager.shared.resolveLocationName(with: location) { fullName in
+            LocationManager.shared.resolveShortLocationName(with: location) { shortName in
+                self.workQueue.async { [self] in
+                    // If the name lookup failed, reuse the saved name when we are still in the same place.
+                    let elevationName = fullName ?? Self.savedDeviceLocationName(near: location) ?? ""
+                    Self.saveLastDeviceLocation(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude, timeZone: TimeZone.current, name: elevationName)
+                    scheduleForCurrentLocation(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude, timeZone: TimeZone.current,
+                                               locationName: shortName ?? elevationName, elevationName: elevationName)
+                }
+            }
+        }
+    }
+
+    /// Runs on the work queue: schedules for the last device location the app found, or gives up until the app opens if there is none.
+    private func scheduleForSavedDeviceLocation() {
+        guard let saved = Self.lastDeviceLocation() else {
+            print("Could not get the location for notifications and none is saved. Skipping until the app opens again")
+            finishSettingNotifications(scheduled: false)
+            return
+        }
+        scheduleForCurrentLocation(latitude: saved.latitude, longitude: saved.longitude, timeZone: saved.timeZone, locationName: saved.name, elevationName: saved.name)
+    }
+
     /// Runs on the work queue: sets up the calendars for the device location and schedules everything.
-    private func scheduleForCurrentLocation(latitude: Double, longitude: Double, timeZone: TimeZone, locationName: String) {
+    /// The elevation is looked up by elevationName, the name the main screen saves it under; locationName is shown in the notifications.
+    private func scheduleForCurrentLocation(latitude: Double, longitude: Double, timeZone: TimeZone, locationName: String, elevationName: String) {
         lat = latitude
         long = longitude
         timezone = timeZone
-        self.locationName = locationName
-        zmanimCalendar.useElevation = defaults.bool(forKey: "useElevation")
-        zmanimCalendar.geoLocation = GeoLocation(locationName: locationName, latitude: lat, longitude: long, elevation: elevation, timeZone: timezone)
+        self.locationName = elevationName
         resolveElevation()
-        zmanimCalendar.geoLocation.elevation = elevation
+        if !locationName.isEmpty {
+            self.locationName = locationName
+        }
+        zmanimCalendar.useElevation = defaults.bool(forKey: "useElevation")
+        zmanimCalendar.geoLocation = GeoLocation(locationName: self.locationName, latitude: lat, longitude: long, elevation: elevation, timeZone: timezone)
         jewishCalendar = JewishCalendar(workingDate: Date(), timezone: timezone)
         jewishCalendar.inIsrael = defaults.bool(forKey: "inIsrael")
         jewishCalendar.useModernHolidays = true
@@ -652,24 +726,28 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
     }
     
     func resolveElevation() {
-        if self.defaults.object(forKey: "elevation" + self.locationName) != nil {//if we have been here before, use the elevation saved for this location
+        // Name the place before looking anything up, so the elevation is read and saved under the same key.
+        let hadNoName = locationName.isEmpty
+        if hadNoName {
+            locationName = "Lat: " + String(lat) + " Long: " + String(long)
+            if defaults.bool(forKey: "setElevationToLastKnownLocation") {
+                self.elevation = self.defaults.double(forKey: "elevation" + (defaults.string(forKey: "lastKnownLocation") ?? ""))
+                return
+            }
+        }
+        let elevationKey = "elevation" + self.locationName
+        if self.defaults.object(forKey: elevationKey) != nil {//if we have been here before, use the elevation saved for this location
             if self.defaults.bool(forKey: "useElevation") {
-                self.elevation = self.defaults.double(forKey: "elevation" + self.locationName)
+                self.elevation = self.defaults.double(forKey: elevationKey)
             } else {
                 self.elevation = 0
             }
         } else {//we have never been here before, get the elevation from online
             if self.defaults.bool(forKey: "useElevation") {
                 self.elevation = 0 // not the previous location's elevation; the notifications are set again once the lookup finishes
-                self.getElevationFromOnline()
+                self.getElevationFromOnline(saveAs: elevationKey, setNotificationsAgain: !currentRun.onlyForElevation)
             } else {
                 self.elevation = 0//undo any previous values
-            }
-        }
-        if locationName.isEmpty {
-            locationName = "Lat: " + String(lat) + " Long: " + String(long)
-            if defaults.bool(forKey: "setElevationToLastKnownLocation") {
-                self.elevation = self.defaults.double(forKey: "elevation" + (defaults.string(forKey: "lastKnownLocation") ?? ""))
             }
         }
     }
@@ -689,7 +767,9 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
         }
     }
     
-    func getElevationFromOnline() {
+    /// Looks the elevation up and saves it under elevationKey. If setNotificationsAgain, the notifications are then set again with it
+    /// (from the saved device location, without another GPS fix); that run never starts another, so a lookup can't repeat forever.
+    func getElevationFromOnline(saveAs elevationKey: String, setNotificationsAgain: Bool) {
         var intArray: [Int] = []
         var e1:Int = 0
         var e2:Int = 0
@@ -743,9 +823,10 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
             }
             let count = Double(intArray.count)
             let text = String(Double(e1 + e2 + e3) / Double(count))
-            self.elevation = Double(text) ?? 0
-            self.defaults.set(self.elevation, forKey: "elevation" + self.locationName)
-            self.initializeLocationObjectsAndSetNotifications()
+            self.defaults.set(Double(text) ?? 0, forKey: elevationKey)
+            if setNotificationsAgain {
+                self.requestRun(onlyForElevation: true, deviceLocation: .saved, completion: nil)
+            }
         }
     }
     
