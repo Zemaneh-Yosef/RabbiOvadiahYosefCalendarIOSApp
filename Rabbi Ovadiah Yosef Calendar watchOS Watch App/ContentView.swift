@@ -251,6 +251,7 @@ struct ContentView: View {
 
     /// Loads today's zmanim and shows the next one full screen.
     private func loadToday() {
+        var isFirstAnswer = true
         getZmanimCalendarWithLocation { complexZmanimCalendar in
             // Once the complex zmanim calendar is obtained,
             // update the zmanimList using the data obtained with the current date
@@ -259,11 +260,16 @@ struct ContentView: View {
             zmanimCalendar.useElevation = defaults.bool(forKey: "useElevation")
             timezone = complexZmanimCalendar.geoLocation.timeZone
             jewishCalendar = JewishCalendar(workingDate: jewishCalendar.workingDate, timezone: timezone, inIsrael: defaults.bool(forKey: "inIsrael"), useModernHolidays: true)
-            userChosenDate = Date()
+            if isFirstAnswer {
+                userChosenDate = Date()
+            }
             syncCalendarDates()
             setNextUpcomingZman()
             zmanimList = updateZmanimList()
-            presentFullScreenZman()
+            if isFirstAnswer {
+                presentFullScreenZman()
+            }
+            isFirstAnswer = false
             scheduleNextZmanTimer()
             lastTimeUserWasInApp = Date()
         }
