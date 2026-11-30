@@ -166,8 +166,7 @@ struct SetupElevationView: View {
                 showDownloadFailedAlert = true
                 return
             }
-            let count = max(results.count, 1)
-            let average = Double(e1 + e2 + e3) / Double(count)
+            let average = Double(results.reduce(0, +)) / Double(results.count)
             NotificationCenter.default.post(name: NSNotification.Name("elevation"), object: String(average))
             isLoading = false
             goBackToRootView()
