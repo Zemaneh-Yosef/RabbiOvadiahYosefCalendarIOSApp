@@ -101,8 +101,8 @@ struct ContentView: View {
                 zmanimCalendar = complexZmanimCalendar
                 zmanimCalendar.astronomicalCalculator = SPACalculator()
                 zmanimCalendar.useElevation = defaults.bool(forKey: "useElevation")
-                jewishCalendar.inIsrael = defaults.bool(forKey: "inIsrael")
                 timezone = complexZmanimCalendar.geoLocation.timeZone
+                jewishCalendar = JewishCalendar(workingDate: jewishCalendar.workingDate, timezone: timezone, inIsrael: defaults.bool(forKey: "inIsrael"), useModernHolidays: true)
                 setNextUpcomingZman()
                 zmanimList = updateZmanimList()
                 scheduleNextZmanTimer()
@@ -257,8 +257,8 @@ struct ContentView: View {
             zmanimCalendar = complexZmanimCalendar
             zmanimCalendar.astronomicalCalculator = SPACalculator()
             zmanimCalendar.useElevation = defaults.bool(forKey: "useElevation")
-            jewishCalendar.inIsrael = defaults.bool(forKey: "inIsrael")
             timezone = complexZmanimCalendar.geoLocation.timeZone
+            jewishCalendar = JewishCalendar(workingDate: jewishCalendar.workingDate, timezone: timezone, inIsrael: defaults.bool(forKey: "inIsrael"), useModernHolidays: true)
             userChosenDate = Date()
             syncCalendarDates()
             setNextUpcomingZman()
