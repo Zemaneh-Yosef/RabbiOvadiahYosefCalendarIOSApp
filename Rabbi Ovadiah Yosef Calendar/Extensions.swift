@@ -655,10 +655,7 @@ public extension ComprehensiveZmanimCalendar {
     }
     
     func getShabbatEnds(defaults: UserDefaults) -> Date? {
-        ateretTorahSunsetOffset = defaults.bool(forKey: "inIsrael") ? 30 : 40
-        if defaults.object(forKey: "shabbatOffset") != nil {
-            ateretTorahSunsetOffset = Double(defaults.integer(forKey: "shabbatOffset"))
-        }
+        ateretTorahSunsetOffset = Double(ZmanimFactory.shabbatOffset(defaults: defaults))
         if defaults.bool(forKey: "overrideAHEndShabbatTime") {// if user wants to override
             if defaults.integer(forKey: "endOfShabbatOpinion") == 1 || defaults.object(forKey: "endOfShabbatOpinion") == nil {
                 return getTzaisAteretTorah()
@@ -732,7 +729,7 @@ public extension String {
     func addingShabbatOpinion(defaults: UserDefaults) -> String {
         if self.contains("Shabbat Ends") || self.contains("Chag Ends") || self.contains("צאת שבת") || self.contains("צאת חג") {
             var opinion = " (7.165°)"
-            let minutes = defaults.object(forKey: "shabbatOffset") != nil ? defaults.integer(forKey: "shabbatOffset") : (defaults.bool(forKey: "inIsrael") ? 30 : 40)
+            let minutes = ZmanimFactory.shabbatOffset(defaults: defaults)
             if defaults.bool(forKey: "overrideAHEndShabbatTime") {// if user wants to override
                 if defaults.integer(forKey: "endOfShabbatOpinion") == 1 || defaults.object(forKey: "endOfShabbatOpinion") == nil {
                     opinion = " (\(minutes))"

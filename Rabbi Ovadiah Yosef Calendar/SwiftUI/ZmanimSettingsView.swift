@@ -46,7 +46,7 @@ struct ZmanimSettingsView: View {
             Section {
                 Toggle("Override the time for Shabbat End", isOn: $overrideShabbatTime)
                 
-                Button("Minutes till Shabbat Ends: \(shabbatOffset)") {
+                Button("Minutes till Shabbat Ends: \(ZmanimFactory.shabbatOffset(defaults: Self.defaults))") {
                     if overrideShabbatTime {
                         showShabbatEndMinutesAlert = true
                     }

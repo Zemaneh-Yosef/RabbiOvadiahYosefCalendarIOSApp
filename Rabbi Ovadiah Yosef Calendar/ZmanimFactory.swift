@@ -273,13 +273,17 @@ class ZmanimFactory {
         }
         return 20
     }
+
+    public static func shabbatOffset(defaults: UserDefaults) -> Int {
+        let inIsrael = defaults.bool(forKey: "inIsrael")
+        guard defaults.object(forKey: "shabbatOffset") != nil else { return inIsrael ? 30 : 40 }
+        let offset = defaults.integer(forKey: "shabbatOffset")
+        return inIsrael && offset == 40 ? 30 : offset
+    }
     
     private static func addShabbatEndsZman(list: Array<ZmanListEntry>, zmanimCalendar: ComprehensiveZmanimCalendar, jewishCalendar: JewishCalendar, zmanimNames: ZmanimTimeNames, defaults: UserDefaults, useAHZmanim: Bool, isForCandLighting: Bool, isForTommorow: Bool) -> Array<ZmanListEntry> {
         var temp = list
-        zmanimCalendar.ateretTorahSunsetOffset = defaults.bool(forKey: "inIsrael") ? 30 : 40
-        if defaults.object(forKey: "shabbatOffset") != nil {
-            zmanimCalendar.ateretTorahSunsetOffset = Double(defaults.integer(forKey: "shabbatOffset"))
-        }
+        zmanimCalendar.ateretTorahSunsetOffset = Double(shabbatOffset(defaults: defaults))
         var endShabbat = ZmanListEntry(title: zmanimNames.getTzaitString() + getShabbatAndOrChag(defaults: defaults, jewishCalendar: jewishCalendar) + zmanimNames.getEndsString(),
                                        zman: useAHZmanim ? zmanimCalendar.getTzaisShabbosAmudeiHoraah() : zmanimCalendar.getTzaisAteretTorah(),
                                        type: isForCandLighting ? .candlelightingZman : .shabbatChagEndsZman)
