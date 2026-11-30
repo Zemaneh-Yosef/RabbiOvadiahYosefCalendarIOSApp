@@ -654,18 +654,46 @@ public extension ComprehensiveZmanimCalendar {
         }
     }
     
+    func getTzeitShabbatAmudeiHoraah() -> Date? {
+        let tzait = getDegreeTzet(degree: 7.165)
+        if let tzait, let twentyMinutes = getTzaisAteretTorah(minutes: 20) {
+            if twentyMinutes > tzait {
+                return twentyMinutes
+            }
+            if let solarMidnight = getSolarMidnight(), solarMidnight < tzait {
+                return solarMidnight
+            }
+        }
+        return tzait
+    }
+
+    func getDegreeTzet(degree: Double) -> Date? {
+        let tzait = getSunsetOffsetByDegrees(offsetZenith: AstronomicalCalendar.GEOMETRIC_ZENITH + degree)
+        let midnight = getSolarMidnight()
+        guard let tzait, midnight == nil || tzait <= midnight! else {
+            return degree > 5.2 ? getDegreeTzet(degree: 5.2) : midnight
+        }
+        return tzait
+    }
+
+    func getTzeitShabbatAmudeiHoraahLesserThan40() -> Date? {
+        guard let ateretTorah = getTzaisAteretTorah() else { return getTzeitShabbatAmudeiHoraah() }
+        guard let amudeiHoraah = getTzeitShabbatAmudeiHoraah() else { return ateretTorah }
+        return min(ateretTorah, amudeiHoraah)
+    }
+
     func getShabbatEnds(defaults: UserDefaults) -> Date? {
         ateretTorahSunsetOffset = Double(ZmanimFactory.shabbatOffset(defaults: defaults))
         if defaults.bool(forKey: "overrideAHEndShabbatTime") {// if user wants to override
             if defaults.integer(forKey: "endOfShabbatOpinion") == 1 || defaults.object(forKey: "endOfShabbatOpinion") == nil {
                 return getTzaisAteretTorah()
             } else if defaults.integer(forKey: "endOfShabbatOpinion") == 2 {
-                return getTzaisShabbosAmudeiHoraah()
+                return getTzeitShabbatAmudeiHoraah()
             } else {
-                return getTzaisShabbosAmudeiHoraahLesserThan40()
+                return getTzeitShabbatAmudeiHoraahLesserThan40()
             }
         }
-        return defaults.bool(forKey: "LuachAmudeiHoraah") ? getTzaisShabbosAmudeiHoraah() : getTzaisAteretTorah()
+        return defaults.bool(forKey: "LuachAmudeiHoraah") ? getTzeitShabbatAmudeiHoraah() : getTzaisAteretTorah()
     }
     
     func getTzeit20MinutesZmanit() -> Date? {
