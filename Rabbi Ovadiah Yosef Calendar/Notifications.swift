@@ -698,7 +698,7 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
     private func scheduleForCurrentLocation(latitude: Double, longitude: Double, timeZone: TimeZone, locationName: String, elevationName: String) {
         lat = latitude
         long = longitude
-        timezone = timeZone
+        timezone = timeZone.corrected()
         self.locationName = elevationName
         resolveElevation()
         if !locationName.isEmpty {
@@ -720,7 +720,7 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
         lat = defaults.double(forKey: defaultsLat)
         long = defaults.double(forKey: defaultsLong)
         resolveElevation()
-        timezone = TimeZone.init(identifier: defaults.string(forKey: defaultsTimezone) ?? TimeZone.current.identifier) ?? TimeZone.current
+        timezone = (TimeZone.init(identifier: defaults.string(forKey: defaultsTimezone) ?? TimeZone.current.identifier) ?? TimeZone.current).corrected()
         jewishCalendar = JewishCalendar(workingDate: Date(), timezone: timezone)
         jewishCalendar.inIsrael = defaults.bool(forKey: "inIsrael")
         jewishCalendar.useModernHolidays = true
