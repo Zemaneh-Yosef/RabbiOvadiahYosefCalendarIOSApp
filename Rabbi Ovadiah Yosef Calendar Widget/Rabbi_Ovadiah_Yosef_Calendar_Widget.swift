@@ -277,12 +277,16 @@ func getHebrewDate(language: LanguageSetting, timezone: TimeZone = .current, for
     }
 
     let jewishCalendar = forTomorrow ? getJewishCalendar(timezone: timezone).tomorrow() : getJewishCalendar(timezone: timezone)
-    let heb = formatter.format(jewishCalendar: jewishCalendar)
-
-    var parts = heb.split(separator: " ").map { String($0) }
-    parts[0] = parts[0].replacingOccurrences(of: "׳", with: "")
-                       .replacingOccurrences(of: "״", with: "")
-    return parts
+    if formatter.hebrewFormat {
+        return [formatter.formatHebrewNumber(number: jewishCalendar.getJewishDayOfMonth())
+                    .replacingOccurrences(of: "׳", with: "")
+                    .replacingOccurrences(of: "״", with: ""),
+                formatter.formatMonth(jewishCalendar: jewishCalendar),
+                formatter.formatHebrewNumber(number: jewishCalendar.getJewishYear())]
+    }
+    return [String(jewishCalendar.getJewishDayOfMonth()),
+            formatter.formatMonth(jewishCalendar: jewishCalendar) + ",",
+            String(jewishCalendar.getJewishYear())]
 }
 
 public func getZmanimCalendarWithLocation(completion: @escaping (ComprehensiveZmanimCalendar) -> Void) {
