@@ -592,9 +592,10 @@ struct LimudimView: View {
     }
     
     func openSefariaLink(selectedLimud: ZmanListEntry?) {
-        if isToday() && isAfterSunset() {
+        // the same day the list shows (after sunset, the next day), undone below with the same flag
+        let shift = isToday() && isAfterSunset() && shouldAdjust
+        if shift {
             GlobalStruct.jewishCalendar.forward()
-            userChosenDate = userChosenDate.addingTimeInterval(86400)
         }
         if selectedLimud!.title.contains("Daf Yomi: ".localized()) {
             let dafObject = YomiCalculator.getDafYomiBavli(jewishCalendar: GlobalStruct.jewishCalendar)
@@ -656,7 +657,7 @@ struct LimudimView: View {
                 }
             }
         } else if selectedLimud!.title.contains("Halacha Yomi: ".localized()) {
-            let halachaYomi = HalachaYomi.getDailyLearning(date: GlobalStruct.userChosenDate)
+            let halachaYomi = HalachaYomi.getDailyLearning(date: GlobalStruct.jewishCalendar.workingDate)
             if halachaYomi != nil {
                 let halachaYomiLink = "https://www.sefaria.org/".appending((halachaYomi![0].bookName == "שו\"ע - או\"ח" ? "Shulchan_Arukh%2C_Orach_Chayim." : "Kitzur_Shulchan_Arukh."))
                     .appending(String(halachaYomi![0].siman))
@@ -667,9 +668,8 @@ struct LimudimView: View {
                 }
             }
         }
-        if isToday() && isAfterSunset() {
+        if shift {
             GlobalStruct.jewishCalendar.back()
-            userChosenDate = userChosenDate.addingTimeInterval(-86400)
         }
     }
 }
