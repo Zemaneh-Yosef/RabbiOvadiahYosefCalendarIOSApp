@@ -364,7 +364,7 @@ func updateZmanimList() -> Array<ZmanListEntry> {
     }
     syncCalendarDates()//reset
     if defaults.bool(forKey: "showShabbatMevarchim") {
-        if (jewishCalendar.tomorrow().isShabbosMevorchim()) {
+        if (jewishCalendar.isShabbosMevorchim()) {
             zmanimList.append(ZmanListEntry(title: "שבת מברכים"))
         }
     }
