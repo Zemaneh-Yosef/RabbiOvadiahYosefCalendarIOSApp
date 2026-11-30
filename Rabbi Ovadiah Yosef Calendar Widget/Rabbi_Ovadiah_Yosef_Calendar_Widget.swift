@@ -87,13 +87,13 @@ struct Provider: IntentTimelineProvider {
             
             entries.append(entry)
             
-            NotificationManager.instance.setNotificationsIfNotDoneToday()
-                        
             var calendar = Calendar(identifier: .gregorian)
             calendar.timeZone = timezone
             let nextMidnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: Date())) ?? entry.date
             let timeline = Timeline(entries: entries, policy: .after(min(entry.date, nextMidnight)))
-            completion(timeline)
+            completeAfterNotificationsAreSet {
+                completion(timeline)
+            }
         }
     }
 }
@@ -454,4 +454,20 @@ func isCurrentLanguageHebrew(lang: LanguageSetting) -> Bool {
     case .unknown:
         return Locale.isHebrewLocale()
     }
+}
+
+/// Returns the timeline once the notifications are set (or after a short wait), so the widget's process isn't suspended while it is
+/// in the middle of clearing and adding them.
+func completeAfterNotificationsAreSet(_ completion: @escaping () -> Void) {
+    let lock = NSLock()
+    var pending: (() -> Void)? = completion
+    let finish = {
+        lock.lock()
+        let action = pending
+        pending = nil
+        lock.unlock()
+        action?()
+    }
+    NotificationManager.instance.setNotificationsIfNotDoneToday(completion: finish)
+    DispatchQueue.global().asyncAfter(deadline: .now() + 20, execute: finish)
 }
