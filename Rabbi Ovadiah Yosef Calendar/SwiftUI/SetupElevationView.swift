@@ -121,7 +121,7 @@ struct SetupElevationView: View {
     private func handleManualInput() {
         guard !text.isEmpty else { return }
 
-        if CharacterSet(charactersIn: text).isSubset(of: acceptableCharacters) {
+        if CharacterSet(charactersIn: text).isSubset(of: acceptableCharacters) && text.range(of: "^[0-9]+(\\.[0-9]+)?$", options: .regularExpression) != nil { // a whole or decimal number of meters, as on Android
             NotificationCenter.default.post(name: NSNotification.Name("elevation"), object: text)
             goBackToRootView()
         } else {
