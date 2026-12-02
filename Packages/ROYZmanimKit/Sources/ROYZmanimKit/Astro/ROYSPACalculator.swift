@@ -626,10 +626,15 @@ open class ROYSPACalculator: SPACalculator {
     // MARK: Sunrises / sunsets in epoch ms
 
     /// The date whose noon by longitude is this place's civil noon on `date` (KosherJava's antimeridian adjustment).
+    /// As the website's kosher-zmanim, the zone's raw offset is the lesser of its offsets on 1 January and 1 July of the
+    /// current year (TimeZone.getRawOffset), whatever the date asked for.
     func solarDate(_ d: LocalDate, _ g: GeoLocation) -> LocalDate {
         let tz = g.getTimeZone()
-        let at = Date(timeIntervalSince1970: (julianDay0(d.year, d.month, d.day) - JD_UNIX_EPOCH) * 86400 + 43200)
-        let raw = Double(tz.secondsFromGMT(for: at)) - tz.daylightSavingTimeOffset(for: at)
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = tz
+        let year = cal.component(.year, from: Date())
+        let offsets = [7, 1].compactMap { m in cal.date(from: DateComponents(year: year, month: m, day: 1)).map { tz.secondsFromGMT(for: $0) } }
+        let raw = Double(offsets.min() ?? tz.secondsFromGMT())
         let localHoursOffset = (g.getLongitude() * 4 * 60 - raw) / 3600
         let k = localHoursOffset >= 20 ? 1 : localHoursOffset <= -20 ? -1 : 0
         return k == 0 ? d : LocalDate(epochDay: d.epochDay + k)
