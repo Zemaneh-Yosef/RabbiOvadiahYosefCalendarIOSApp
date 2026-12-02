@@ -107,6 +107,13 @@ struct SettingsView: View {
                     + (hasElevationChoice ? Text("You chose this setting.") : Text("Now following the default."))
             }
             Section {
+                NavigationLink {
+                    DataSourcesView()
+                } label: {
+                    Label("Data Sources", systemImage: "info.circle")
+                }
+            }
+            Section {
                 Toggle("Receive daily zemanim notifications", isOn: $zmanimNotifications)
                 if zmanimNotifications {
                     NavigationLink("Zemanim Notifications Settings", destination: ZmanimNotificationsSettingsView())

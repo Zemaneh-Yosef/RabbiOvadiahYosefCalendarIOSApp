@@ -194,12 +194,67 @@
         }
       }
     },
+    "Aerosol (haze) data, via Open-Meteo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "נתוני אירוסולים (אובך), דרך Open-Meteo"
+          }
+        }
+      }
+    },
+    "Aerosol observations that calibrate the haze forecast" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תצפיות אירוסולים המכיילות את תחזית האובך"
+          }
+        }
+      }
+    },
+    "Bare-earth elevation (buildings and trees removed)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "גובה הקרקע החשופה (ללא בניינים ועצים)"
+          }
+        }
+      }
+    },
     "By default, elevation is on wherever the base level (the height of the land the horizon lies on) can be loaded; otherwise it is on in Israel and off outside it. Your own choice is always kept, even in Israel." : {
       "localizations" : {
         "he" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "כברירת מחדל, הגובה מופעל בכל מקום שבו ניתן לטעון את מפלס הבסיס (גובה הקרקע שעליה נמצא האופק); אחרת הוא מופעל בארץ ישראל וכבוי מחוצה לה. הבחירה שלך נשמרת תמיד, גם בארץ ישראל."
+          }
+        }
+      }
+    },
+    "Climate of the air where there is no forecast" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אקלים האוויר היכן שאין תחזית"
+          }
+        }
+      }
+    },
+    "Coastal elevation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "גובה באזורי החוף"
           }
         }
       }
@@ -235,6 +290,94 @@
         }
       }
     },
+    "Data Sources" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מקורות מידע"
+          }
+        }
+      }
+    },
+    "Elevation & Terrain" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "גובה ופני השטח"
+          }
+        }
+      }
+    },
+    "Elevation in Canada" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "גובה בקנדה"
+          }
+        }
+      }
+    },
+    "Elevation, via OpenTopography" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "גובה, דרך OpenTopography"
+          }
+        }
+      }
+    },
+    "Elevation, via the Terrain Tiles open dataset on AWS (Mapzen)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "גובה, דרך מאגר Terrain Tiles הפתוח ב-AWS (Mapzen)"
+          }
+        }
+      }
+    },
+    "Fine elevation in France" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "גובה מפורט בצרפת"
+          }
+        }
+      }
+    },
+    "Forecast, archive, marine and air-quality data" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "נתוני תחזית, ארכיון, ים ואיכות אוויר"
+          }
+        }
+      }
+    },
+    "GFS and GEFS forecasts, and the GEFS aerosol forecast from NOAA AOML" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תחזיות GFS ו-GEFS, ותחזית האירוסולים של GEFS מ-NOAA AOML"
+          }
+        }
+      }
+    },
     "Halacha Yomi: " : {
       "extractionState" : "manual",
       "localizations" : {
@@ -256,6 +399,39 @@
         }
       }
     },
+    "How bright the night sky is, for nightfall by the haze" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "בהירות שמי הלילה, לצאת הכוכבים לפי האובך"
+          }
+        }
+      }
+    },
+    "Land cover, to tell forest and buildings from the ground" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "כיסוי הקרקע, להבחנה בין יער ובניינים לבין הקרקע"
+          }
+        }
+      }
+    },
+    "Light Pollution & Sky" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "זיהום אור ושמיים"
+          }
+        }
+      }
+    },
     "Move the time Shabbat ends by degrees (Luach Amudei Horaah) by the haze of the evening: later on hazy evenings, earlier on clear ones, by at most 15 minutes. Haze data by Open-Meteo.com." : {
       "localizations" : {
         "he" : {
@@ -272,6 +448,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "כעת לפי ברירת המחדל."
+          }
+        }
+      }
+    },
+    "Past weather for the climate normals, via Open-Meteo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מזג אוויר עבר לנורמות האקלים, דרך Open-Meteo"
+          }
+        }
+      }
+    },
+    "Place search (Nominatim) and boundaries (Geofabrik extract)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "חיפוש מקומות (Nominatim) וגבולות (תמצית Geofabrik)"
+          }
+        }
+      }
+    },
+    "Place search and elevation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "חיפוש מקומות וגובה"
+          }
+        }
+      }
+    },
+    "Places & Boundaries" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מקומות וגבולות"
           }
         }
       }
@@ -326,12 +546,111 @@
     "%@ " : {
 
     },
+    "Ramon Crater sky readings" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מדידות השמיים במכתש רמון"
+          }
+        }
+      }
+    },
+    "Sky brightness readings" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מדידות בהירות השמיים"
+          }
+        }
+      }
+    },
     "Terrain (visible sunrise)" : {
       "localizations" : {
         "he" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "פני השטח (הנץ הנראה)"
+          }
+        }
+      }
+    },
+    "Terrain horizons, visible sunrise, the air along the Sun's path and the haze calibration" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אופקי פני השטח, הנץ הנראה, האוויר לאורך מסלול השמש וכיול האובך"
+          }
+        }
+      }
+    },
+    "The areas that share one visible sunrise" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "האזורים החולקים זמן נץ נראה אחד"
+          }
+        }
+      }
+    },
+    "The growth of skyglow, and the average sky against the zenith" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "גידול זוהר השמיים, והשמיים הממוצעים לעומת הזניט"
+          }
+        }
+      }
+    },
+    "The national weather models Open-Meteo serves" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מודלי מזג האוויר הלאומיים ש-Open-Meteo מגיש"
+          }
+        }
+      }
+    },
+    "The visible sunrise research the server is built on, the Jerusalem 10 m terrain model and observed sunrises" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "המחקר על הנץ הנראה שעליו בנוי השרת, מודל פני השטח של ירושלים ברזולוציה של 10 מטר, ותצפיות זריחה"
+          }
+        }
+      }
+    },
+    "The weather, terrain and haze zmanim are computed from these sources. Thank you to each of them." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "זמני מזג האוויר, פני השטח והאובך מחושבים מהמקורות הבאים. תודה לכל אחד מהם."
+          }
+        }
+      }
+    },
+    "US forecast grids and climate normals" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "רשתות תחזית ונורמות אקלים בארצות הברית"
           }
         }
       }
@@ -356,6 +675,17 @@
         }
       }
     },
+    "Weather & Atmosphere" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מזג אוויר ואטמוספירה"
+          }
+        }
+      }
+    },
     "Weather, Terrain & Haze" : {
       "localizations" : {
         "he" : {
@@ -372,6 +702,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "הגדרה זו נבחרה על ידך."
+          }
+        }
+      }
+    },
+    "Zmanim Server" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שרת הזמנים"
           }
         }
       }
