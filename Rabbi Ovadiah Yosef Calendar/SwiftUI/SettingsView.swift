@@ -17,6 +17,7 @@ struct SettingsView: View {
     @AppStorage("birkat_halevana_notifications", store: defaults) private var birkatHalevanaNotifications: Bool = false
     @AppStorage("showSeconds", store: defaults) private var showSeconds: Bool = false
     @AppStorage("alwaysShowRT", store: defaults) private var alwaysShowRT: Bool = false
+    @AppStorage("showZmanDialogs", store: defaults) private var showZmanDialogs: Bool = true
     @AppStorage("keepMainScreenOn", store: defaults) private var keepMainScreenOn: Bool = false
     @AppStorage("keepSiddurScreenOn", store: defaults) private var keepSiddurScreenOn: Bool = false
     @AppStorage("showWhenShabbatChagEnds", store: defaults) private var showWhenShabbatChagEnds: Bool = false
@@ -78,6 +79,7 @@ struct SettingsView: View {
                         if value { showSecondsAlert = true }
                     }
                 Toggle("Show Rabbenu Tam everyday?", isOn: $alwaysShowRT)
+                Toggle("Show zman dialogs?", isOn: $showZmanDialogs)
             } header: {
                 VStack {
                     Text("Zemanim Display").textCase(nil)

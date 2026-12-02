@@ -2137,7 +2137,7 @@ struct ZmanimView: View {
                     }
                 }
                 Button {
-                    if shabbatMode || !defaults.bool(forKey: "showZmanDialogs") {
+                    if shabbatMode || !(defaults.object(forKey: "showZmanDialogs") as? Bool ?? true) {
                         return //do not show the dialogs
                     }
                     if zmanEntry.type == .misheyakir60Zman && !zmanimList.contains(where: { $0.type == .misheyakir66Zman }) {
