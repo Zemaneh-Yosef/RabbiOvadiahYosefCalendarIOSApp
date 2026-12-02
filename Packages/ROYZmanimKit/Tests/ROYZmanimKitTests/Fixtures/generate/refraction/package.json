@@ -1,0 +1,7 @@
+{
+	"name": "roy-zmanim-kit-goldens",
+	"private": true,
+	"type": "module",
+	"description": "Runs the website's loadRefraction over recorded responses with a frozen clock and writes golden JSON for the Swift tests.",
+	"dependencies": { "temporal-polyfill": "1.0.8", "fake-indexeddb": "6.0.0" }
+}
