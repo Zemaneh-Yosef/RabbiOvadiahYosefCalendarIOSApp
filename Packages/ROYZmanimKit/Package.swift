@@ -11,6 +11,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "ROYZmanimKit", dependencies: ["KosherSwift"], resources: [.process("Resources")]),
-        .testTarget(name: "ROYZmanimKitTests", dependencies: ["ROYZmanimKit"], resources: [.copy("Fixtures")]),
+        .testTarget(name: "ROYZmanimKitTests", dependencies: ["ROYZmanimKit"], exclude: ["Fixtures/generate"],
+                    resources: [.copy("Fixtures")]),
     ]
 )
