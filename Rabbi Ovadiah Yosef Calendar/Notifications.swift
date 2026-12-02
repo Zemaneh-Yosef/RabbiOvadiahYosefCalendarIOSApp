@@ -64,6 +64,7 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
     private var completions: [() -> Void] = []
     private var runIsAboutToStart = false
     private var waitingForElevation = false
+    private var deviceLocationShortName: (fullName: String, shortName: String)?
     static let combineRequestsWindow: TimeInterval = 2
 
     /// The last day the notifications were set, shared by the app, the widgets and the background refresh (app group).
@@ -793,6 +794,7 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
                     // If the name lookup failed, reuse the saved name when we are still in the same place.
                     let elevationName = fullName ?? Self.savedDeviceLocationName(near: location) ?? ""
                     Self.saveLastDeviceLocation(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude, timeZone: TimeZone.current, name: elevationName)
+                    deviceLocationShortName = (elevationName, shortName ?? elevationName)
                     scheduleForCurrentLocation(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude, timeZone: TimeZone.current,
                                                locationName: shortName ?? elevationName, elevationName: elevationName)
                 }
@@ -807,7 +809,8 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
             finishSettingNotifications(scheduled: false)
             return
         }
-        scheduleForCurrentLocation(latitude: saved.latitude, longitude: saved.longitude, timeZone: saved.timeZone, locationName: saved.name, elevationName: saved.name)
+        let locationName = currentRun.onlyForElevation && deviceLocationShortName?.fullName == saved.name ? deviceLocationShortName?.shortName ?? saved.name : saved.name
+        scheduleForCurrentLocation(latitude: saved.latitude, longitude: saved.longitude, timeZone: saved.timeZone, locationName: locationName, elevationName: saved.name)
     }
 
     /// Runs on the work queue: sets up the calendars for the device location and schedules everything.
