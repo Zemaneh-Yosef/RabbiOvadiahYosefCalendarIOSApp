@@ -816,16 +816,16 @@ func getZmanimCalendarWithLocation(completion: @escaping (ComprehensiveZmanimCal
         }
         return
     }
-    if defaults.object(forKey: "elevation" + locationName) != nil {//if we have been here before, use the elevation saved for this location
+    let hadNoName = locationName.isEmpty
+    if hadNoName {
+        locationName = "Lat: " + String(lat) + " Long: " + String(long)
+    }
+    if hadNoName && defaults.bool(forKey: "setElevationToLastKnownLocation") {
+        elevation = defaults.double(forKey: "elevation" + (defaults.string(forKey: "lastKnownLocation") ?? ""))
+    } else if defaults.object(forKey: "elevation" + locationName) != nil {//if we have been here before, use the elevation saved for this location
         elevation = defaults.double(forKey: "elevation" + locationName)
     } else {//we have never been here before, get the elevation from online
             elevation = 0//undo any previous values
-    }
-    if locationName.isEmpty {
-        locationName = "Lat: " + String(lat) + " Long: " + String(long)
-        if defaults.bool(forKey: "setElevationToLastKnownLocation") {
-            elevation = defaults.double(forKey: "elevation" + (defaults.string(forKey: "lastKnownLocation") ?? ""))
-        }
     }
     completion(ComprehensiveZmanimCalendar(location: GeoLocation(locationName: locationName, latitude: lat, longitude: long, elevation: elevation, timeZone: timezone.corrected())))
 }
@@ -834,14 +834,14 @@ func getZmanimCalendarWithLocation(completion: @escaping (ComprehensiveZmanimCal
 private func watchCalendar(locationName: String, lat: Double, long: Double, timezone: TimeZone) -> ComprehensiveZmanimCalendar {
     var locationName = locationName
     var elevation = 0.0
-    if defaults.object(forKey: "elevation" + locationName) != nil {//if we have been here before, use the elevation saved for this location
-        elevation = defaults.double(forKey: "elevation" + locationName)
-    }
-    if locationName.isEmpty {
+    let hadNoName = locationName.isEmpty
+    if hadNoName {
         locationName = "Lat: " + String(lat) + " Long: " + String(long)
-        if defaults.bool(forKey: "setElevationToLastKnownLocation") {
-            elevation = defaults.double(forKey: "elevation" + (defaults.string(forKey: "lastKnownLocation") ?? ""))
-        }
+    }
+    if hadNoName && defaults.bool(forKey: "setElevationToLastKnownLocation") {
+        elevation = defaults.double(forKey: "elevation" + (defaults.string(forKey: "lastKnownLocation") ?? ""))
+    } else if defaults.object(forKey: "elevation" + locationName) != nil {//if we have been here before, use the elevation saved for this location
+        elevation = defaults.double(forKey: "elevation" + locationName)
     }
     return ComprehensiveZmanimCalendar(location: GeoLocation(locationName: locationName, latitude: lat, longitude: long, elevation: elevation, timeZone: timezone.corrected()))
 }

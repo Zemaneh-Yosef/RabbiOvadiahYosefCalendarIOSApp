@@ -780,6 +780,13 @@ struct ZmanimView: View {
     }
     
     func resolveElevation() {
+        if locationName.isEmpty {
+            locationName = "Lat: " + String(lat) + " Long: " + String(long)
+            if defaults.bool(forKey: "setElevationToLastKnownLocation") {
+                self.elevation = self.defaults.double(forKey: "elevation" + (defaults.string(forKey: "lastKnownLocation") ?? ""))
+                return
+            }
+        }
         if self.defaults.object(forKey: "elevation" + self.locationName) != nil {//if we have been here before, use the elevation saved for this location
             if self.defaults.bool(forKey: "useElevation") {
                 self.elevation = self.defaults.double(forKey: "elevation" + self.locationName)
@@ -791,12 +798,6 @@ struct ZmanimView: View {
                 self.getElevationFromOnline()
             } else {
                 self.elevation = 0//undo any previous values
-            }
-        }
-        if locationName.isEmpty {
-            locationName = "Lat: " + String(lat) + " Long: " + String(long)
-            if defaults.bool(forKey: "setElevationToLastKnownLocation") {
-                self.elevation = self.defaults.double(forKey: "elevation" + (defaults.string(forKey: "lastKnownLocation") ?? ""))
             }
         }
     }
