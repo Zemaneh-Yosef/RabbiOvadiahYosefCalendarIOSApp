@@ -206,11 +206,31 @@ struct ZmanEntryInfoView: View {
                 await activity.end(nil, dismissalPolicy: .immediate)
             }
         }
-        _ = try? Activity<Rabbi_Ovadiah_Yosef_Calendar_WidgetAttributes>.request(
+        let activity = try? Activity<Rabbi_Ovadiah_Yosef_Calendar_WidgetAttributes>.request(
             attributes: attributes,
             content: ActivityContent(state: contentState, staleDate: endTime),
             pushType: nil
         )
+        guard let activity else { return }
+        Task {
+            try? await Task.sleep(nanoseconds: UInt64(max(0, endTime.timeIntervalSinceNow) * 1_000_000_000))
+            await Self.end(activity)
+        }
+    }
+
+    @available(iOS 16.2, *)
+    static func endPassedLiveActivities() {
+        Task {
+            for activity in Activity<Rabbi_Ovadiah_Yosef_Calendar_WidgetAttributes>.activities where activity.activityState == .active && activity.content.state.endTime <= Date() {
+                await end(activity)
+            }
+        }
+    }
+
+    @available(iOS 16.2, *)
+    private static func end(_ activity: Activity<Rabbi_Ovadiah_Yosef_Calendar_WidgetAttributes>) async {
+        let endTime = activity.content.state.endTime
+        await activity.end(nil, dismissalPolicy: .after(max(endTime, Date()).addingTimeInterval(15 * 60)))
     }
 }
 
