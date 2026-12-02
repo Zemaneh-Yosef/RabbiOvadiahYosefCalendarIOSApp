@@ -339,6 +339,12 @@ public struct AreaInfo: Codable, Sendable, Hashable {
     public var bbox: [Double]
     public var radiusKm: Double?
     public var polygons: [[[Double]]]?
+
+    public init(id: String, name: String, kind: String? = nil, level: Double? = nil, source: String? = nil, places: [String]? = nil,
+                bbox: [Double], radiusKm: Double? = nil, polygons: [[[Double]]]? = nil) {
+        self.id = id; self.name = name; self.kind = kind; self.level = level; self.source = source; self.places = places
+        self.bbox = bbox; self.radiusKm = radiusKm; self.polygons = polygons
+    }
 }
 
 /// One direction of the composite moon horizon (horizon-client.js MoonHorizonEntry).
@@ -348,6 +354,10 @@ public struct MoonHorizonEntry: Codable, Sendable, Hashable {
     public var heightM: Double
     public var observerM: Double
     public var tiltDeg: Double
+
+    public init(azimuthDeg: Double, distanceKm: Double, heightM: Double, observerM: Double, tiltDeg: Double) {
+        self.azimuthDeg = azimuthDeg; self.distanceKm = distanceKm; self.heightM = heightM; self.observerM = observerM; self.tiltDeg = tiltDeg
+    }
 }
 
 /// The composite moonrise / moonset horizon (horizon-client.js MoonHorizon).
@@ -359,6 +369,12 @@ public struct MoonHorizon: Codable, Sendable, Hashable {
     public var spotsUsed: Double?
     public var moonrise: [MoonHorizonEntry]?
     public var moonset: [MoonHorizonEntry]?
+
+    public init(lat: Double, lon: Double, percentile: Double? = nil, spots: Double? = nil, spotsUsed: Double? = nil,
+                moonrise: [MoonHorizonEntry]? = nil, moonset: [MoonHorizonEntry]? = nil) {
+        self.lat = lat; self.lon = lon; self.percentile = percentile; self.spots = spots; self.spotsUsed = spotsUsed
+        self.moonrise = moonrise; self.moonset = moonset
+    }
 }
 
 /// What the server's /v1/horizon returns (JS HorizonSet / refraction-snapshot.js Horizon): mode 'point' (the
