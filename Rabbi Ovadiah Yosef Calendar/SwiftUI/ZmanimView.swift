@@ -2787,6 +2787,9 @@ struct ZmanimView: View {
             switch newPhase {
             case .active:
                 refreshIfUserWasAway() // coming back to the app, like Android's onResume
+                if #available(iOS 16.2, *) {
+                    ZmanEntryInfoView.endPassedLiveActivities()
+                }
             case .background:
                 GlobalStruct.lastTimeUserWasInApp = Date()
             default:

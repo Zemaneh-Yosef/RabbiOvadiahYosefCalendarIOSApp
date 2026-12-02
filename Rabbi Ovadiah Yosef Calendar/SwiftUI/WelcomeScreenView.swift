@@ -83,12 +83,6 @@ struct WelcomeScreenView: View {
                     .matchedGeometryEffect(id: "buttonBG", in: animationNamespace)
                     .ignoresSafeArea()
                     .transition(.identity)
-                    .onAppear {
-                        // Delay navigation until animation completes
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                            navigate = true
-                        }
-                    }
             }
 
             // Navigation
@@ -97,6 +91,10 @@ struct WelcomeScreenView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear {
+            isAnimating = false
+            navigate = false
+        }
         .background {
             // Kept out of the layout so the wide photo can't stretch the content past the screen edges.
             Color.clear
@@ -128,6 +126,10 @@ struct WelcomeScreenView: View {
     func startTransition() {
         withAnimation {
             isAnimating = true
+        }
+        // Delay navigation until animation completes
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            navigate = true
         }
     }
 }
