@@ -14,6 +14,7 @@ struct LimudimView: View {
     @State var hiloulot: [ZmanListEntry] = []
     
     @State var userChosenDate: Date = GlobalStruct.userChosenDate
+    @Environment(\.scenePhase) private var scenePhase
     @State var datePickerIsVisible = false
     @State var hebrewDatePickerIsVisible = false
     
@@ -486,6 +487,15 @@ struct LimudimView: View {
         .onAppear {
             userChosenDate = GlobalStruct.userChosenDate
             syncCalendarDates()
+        }
+        .onChange(of: scenePhase) { newPhase in
+            if newPhase == .active {
+                _ = GlobalStruct.resetChosenDateIfUserWasAway()
+                userChosenDate = GlobalStruct.userChosenDate
+                syncCalendarDates()
+            } else if newPhase == .background {
+                GlobalStruct.lastTimeUserWasInApp = Date()
+            }
         }
         .sheet(item: $hilulaInfoRequest, onDismiss: nil) { request in
             LimudEntryInfoView(entryTitle: request.title,

@@ -16,5 +16,17 @@ struct GlobalStruct {
     static var meEyinShaloshChoices = ""
     static var siyumChoices = Array<String>()
     static var userChosenDate = Date()
+    static var lastTimeUserWasInApp = Date()
     static var tehilimToScrollTo = 1
+
+    static func resetChosenDateIfUserWasAway() -> Bool {
+        let now = Date()
+        let wasAway = !Calendar.current.isDate(lastTimeUserWasInApp, inSameDayAs: now) || now.timeIntervalSince(lastTimeUserWasInApp) > 2 * 60 * 60
+        lastTimeUserWasInApp = now
+        if wasAway {
+            userChosenDate = now
+            jewishCalendar.workingDate = now
+        }
+        return wasAway
+    }
 }

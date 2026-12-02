@@ -103,8 +103,8 @@ class SiddurViewController: UIViewController, CLLocationManagerDelegate, WKNavig
     """
     
     public static var hideBackButton = false
+    private var idleTimerWasDisabled = false
     @IBAction func back(_ sender: UIButton) {
-        UIApplication.shared.isIdleTimerDisabled = !defaults.bool(forKey: "keepMainScreenOn")
         super.dismiss(animated: true)
     }
     @IBOutlet weak var back: UIButton!
@@ -306,7 +306,6 @@ class SiddurViewController: UIViewController, CLLocationManagerDelegate, WKNavig
         webView.loadHTMLString(webstring, baseURL: baseURL)
         slider.value = defaults.float(forKey: "textSize")
         defaults.bool(forKey: "JustifyText") ? justify.setImage(.init(systemName: "text.justify"), for: .normal) : justify.setImage(.init(systemName: "text.alignright"), for: .normal)
-        UIApplication.shared.isIdleTimerDisabled = defaults.bool(forKey: "keepSiddurScreenOn")
     }
     
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -335,6 +334,17 @@ class SiddurViewController: UIViewController, CLLocationManagerDelegate, WKNavig
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         updateScrollIndicator()
+        if presentedViewController == nil {
+            idleTimerWasDisabled = UIApplication.shared.isIdleTimerDisabled
+        }
+        UIApplication.shared.isIdleTimerDisabled = defaults.bool(forKey: "keepSiddurScreenOn")
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        if presentedViewController == nil {
+            UIApplication.shared.isIdleTimerDisabled = idleTimerWasDisabled
+        }
     }
     
     // Listen for Dark Mode / Light Mode changes

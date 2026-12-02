@@ -23,7 +23,6 @@ struct ZmanimView: View {
     @State var shabbatMode: Bool = false
     @State var useElevation: Bool = false
     @State var userChosenDate: Date = Date()
-    @State var lastTimeUserWasInApp: Date = Date()
     @State var nextUpcomingZman: Date? = nil
     @State private var zmanimCalendar: ComprehensiveZmanimCalendar = ComprehensiveZmanimCalendar()
     @State var jewishCalendar: JewishCalendar = JewishCalendar()
@@ -67,15 +66,19 @@ struct ZmanimView: View {
     
     func startShabbatMode() {
         userChosenDate = Date()
+        GlobalStruct.userChosenDate = userChosenDate
         syncCalendarDates()
         updateZmanimList()
         isBannerHidden = false
         scheduleTimer()//to update zmanim at 12AM
         autoScroller.start()
+        UIApplication.shared.isIdleTimerDisabled = true
     }
 
     func endShabbatMode() {
         autoScroller.stop()
+        timerForShabbatMode = .init(upstream: .init(interval: .greatestFiniteMagnitude, runLoop: .current, mode: .default))
+        UIApplication.shared.isIdleTimerDisabled = defaults.bool(forKey: "keepMainScreenOn")
         updateZmanimList()
     }
     
@@ -710,6 +713,7 @@ struct ZmanimView: View {
     /// How long to wait before asking for the device location again after it failed.
     static let locationRetryDelay: TimeInterval = 30
     private static var locationRetryPending = false
+    private static var lastLocationName: String?
 
     func getUserLocation() {
         // Until the device location comes in (or if it never does), show the last device location we found instead of
@@ -749,6 +753,7 @@ struct ZmanimView: View {
                     zmanimCalendar.geoLocation.elevation = self.elevation
                     jewishCalendar = JewishCalendar(workingDate: Date(), timezone: timezone, inIsrael: defaults.bool(forKey: "inIsrael"), useModernHolidays: true)
                     GlobalStruct.jewishCalendar = jewishCalendar
+                    resetDateIfLocationChanged()
                     userChosenDate = GlobalStruct.userChosenDate
                     syncCalendarDates()
                     setNextUpcomingZman()
@@ -860,6 +865,7 @@ struct ZmanimView: View {
             self.defaults.set(self.elevation, forKey: "elevation" + self.locationName)
             self.recreateZmanimCalendar()
             self.jewishCalendar = JewishCalendar(workingDate: Date(), timezone: self.timezone, inIsrael: self.defaults.bool(forKey: "inIsrael"), useModernHolidays: true)
+            self.syncCalendarDates()
             self.setNextUpcomingZman()
             self.updateZmanimList()
             self.sessionManager.sendSettings(locationName: self.locationName, jewishYear: self.jewishCalendar.getJewishYear())
@@ -886,10 +892,17 @@ struct ZmanimView: View {
                 getUserLocation()
             }
         }
-        userChosenDate = Date()
+        userChosenDate = GlobalStruct.userChosenDate
         syncCalendarDates()
         updateZmanimList()
         checkIfUserIsInIsrael()
+    }
+
+    func resetDateIfLocationChanged() {
+        if let lastLocationName = Self.lastLocationName, lastLocationName != locationName, !(lastLocationName.hasPrefix("Lat: ") && locationName.hasPrefix("Lat: ")) {
+            GlobalStruct.userChosenDate = Date()
+        }
+        Self.lastLocationName = locationName
     }
     
     func setLocation(defaultsLN:String, defaultsLat:String, defaultsLong:String, defaultsTimezone:String) {
@@ -897,10 +910,13 @@ struct ZmanimView: View {
         lat = defaults.double(forKey: defaultsLat)
         long = defaults.double(forKey: defaultsLong)
         resolveElevation()
+        resetDateIfLocationChanged()
+        userChosenDate = GlobalStruct.userChosenDate
         timezone = TimeZone(identifier: defaults.string(forKey: defaultsTimezone) ?? TimeZone.current.identifier) ?? TimeZone.current
         recreateZmanimCalendar()
         jewishCalendar = JewishCalendar(workingDate: Date(), timezone: timezone, inIsrael: defaults.bool(forKey: "inIsrael"), useModernHolidays: true)
         GlobalStruct.jewishCalendar = jewishCalendar
+        syncCalendarDates()
         setNextUpcomingZman()
         updateZmanimList()
         NotificationManager.instance.requestAuthorization()
@@ -2124,7 +2140,7 @@ struct ZmanimView: View {
                     }
                 }
                 Button {
-                    if shabbatMode || !defaults.bool(forKey: "showZmanDialogs") {
+                    if shabbatMode || !(defaults.object(forKey: "showZmanDialogs") as? Bool ?? true) {
                         return //do not show the dialogs
                     }
                     if zmanEntry.type == .misheyakir60Zman && !zmanimList.contains(where: { $0.type == .misheyakir66Zman }) {
@@ -2165,6 +2181,7 @@ struct ZmanimView: View {
                 .background(ScrollViewFinder { autoScroller.scrollView = $0 })// lets Shabbat mode scroll the list
             }
             .listStyle(.plain)
+            .id(forceUpdate)
             .sheet(item: $zmanInfoRequest, onDismiss: runPendingZmanInfoAction) { request in
                 ZmanEntryInfoView(
                     type: request.type,
@@ -2178,7 +2195,6 @@ struct ZmanimView: View {
                     pendingZmanInfoAction = action
                 }
             }
-            .id(forceUpdate)
             .refreshable {
                 GlobalStruct.userChosenDate = Date()
                 refreshTable()
@@ -2212,6 +2228,7 @@ struct ZmanimView: View {
                 guard shabbatMode else { return }
                 scheduleTimer()
                 isFirstTimeForShabbatBanner = false
+                GlobalStruct.userChosenDate = Date()
                 refreshTable()
             }
         }
@@ -2577,13 +2594,13 @@ struct ZmanimView: View {
     /// Same as the Android app: fully refresh (location, today's date, notifications) only if the user was away for
     /// more than two hours or the day changed. Otherwise just redraw the list.
     func refreshIfUserWasAway() {
-        let awayFor = Date().timeIntervalSince(lastTimeUserWasInApp)
-        if !Calendar.current.isDate(lastTimeUserWasInApp, inSameDayAs: Date()) || awayFor > 2 * 60 * 60 {
+        if GlobalStruct.resetChosenDateIfUserWasAway() {
             refreshTable()
         } else {
+            userChosenDate = GlobalStruct.userChosenDate
+            syncCalendarDates()
             updateZmanimList()
         }
-        lastTimeUserWasInApp = Date()
     }
 
     fileprivate func updateDate(_ seconds: TimeInterval) {
@@ -2667,9 +2684,6 @@ struct ZmanimView: View {
                     .environment(\.isEnabled, true)
             }
         }
-        .onReceive(timerForShabbatMode) { _ in
-            refreshTable()
-        }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("elevation"))) { notification in
             if let value = notification.object as? String,
                let doubleValue = Double(value) {
@@ -2681,7 +2695,7 @@ struct ZmanimView: View {
             }
         }
         .onAppear {
-            UIApplication.shared.isIdleTimerDisabled = defaults.bool(forKey: "keepMainScreenOn")
+            UIApplication.shared.isIdleTimerDisabled = defaults.bool(forKey: "keepMainScreenOn") || shabbatMode
             if !defaults.bool(forKey: "isSetup") {
                 defaults.set(true, forKey: "showZmanDialogs")
                 setNotificationsDefaults()
@@ -2766,12 +2780,15 @@ struct ZmanimView: View {
             createBackgroundThreadForNextUpcomingZman()
             refreshIfUserWasAway()
         }
+        .onDisappear {
+            timerForNextZman?.invalidate()
+        }
         .onChange(of: scenePhase) { newPhase in
             switch newPhase {
             case .active:
                 refreshIfUserWasAway() // coming back to the app, like Android's onResume
             case .background:
-                lastTimeUserWasInApp = Date()
+                GlobalStruct.lastTimeUserWasInApp = Date()
             default:
                 break
             }
