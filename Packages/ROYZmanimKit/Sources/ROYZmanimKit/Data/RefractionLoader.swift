@@ -206,14 +206,14 @@ public final class RefractionLoader: @unchecked Sendable {
     // ── climate envelope ──
 
     func loadClimateEnvelope(_ lat: Double, _ lon: Double) async -> String? {
-        let key = RefractionStore.climateKey(DataClimateEnvelopes.cellId(lat, lon))
-        if let st = store.readJSON(key), DataClimateEnvelopes.isEnvelope(st["envelope"]), let e = try? st["envelope"]!.decode(ClimateEnvelope.self) {
-            DataClimateEnvelopes.shared.set(e)
+        let key = RefractionStore.climateKey(ClimateEnvelopeStore.cellId(lat, lon))
+        if let st = store.readJSON(key), ClimateEnvelopeStore.isEnvelope(st["envelope"]), let e = try? st["envelope"]!.decode(ClimateEnvelope.self) {
+            ClimateEnvelopeStore.shared.set(e)
             if env.now() - (st["fetchedAt"]?.number ?? 0) < Self.climateMaxAgeMs { return nil }
         }
         do {
             guard let (e, raw) = try await ServerClients.climateEnvelope(env, lat: lat, lon: lon) else { return nil }
-            DataClimateEnvelopes.shared.set(e)
+            ClimateEnvelopeStore.shared.set(e)
             store.writeReference(key, JSONValue.object(["fetchedAt": .number(env.now()), "envelope": raw]).data())
             return nil
         } catch { return "climate envelope: \(messageOf(error))" }

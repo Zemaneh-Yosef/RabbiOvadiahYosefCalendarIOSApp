@@ -55,8 +55,8 @@ final class DataLayerTests: XCTestCase {
         XCTAssertEqual(ModelRuns.forecastDomains(40.08, -74.21).map(\.domain), ["ncep_hrrr_conus", "ncep_gfs013", "ncep_gfs025"])
         XCTAssertEqual(ModelRuns.forecastDomains(51.57, -0.073).map(\.domain), ["dwd_icon", "dwd_icon_eu", "dwd_icon_d2", "ncep_gfs013", "ncep_gfs025"])
         XCTAssertEqual(ModelRuns.hazeDomains(31.78, 35.22).map(\.domain), ["cams_global", "cams_europe"])
-        XCTAssertEqual(DataClimateEnvelopes.cellId(31.78, 35.22), "30,35")
-        XCTAssertEqual(DataClimateEnvelopes.cellId(-33.9, 151.26), "-35,150")
+        XCTAssertEqual(ClimateEnvelopeStore.cellId(31.78, 35.22), "30,35")
+        XCTAssertEqual(ClimateEnvelopeStore.cellId(-33.9, 151.26), "-35,150")
     }
 
     // ── the three switches ──

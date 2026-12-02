@@ -117,9 +117,9 @@ enum PointForecasts {
             throw DataError.message("unexpected temperature unit \(u)")
         }
         let times = h["time"]!.numbers
-        let temps = DataGuard.cleanSeries(hourlySeries(times, h["temperature_2m"]?.numbers ?? []), .temperature)
-        let press = DataGuard.cleanSeries(hourlySeries(times, h["surface_pressure"]?.numbers ?? []), .pressure)
-        let dews = humidity ? DataGuard.cleanSeries(hourlySeries(times, h["dew_point_2m"]?.numbers ?? []), .dew) : []
+        let temps = DataGuard.cleanSeries(hourlySeries(times, h["temperature_2m"]?.numbers ?? []), .temperature, source: "Open-Meteo forecast")
+        let press = DataGuard.cleanSeries(hourlySeries(times, h["surface_pressure"]?.numbers ?? []), .pressure, source: "Open-Meteo forecast")
+        let dews = humidity ? DataGuard.cleanSeries(hourlySeries(times, h["dew_point_2m"]?.numbers ?? []), .dew, source: "Open-Meteo forecast") : []
         if temps.isEmpty { throw DataError.message("Open-Meteo returned no temperatures") }
         return SingleForecast(temps: temps, press: press, dews: dews, elevationM: j["elevation"]?.number, lat: lat, lon: lon)
     }
@@ -133,7 +133,7 @@ enum PointForecasts {
             + "&start_date=\(startYear)-01-01&end_date=\(endYear)-12-31&hourly=temperature_2m\(humidity ? ",dew_point_2m" : "")&timeformat=unixtime&timezone=GMT"
         let j = try await env.openMeteoJSON(url, timeout: timeout)
         let times = j["hourly"]?["time"]?.numbers ?? []
-        let series = DataGuard.cleanSeries(hourlySeries(times, j["hourly"]?["temperature_2m"]?.numbers ?? []), .temperature)
+        let series = DataGuard.cleanSeries(hourlySeries(times, j["hourly"]?["temperature_2m"]?.numbers ?? []), .temperature, source: "Open-Meteo archive")
         if series.count < 24 * 300 { throw DataError.message("Open-Meteo archive returned too little data") }
         // the event times are the same for both series: computed once
         var eventTimes: [(Int, SolarEvent, Double)] = []
@@ -164,7 +164,7 @@ enum PointForecasts {
                                  source: "Open-Meteo archive (ECMWF ERA5)")
         if let la = j["latitude"]?.number, let lo = j["longitude"]?.number { out.cell = [la, lo] }
         if humidity {
-            let dew = monthly(DataGuard.cleanSeries(hourlySeries(times, j["hourly"]?["dew_point_2m"]?.numbers ?? []), .dew))
+            let dew = monthly(DataGuard.cleanSeries(hourlySeries(times, j["hourly"]?["dew_point_2m"]?.numbers ?? []), .dew, source: "Open-Meteo archive"))
             if (dew.sunrise + dew.sunset).allSatisfy({ $0.isFinite }) { out.sunriseDewC = dew.sunrise; out.sunsetDewC = dew.sunset }
         }
         return out
@@ -193,7 +193,7 @@ enum PointForecasts {
         }
         // stable sort by start
         series = series.enumerated().sorted { $0.element.start < $1.element.start || ($0.element.start == $1.element.start && $0.offset < $1.offset) }.map { $0.element }
-        return DataGuard.cleanSeries(series, .temperature)
+        return DataGuard.cleanSeries(series, .temperature, source: "NWS forecast")
     }
 
     struct NwsForecast {
