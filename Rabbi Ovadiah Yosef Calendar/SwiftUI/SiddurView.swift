@@ -26,7 +26,11 @@ struct SiddurView: View {
         let zmanimCalendar = ComprehensiveZmanimCalendar(location: GlobalStruct.geoLocation)
         zmanimCalendar.astronomicalCalculator = SPACalculator()
         zmanimCalendar.workingDate = GlobalStruct.jewishCalendar.workingDate
-        fontName = defaults.string(forKey: "fontName") ?? "Guttman Keren"
+        switch defaults.string(forKey: "fontName") ?? "Guttman Keren" {
+        case "Guttman Keren": fontName = "KerenSofer"
+        case "Taamey D": fontName = "FrankSofer"
+        case let other: fontName = other
+        }
         self.prayer = prayer
         switch prayer {
         case "Selichot":
