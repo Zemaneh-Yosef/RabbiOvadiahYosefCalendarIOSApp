@@ -33,6 +33,10 @@ struct SettingsView: View {
     @AppStorage("ShowElevatedSunrise", store: defaults) private var showElevatedSunrise: Bool = false
     @AppStorage("ShowLeapYear", store: defaults) private var showLeapYear: Bool = false
     @AppStorage("ShowDST", store: defaults) private var showDST: Bool = false
+    // The weather / terrain / haze switches: same keys and defaults (on) as Android, read through ZmanimDataSwitch
+    @AppStorage(ZmanimDataSwitch.useRefractionData, store: defaults) private var useRefractionData: Bool = ZmanimDataSwitch.defaultValue
+    @AppStorage(ZmanimDataSwitch.useTerrainData, store: defaults) private var useTerrainData: Bool = ZmanimDataSwitch.defaultValue
+    @AppStorage(ZmanimDataSwitch.useHazeTzet, store: defaults) private var useHazeTzet: Bool = ZmanimDataSwitch.defaultValue
 
     @State private var showSecondsAlert = false
     @State private var showHaskamotAlert = false
@@ -48,6 +52,38 @@ struct SettingsView: View {
                 VStack {
                     Text("Zemanim Settings").textCase(nil)
                 }
+            }
+            Section {
+                Toggle(isOn: $useRefractionData) {
+                    Label("Weather", systemImage: "cloud.sun")
+                }
+                .onChange(of: useRefractionData) { _ in
+                    NotificationManager.instance.initializeLocationObjectsAndSetNotifications() // the switches move the zmanim the notifications use
+                }
+            } header: {
+                Text("Weather, Terrain & Haze").textCase(nil)
+            } footer: {
+                Text("Compute sunrise and sunset through the actual air of the day (Open-Meteo and the ROYZmanim refraction server). Weather data by Open-Meteo.com.")
+            }
+            Section {
+                Toggle(isOn: $useTerrainData) {
+                    Label("Terrain (visible sunrise)", systemImage: "sunrise")
+                }
+                .onChange(of: useTerrainData) { _ in
+                    NotificationManager.instance.initializeLocationObjectsAndSetNotifications() // the switches move the zmanim the notifications use
+                }
+            } footer: {
+                Text("Compute the visible sunrise over the terrain around you (the ROYZmanim refraction server). Off: the sea-level sunrise.")
+            }
+            Section {
+                Toggle(isOn: $useHazeTzet) {
+                    Label("Haze for Shabbat Ends", systemImage: "sun.haze")
+                }
+                .onChange(of: useHazeTzet) { _ in
+                    NotificationManager.instance.initializeLocationObjectsAndSetNotifications() // the switches move the zmanim the notifications use
+                }
+            } footer: {
+                Text("Move the time Shabbat ends by degrees (Luach Amudei Horaah) by the haze of the evening: later on hazy evenings, earlier on clear ones, by at most 15 minutes. Haze data by Open-Meteo.com.")
             }
             Section {
                 Toggle("Receive daily zemanim notifications", isOn: $zmanimNotifications)

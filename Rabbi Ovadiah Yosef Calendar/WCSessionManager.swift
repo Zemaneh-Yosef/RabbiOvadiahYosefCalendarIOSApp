@@ -67,6 +67,9 @@ class WCSessionManager: NSObject, WCSessionDelegate, ObservableObject {
         for key in boolKeys {
             settings[key] = defaults.bool(forKey: key)
         }
+        settings[ZmanimDataSwitch.useRefractionData] = defaults.useRefractionData // these default to on, so not bool(forKey:)
+        settings[ZmanimDataSwitch.useTerrainData] = defaults.useTerrainData
+        settings[ZmanimDataSwitch.useHazeTzet] = defaults.useHazeTzet
         for key in ["tekufaOpinion", "plagOpinion", "candleLightingOffset", "shabbatOffset", "endOfShabbatOpinion"] where defaults.object(forKey: key) != nil {
             settings[key] = defaults.integer(forKey: key)
         }

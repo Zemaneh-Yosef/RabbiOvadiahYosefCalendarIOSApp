@@ -194,6 +194,26 @@
         }
       }
     },
+    "Compute sunrise and sunset through the actual air of the day (Open-Meteo and the ROYZmanim refraction server). Weather data by Open-Meteo.com." : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "חישוב הזריחה והשקיעה לפי האוויר בפועל של אותו יום (Open-Meteo ושרת השבירה של ROYZmanim). נתוני מזג האוויר מ-Open-Meteo.com."
+          }
+        }
+      }
+    },
+    "Compute the visible sunrise over the terrain around you (the ROYZmanim refraction server). Off: the sea-level sunrise." : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "חישוב הנץ הנראה מעל פני השטח שמסביב (שרת השבירה של ROYZmanim). כבוי: הנץ במישור."
+          }
+        }
+      }
+    },
     "Daily Nasi: " : {
       "extractionState" : "manual",
       "localizations" : {
@@ -212,6 +232,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "הלכה יומי: "
+          }
+        }
+      }
+    },
+    "Haze for Shabbat Ends" : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אובך לזמן צאת השבת"
+          }
+        }
+      }
+    },
+    "Move the time Shabbat ends by degrees (Luach Amudei Horaah) by the haze of the evening: later on hazy evenings, earlier on clear ones, by at most 15 minutes. Haze data by Open-Meteo.com." : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הזזת זמן צאת השבת לפי מעלות (לוח עמודי הוראה) לפי האובך של הערב: מאוחר יותר בערבים עם אובך, מוקדם יותר בערבים צלולים, עד 15 דקות לכל היותר. נתוני האובך מ-Open-Meteo.com."
           }
         }
       }
@@ -265,6 +305,36 @@
     },
     "%@ " : {
 
+    },
+    "Terrain (visible sunrise)" : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פני השטח (הנץ הנראה)"
+          }
+        }
+      }
+    },
+    "Weather" : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מזג אוויר"
+          }
+        }
+      }
+    },
+    "Weather, Terrain & Haze" : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מזג אוויר, פני השטח ואובך"
+          }
+        }
+      }
     },
     "⏱️" : {
       "localizations" : {
