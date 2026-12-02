@@ -194,6 +194,16 @@
         }
       }
     },
+    "By default, elevation is on wherever the base level (the height of the land the horizon lies on) can be loaded; otherwise it is on in Israel and off outside it. Your own choice is always kept, even in Israel." : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "כברירת מחדל, הגובה מופעל בכל מקום שבו ניתן לטעון את מפלס הבסיס (גובה הקרקע שעליה נמצא האופק); אחרת הוא מופעל בארץ ישראל וכבוי מחוצה לה. הבחירה שלך נשמרת תמיד, גם בארץ ישראל."
+          }
+        }
+      }
+    },
     "Compute sunrise and sunset through the actual air of the day (Open-Meteo and the ROYZmanim refraction server). Weather data by Open-Meteo.com." : {
       "localizations" : {
         "he" : {
@@ -252,6 +262,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "הזזת זמן צאת השבת לפי מעלות (לוח עמודי הוראה) לפי האובך של הערב: מאוחר יותר בערבים עם אובך, מוקדם יותר בערבים צלולים, עד 15 דקות לכל היותר. נתוני האובך מ-Open-Meteo.com."
+          }
+        }
+      }
+    },
+    "Now following the default." : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "כעת לפי ברירת המחדל."
           }
         }
       }
@@ -316,6 +336,16 @@
         }
       }
     },
+    "Use the Default" : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שימוש בברירת המחדל"
+          }
+        }
+      }
+    },
     "Weather" : {
       "localizations" : {
         "he" : {
@@ -332,6 +362,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "מזג אוויר, פני השטח ואובך"
+          }
+        }
+      }
+    },
+    "You chose this setting." : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הגדרה זו נבחרה על ידך."
           }
         }
       }

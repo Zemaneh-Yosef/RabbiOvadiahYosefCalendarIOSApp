@@ -83,7 +83,7 @@ struct InIsraelView: View {
     func presentNextView() {
         defaults.set(inIsrael.unsafelyUnwrapped, forKey: "inIsrael")
         defaults.set(!inIsrael.unsafelyUnwrapped, forKey: "LuachAmudeiHoraah")
-        defaults.set(inIsrael.unsafelyUnwrapped, forKey: "useElevation")
+        defaults.applyUseElevationDefault(inIsrael: inIsrael.unsafelyUnwrapped) // a choice the user made themselves is kept
         
         if Locale.isHebrewLocale() {
             defaults.set(true, forKey: "isZmanimInHebrew")

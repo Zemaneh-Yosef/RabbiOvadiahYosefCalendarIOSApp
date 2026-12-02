@@ -37,6 +37,9 @@ struct SettingsView: View {
     @AppStorage(ZmanimDataSwitch.useRefractionData, store: defaults) private var useRefractionData: Bool = ZmanimDataSwitch.defaultValue
     @AppStorage(ZmanimDataSwitch.useTerrainData, store: defaults) private var useTerrainData: Bool = ZmanimDataSwitch.defaultValue
     @AppStorage(ZmanimDataSwitch.useHazeTzet, store: defaults) private var useHazeTzet: Bool = ZmanimDataSwitch.defaultValue
+    // The effective elevation setting; the user's own choice is kept apart from it (see ElevationSetting)
+    @AppStorage(ElevationSetting.effectiveKey, store: defaults) private var useElevation: Bool = false
+    @State private var hasElevationChoice = defaults.useElevationUserChoice != nil
 
     @State private var showSecondsAlert = false
     @State private var showHaskamotAlert = false
@@ -84,6 +87,24 @@ struct SettingsView: View {
                 }
             } footer: {
                 Text("Move the time Shabbat ends by degrees (Luach Amudei Horaah) by the haze of the evening: later on hazy evenings, earlier on clear ones, by at most 15 minutes. Haze data by Open-Meteo.com.")
+            }
+            Section {
+                Toggle(isOn: Binding(get: { useElevation }, set: { newValue in
+                    Self.defaults.setUseElevationByUser(newValue)
+                    elevationSettingChanged()
+                })) {
+                    Label("Use Elevation", systemImage: "arrow.up.and.down")
+                }
+                if hasElevationChoice {
+                    Button("Use the Default") {
+                        Self.defaults.resetUseElevationToDefault()
+                        elevationSettingChanged()
+                    }
+                }
+            } footer: {
+                Text("By default, elevation is on wherever the base level (the height of the land the horizon lies on) can be loaded; otherwise it is on in Israel and off outside it. Your own choice is always kept, even in Israel.")
+                    + Text(" ")
+                    + (hasElevationChoice ? Text("You chose this setting.") : Text("Now following the default."))
             }
             Section {
                 Toggle("Receive daily zemanim notifications", isOn: $zmanimNotifications)
@@ -212,6 +233,14 @@ struct SettingsView: View {
         }
     }
     
+    /// After the user changes elevation here: refresh the switch, the app's copy and the notifications.
+    private func elevationSettingChanged() {
+        hasElevationChoice = Self.defaults.useElevationUserChoice != nil
+        useElevation = Self.defaults.bool(forKey: ElevationSetting.effectiveKey)
+        GlobalStruct.useElevation = useElevation
+        NotificationManager.instance.initializeLocationObjectsAndSetNotifications()
+    }
+
     private func sendEmail() {
         if MFMailComposeViewController.canSendMail() {
             showMailView = true

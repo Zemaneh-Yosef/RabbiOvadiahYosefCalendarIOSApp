@@ -234,13 +234,13 @@ struct GetiOS17PlusUserLocationView: View {
             } else if !Locale.isHebrewLocale() {
                 defaults.set(false, forKey: "inIsrael")
                 defaults.set(true, forKey: "LuachAmudeiHoraah")
-                defaults.set(false, forKey: "useElevation")
+                defaults.applyUseElevationDefault(inIsrael: false) // a choice the user made themselves is kept
                 nextView = .zmanimLanguage
                 confirmPressed = true
             } else {
                 defaults.set(false, forKey: "inIsrael")
                 defaults.set(true, forKey: "LuachAmudeiHoraah")
-                defaults.set(false, forKey: "useElevation")
+                defaults.applyUseElevationDefault(inIsrael: false) // a choice the user made themselves is kept
                 defaults.set(true, forKey: "isZmanimInHebrew")
                 defaults.set(false, forKey: "isZmanimEnglishTranslated")
                 defaults.set(true, forKey: "isSetup")
@@ -686,13 +686,13 @@ struct GetiOS16MinusUserLocationView: View {
             } else if !Locale.isHebrewLocale() {
                 defaults.set(false, forKey: "inIsrael")
                 defaults.set(true, forKey: "LuachAmudeiHoraah")
-                defaults.set(false, forKey: "useElevation")
+                defaults.applyUseElevationDefault(inIsrael: false) // a choice the user made themselves is kept
                 nextView = .zmanimLanguage
                 confirmPressed = true
             } else {
                 defaults.set(false, forKey: "inIsrael")
                 defaults.set(true, forKey: "LuachAmudeiHoraah")
-                defaults.set(false, forKey: "useElevation")
+                defaults.applyUseElevationDefault(inIsrael: false) // a choice the user made themselves is kept
                 defaults.set(true, forKey: "isZmanimInHebrew")
                 defaults.set(false, forKey: "isZmanimEnglishTranslated")
                 defaults.set(true, forKey: "isSetup")

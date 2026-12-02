@@ -1102,7 +1102,7 @@ struct ZmanimView: View {
 //            }
             Button(action: {
                 useElevation.toggle()
-                defaults.set(useElevation, forKey: "useElevation")
+                defaults.setUseElevationByUser(useElevation)
                 GlobalStruct.useElevation = useElevation
                 resolveElevation()
                 recreateZmanimCalendar()
@@ -1177,11 +1177,11 @@ struct ZmanimView: View {
                         Button("Yes".localized()) {
                             self.defaults.set(true, forKey: "inIsrael")
                             self.defaults.set(false, forKey: "LuachAmudeiHoraah")
-                            self.defaults.set(true, forKey: "useElevation")
+                            let useElevation = self.defaults.applyUseElevationDefault(inIsrael: true) // a choice the user made themselves is kept
                             self.jewishCalendar.inIsrael = true
                             GlobalStruct.jewishCalendar.inIsrael = self.jewishCalendar.inIsrael
-                            GlobalStruct.useElevation = true
-                            self.useElevation = true
+                            GlobalStruct.useElevation = useElevation
+                            self.useElevation = useElevation
                             self.resolveElevation()
                             self.recreateZmanimCalendar()
                             self.updateZmanimList()
@@ -1200,9 +1200,9 @@ struct ZmanimView: View {
                             self.jewishCalendar.inIsrael = false
                             GlobalStruct.jewishCalendar.inIsrael = false
                             self.defaults.set(true, forKey: "LuachAmudeiHoraah")
-                            self.defaults.set(false, forKey: "useElevation")
-                            GlobalStruct.useElevation = false
-                            self.useElevation = false
+                            let useElevation = self.defaults.applyUseElevationDefault(inIsrael: false) // a choice the user made themselves is kept
+                            GlobalStruct.useElevation = useElevation
+                            self.useElevation = useElevation
                             self.resolveElevation()
                             self.recreateZmanimCalendar()
                             self.updateZmanimList()
@@ -2654,6 +2654,7 @@ struct ZmanimView: View {
                 defaults.set(true, forKey: "massUpdateCheck")// do not check again
             }
             defaults.removeChaiTablesLeftovers() // visible sunrise no longer comes from downloaded ChaiTables
+            defaults.migrateUseElevationUserChoiceIfNeeded() // after massUpdateCheck, which also wrote the default
             GlobalStruct.useElevation = defaults.bool(forKey: "useElevation")
             useElevation = GlobalStruct.useElevation
             CheckUpdate.shared.showUpdate(withConfirmation: true, isForSwiftUI: true) { needsUpdate, appURL in

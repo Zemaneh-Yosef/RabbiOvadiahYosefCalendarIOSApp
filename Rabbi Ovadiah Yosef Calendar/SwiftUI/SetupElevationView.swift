@@ -176,7 +176,7 @@ struct SetupElevationView: View {
     }
     
     private func setUseElevation(_ useElevation: Bool) {
-        UserDefaults.getMyUserDefaults().set(useElevation, forKey: "useElevation")
+        UserDefaults.getMyUserDefaults().setUseElevationByUser(useElevation) // chosen here by the user
         GlobalStruct.useElevation = useElevation
     }
 
