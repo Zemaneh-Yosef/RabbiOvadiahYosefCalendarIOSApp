@@ -72,11 +72,13 @@ struct ZmanimView: View {
         isBannerHidden = false
         scheduleTimer()//to update zmanim at 12AM
         autoScroller.start()
+        UIApplication.shared.isIdleTimerDisabled = true
     }
 
     func endShabbatMode() {
         autoScroller.stop()
         timerForShabbatMode = .init(upstream: .init(interval: .greatestFiniteMagnitude, runLoop: .current, mode: .default))
+        UIApplication.shared.isIdleTimerDisabled = defaults.bool(forKey: "keepMainScreenOn")
         updateZmanimList()
     }
     
@@ -2690,7 +2692,7 @@ struct ZmanimView: View {
             }
         }
         .onAppear {
-            UIApplication.shared.isIdleTimerDisabled = defaults.bool(forKey: "keepMainScreenOn")
+            UIApplication.shared.isIdleTimerDisabled = defaults.bool(forKey: "keepMainScreenOn") || shabbatMode
             if !defaults.bool(forKey: "isSetup") {
                 defaults.set(true, forKey: "showZmanDialogs")
                 setNotificationsDefaults()
