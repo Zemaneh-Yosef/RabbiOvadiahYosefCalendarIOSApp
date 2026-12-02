@@ -1214,6 +1214,7 @@ struct ZmanimView: View {
                             self.jewishCalendar.inIsrael = true
                             GlobalStruct.jewishCalendar.inIsrael = self.jewishCalendar.inIsrael
                             GlobalStruct.useElevation = true
+                            self.useElevation = true
                             self.resolveElevation()
                             self.recreateZmanimCalendar()
                             self.updateZmanimList()
@@ -1234,6 +1235,7 @@ struct ZmanimView: View {
                             self.defaults.set(true, forKey: "LuachAmudeiHoraah")
                             self.defaults.set(false, forKey: "useElevation")
                             GlobalStruct.useElevation = false
+                            self.useElevation = false
                             self.resolveElevation()
                             self.recreateZmanimCalendar()
                             self.updateZmanimList()
@@ -2692,6 +2694,7 @@ struct ZmanimView: View {
                 defaults.set(true, forKey: "massUpdateCheck")// do not check again
             }
             GlobalStruct.useElevation = defaults.bool(forKey: "useElevation")
+            useElevation = GlobalStruct.useElevation
             CheckUpdate.shared.showUpdate(withConfirmation: true, isForSwiftUI: true) { needsUpdate, appURL in
                 appStoreURL = appURL
                 showAppUpdateAlert = needsUpdate
