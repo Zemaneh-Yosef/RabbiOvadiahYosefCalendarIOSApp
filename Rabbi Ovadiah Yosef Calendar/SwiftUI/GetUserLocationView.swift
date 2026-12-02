@@ -272,7 +272,7 @@ struct GetiOS17PlusUserLocationView: View {
         searchQuery = ""
         searchFocused = false
         LocationManager.shared.getUserLocation {
-            location in DispatchQueue(label: "mainApp", attributes: .concurrent).async { [self] in
+            location in DispatchQueue.main.async { [self] in
                 if location != nil {
                     showGreenSnackbar = true
                     lat = location!.coordinate.latitude
@@ -724,7 +724,7 @@ struct GetiOS16MinusUserLocationView: View {
         searchQuery = ""
         searchFocused = false
         LocationManager.shared.getUserLocation {
-            location in DispatchQueue(label: "mainApp", attributes: .concurrent).async { [self] in
+            location in DispatchQueue.main.async { [self] in
                 if location != nil {
                     showGreenSnackbar = true
                     lat = location!.coordinate.latitude
