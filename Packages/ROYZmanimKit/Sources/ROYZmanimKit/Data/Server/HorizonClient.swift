@@ -1,0 +1,159 @@
+import Foundation
+
+/// Terrain horizons for visible sunrise / sunset, from the refraction server's /v1/horizon (horizon-client.js).
+/// The set is kept as the server sent it (JSON), stored as it came, and turned into the calculator's types where used.
+public enum HorizonClient {
+    public struct Options: Sendable {
+        public var radiusKm: Double? = nil
+        /// [south, west, north, east]
+        public var bbox: [Double]? = nil
+        public var area = false
+        public var gridM: Double? = nil
+        public var eyeM: Double? = nil
+        public var heightM: Double? = nil
+        public var minKm: Double? = nil
+        public var moon = false
+        public var outline = false
+        public var version: String? = nil
+        public init(area: Bool = false, moon: Bool = false, outline: Bool = false, version: String? = nil) {
+            self.area = area; self.moon = moon; self.outline = outline; self.version = version
+        }
+    }
+
+    /// A horizon's terrain, as /v1/terrain-version gives it (`TerrainVersion`).
+    public struct TerrainVersion: Equatable, Sendable {
+        public var fine: String?
+        public var layers: String?
+        public var algo: Double?
+        public var base: String?
+        public init(fine: String?, layers: String?, algo: Double?, base: String?) {
+            self.fine = fine; self.layers = layers; self.algo = algo; self.base = base
+        }
+        init(json j: JSONValue) {
+            fine = j["fine"]?.string; layers = j["layers"]?.string; algo = j["algo"]?.number; base = j["base"]?.string
+        }
+    }
+
+    /// URLSearchParams in insertion order, encoded as `application/x-www-form-urlencoded` (as the site's `${q}`).
+    static func formEncode(_ s: String) -> String {
+        var out = ""
+        for b in s.utf8 {
+            switch b {
+            case UInt8(ascii: "a")...UInt8(ascii: "z"), UInt8(ascii: "A")...UInt8(ascii: "Z"), UInt8(ascii: "0")...UInt8(ascii: "9"),
+                 UInt8(ascii: "*"), UInt8(ascii: "-"), UInt8(ascii: "."), UInt8(ascii: "_"):
+                out.append(Character(UnicodeScalar(b)))
+            case UInt8(ascii: " "): out.append("+")
+            default: out += String(format: "%%%02X", b)
+            }
+        }
+        return out
+    }
+
+    static func query(_ pairs: [(String, String)]) -> String {
+        pairs.map { "\(formEncode($0.0))=\(formEncode($0.1))" }.joined(separator: "&")
+    }
+
+    static func horizonQuery(_ lat: Double?, _ lon: Double?, _ o: Options) throws -> [(String, String)] {
+        var q: [(String, String)] = []
+        if let lat = lat, let lon = lon { q.append(("lat", JSFormat.toFixed(lat, 6))); q.append(("lon", JSFormat.toFixed(lon, 6))) }
+        if o.area {
+            guard lat != nil, lon != nil else { throw DataError.message("fetchHorizon with area needs lat/lon") }
+            q.append(("area", "auto"))
+        } else if let b = o.bbox {
+            q.append(("bbox", b.map { JSFormat.toFixed($0, 6) }.joined(separator: ",")))
+        } else if lat == nil || lon == nil { throw DataError.message("fetchHorizon needs lat/lon or a bbox") }
+        if let r = o.radiusKm, r != 0 { q.append(("radius_km", JSFormat.string(r))) }
+        if let g = o.gridM { q.append(("grid_m", JSFormat.string(g))) }
+        if let e = o.eyeM { q.append(("eye", JSFormat.string(e))) }
+        if let h = o.heightM { q.append(("height", JSFormat.string(h))) }
+        if let m = o.minKm { q.append(("min_km", JSFormat.string(m))) }
+        if o.moon { q.append(("moon", "1")) }
+        if o.outline { q.append(("outline", "1")) }
+        if let v = o.version, !v.isEmpty { q.append(("v", v)) }
+        return q
+    }
+
+    /// A horizon set (`fetchHorizon`); one request per URL for the life of the environment.
+    public static func fetchHorizon(_ env: DataEnvironment, lat: Double?, lon: Double?, options: Options = Options()) async throws -> JSONValue {
+        let url = "\(env.serverURL)/v1/horizon?\(query(try horizonQuery(lat, lon, options)))"
+        return try await env.memo.value(url) { try await getJSON(env, url, what: "horizon") }
+    }
+
+    /// The official area (neighbourhood, village, city) containing the point (`fetchHorizonForArea`).
+    public static func fetchHorizonForArea(_ env: DataEnvironment, lat: Double, lon: Double, options: Options = Options()) async throws -> JSONValue {
+        var o = options
+        o.area = true
+        return try await fetchHorizon(env, lat: lat, lon: lon, options: o)
+    }
+
+    /// What the server would build a horizon with this query from, without computing it (/v1/terrain-version).
+    public static func fetchTerrainVersion(_ env: DataEnvironment, lat: Double?, lon: Double?, options: Options = Options()) async throws -> TerrainVersion {
+        var o = options
+        o.version = nil
+        o.outline = false
+        let url = "\(env.serverURL)/v1/terrain-version?\(query(try horizonQuery(lat, lon, o)))"
+        return TerrainVersion(json: try await getJSON(env, url, what: "terrain version"))
+    }
+
+    /// The terrain a horizon set was built from.
+    public static func terrainOf(_ set: JSONValue?) -> TerrainVersion {
+        let t = set?["terrain"]
+        let fine = t?["fine"]
+        let fineV: String? = (fine?.truthy ?? false) ? (fine?["version"]?.string ?? fine?["signature"]?.string) : nil
+        return TerrainVersion(fine: fineV, layers: t?["layers"]?.string,
+                              algo: t?["algo"]?.number ?? 1, base: t?["base"]?.string)
+    }
+
+    public static func sameTerrain(_ a: TerrainVersion, _ b: TerrainVersion) -> Bool {
+        a.fine == b.fine && a.layers == b.layers && (a.algo ?? 1) == (b.algo ?? 1) && a.base == b.base
+    }
+
+    /// Whether a point lies in an area: inside its outline where it has one (even-odd over each polygon's rings),
+    /// else inside its bounding box (`areaContains`).
+    public static func areaContains(_ area: JSONValue, lat: Double, lon: Double) -> Bool {
+        let b = area["bbox"]?.array?.map { $0.number ?? .nan }
+        if let b = b, b.count == 4, !(lat >= b[0] && lat <= b[2] && lon >= b[1] && lon <= b[3]) { return false }
+        guard let polys = area["polygons"]?.array, !polys.isEmpty else { return b?.count == 4 }
+        return polys.contains { poly in
+            var inside = false
+            for ringV in poly.array ?? [] {
+                let r = ringV.array?.map { $0.number ?? .nan } ?? []
+                guard r.count >= 2 else { continue }
+                var j = r.count - 2
+                var i = 0
+                while i < r.count {
+                    let xi = r[i], yi = r[i + 1], xj = r[j], yj = r[j + 1]
+                    if (yi > lat) != (yj > lat) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi { inside.toggle() }
+                    j = i
+                    i += 2
+                }
+            }
+            return inside
+        }
+    }
+
+    static func getJSON(_ env: DataEnvironment, _ url: String, what: String) async throws -> JSONValue {
+        let r = try await env.get(url, timeout: 60)
+        if !r.ok {
+            var msg = "HTTP \(r.status)"
+            let body = try? r.json()
+            if let e = body?["error"]?.string { msg = e }
+            if r.status == 503, body?["computing"]?.truthy == true {
+                let ra = body?["retryAfterS"]?.number ?? 0
+                let eta = body?["etaS"]?.number ?? 0
+                throw HorizonPendingError(message: "\(what): \(msg)", retryAfterS: ra > 0 ? ra : 15, etaS: eta > 0 ? eta : nil)
+            }
+            throw DataError.message("\(what) request failed: \(msg)")
+        }
+        return try r.json()
+    }
+}
+
+/// A place's first horizon, still being computed on the server (HTTP 503 with `computing`): ask again after
+/// `retryAfterS` seconds; the request joins the same computation.
+public struct HorizonPendingError: Error, LocalizedError {
+    public let message: String
+    public let retryAfterS: Double
+    public let etaS: Double?
+    public var errorDescription: String? { message }
+}

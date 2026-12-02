@@ -1,0 +1,8 @@
+{
+	"name": "royzmanimkit-fixture-generator",
+	"private": true,
+	"type": "module",
+	"description": "Golden fixtures for ROYZmanimKit, computed by the ROYZmanim website's own modules.",
+	"scripts": { "astro": "node generate-astro.mjs", "data": "node generate-data.mjs" },
+	"dependencies": { "temporal-polyfill": "1.0.8" }
+}

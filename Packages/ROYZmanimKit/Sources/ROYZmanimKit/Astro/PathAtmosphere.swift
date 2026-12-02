@@ -1,0 +1,333 @@
+// PathAtmosphere.swift — air that varies along the path (website header item 8): weather-model columns at several
+// distances along the Sun's azimuth, traced with RK4 in the vertical plane (createPathAtmosphere and its column
+// model buildColumn / columnInto of royzmanim-spa-corrections.js), with the optional sea surface layer.
+
+import Foundation
+
+let SURFACE_Z0H = 1e-4
+let PATH_TOP_M = 60000.0
+let WAVE_CLEARANCE_M = 0.5
+let COL_Z1 = 3000.0, COL_D1 = 2.0, COL_D2 = 20.0, COL_ZEXACT = 3.0
+let COL_N1 = Int(COL_Z1 / COL_D1)
+let COL_N2 = Int(ceil((PATH_TOP_M + 2000 - COL_Z1) / COL_D2))
+
+/// ln(vapour pressure) at every level, or nil when no level carries humidity.
+func vapourColumn(_ pts: [(z: Double, T: Double)], _ levels: [ProfileLevel]) -> [Double]? {
+    let le: [Double] = levels.enumerated().map { (i, l) in
+        let e = vapourPressureMb(pts[i].T - 273.15, l.td, l.rh)
+        return e > 0 ? log(e) : .nan
+    }
+    let known = le.indices.filter { le[$0].isFinite }
+    if known.isEmpty { return nil }
+    return le.indices.map { i in
+        let v = le[i]
+        if v.isFinite { return v }
+        let lo = known.last(where: { $0 < i }), hi = known.first(where: { $0 > i })
+        if let lo = lo, let hi = hi { return le[lo] + (le[hi] - le[lo]) * (pts[i].z - pts[lo].z) / (pts[hi].z - pts[lo].z) }
+        if let lo = lo { return le[lo] - (pts[i].z - pts[lo].z) / VAPOUR_SCALE_M }
+        return le[hi!]
+    }
+}
+
+/// One column's lazily filled table of N and dN/dz (2 m steps to 3 km, 20 m above), plus its exact model.
+final class ColumnTable {
+    let size = COL_N1 + COL_N2 + 2
+    var n: [Double]
+    var dn: [Double]
+    var filled: [Bool]
+    let exact: (Double) -> (Double, Double)
+
+    init(exact: @escaping (Double) -> (Double, Double)) {
+        self.exact = exact
+        n = [Double](repeating: 0, count: size)
+        dn = [Double](repeating: 0, count: size)
+        filled = [Bool](repeating: false, count: size)
+    }
+
+    func fill(_ i: Int) {
+        let z = i <= COL_N1 ? Double(i) * COL_D1 : COL_Z1 + Double(i - COL_N1) * COL_D2
+        let v = exact(z)
+        n[i] = v.0; dn[i] = v.1; filled[i] = true
+    }
+
+    /// N and dN/dz at z (columnInto).
+    @inline(__always) func at(_ z: Double) -> (Double, Double) {
+        if z < COL_ZEXACT { return exact(z) }
+        let x = z < COL_Z1 ? z / COL_D1 : Double(COL_N1) + (z - COL_Z1) / COL_D2
+        let fi = floor(x)
+        let i = Int(fi)
+        if i >= COL_N1 + COL_N2 + 1 { return exact(z) }
+        if !filled[i] { fill(i) }
+        if !filled[i + 1] { fill(i + 1) }
+        let f = x - fi
+        return (n[i] + (n[i + 1] - n[i]) * f, dn[i] + (dn[i + 1] - dn[i]) * f)
+    }
+}
+
+/// buildColumn: the column model for one profile.
+func buildColumn(_ prof: PathProfile, _ surfaceLayer: Bool, _ humidity: Bool, _ latitudeDeg: Double) -> ColumnTable {
+    var levels = prof.levels.filter { $0.h.isFinite && $0.t.isFinite && $0.p.isFinite && $0.p > 0 }
+    // stable sort by height, as Array.prototype.sort
+    levels = levels.enumerated().sorted { $0.element.h != $1.element.h ? $0.element.h < $1.element.h : $0.offset < $1.offset }.map { $0.element }
+    var dedup: [ProfileLevel] = []
+    for (i, l) in levels.enumerated() where i == 0 || l.h > levels[i - 1].h + 1e-6 { dedup.append(l) }
+    levels = dedup
+    struct Pt { var z: Double; var T: Double; var lp: Double; var le: Double? }
+    var pts = levels.map { Pt(z: $0.h, T: $0.t + 273.15, lp: log($0.p), le: nil) }
+    precondition(!pts.isEmpty, "Path profile has no usable levels")
+    let vap = humidity ? vapourColumn(pts.map { ($0.z, $0.T) }, levels) : nil
+    if let vap = vap { for i in pts.indices { pts[i].le = vap[i] } }
+    let s = pts[0]
+    if surfaceLayer, prof.water == true, let skin = prof.skinC, skin.isFinite, s.z > 0, s.z <= 10 {
+        let GAMMA_D = G0 / 1004.7
+        let Ts = skin + 273.15, L = log(1 + s.z / SURFACE_Z0H)
+        let dTheta = s.T + GAMMA_D * s.z - Ts
+        let low = [0, 0.002, 0.01, 0.03, 0.1, 0.3, 0.7, 1.2].filter { $0 < s.z * 0.95 }.map { z -> Pt in
+            let T = Ts + dTheta * log(1 + z / SURFACE_Z0H) / L - GAMMA_D * z
+            return Pt(z: z, T: T, lp: s.lp + (s.z - z) * G0 / (R_DRY * (T + s.T) / 2), le: s.le)
+        }
+        pts = low + pts
+    }
+    let top = pts[pts.count - 1]
+    func eOf(_ q: Pt) -> Double { vap != nil && JS.finite(q.le) ? exp(q.le!) : 0 }
+    let above = Atmosphere(temperatureC: top.T - 273.15, pressureMb: exp(top.lp), heightM: top.z, vapourMb: eOf(top), latitudeDeg: latitudeDeg)
+    let bottom = pts[0]
+    let below = Atmosphere(temperatureC: bottom.T - 273.15, pressureMb: exp(bottom.lp), heightM: bottom.z, vapourMb: eOf(bottom), latitudeDeg: latitudeDeg)
+    let zs = pts.map { $0.z }
+    let moist = vap != nil
+    let exact: (Double) -> (Double, Double) = { z in
+        if z >= top.z { return above.both(z) }
+        if z <= bottom.z { return below.both(z) }
+        var lo = 0, hi = zs.count - 1
+        while hi - lo > 1 { let m = (lo + hi) >> 1; if zs[m] <= z { lo = m } else { hi = m } }
+        let a = pts[lo], b = pts[hi], dz = b.z - a.z, f = (z - a.z) / dz
+        let dT = (b.T - a.T) / dz, dlp = (b.lp - a.lp) / dz
+        let T = a.T + dT * f * dz, P = exp(a.lp + dlp * f * dz)
+        if !moist {
+            let N = REFR_K * P / T
+            return (N, N * (dlp - dT / T))
+        }
+        let dle = (b.le! - a.le!) / dz
+        let e = exp(a.le! + dle * f * dz)
+        let N = REFR_K * (P - VAPOUR_BETA * e) / T
+        return (N, REFR_K * (P * dlp - VAPOUR_BETA * e * dle) / T - N * dT / T)
+    }
+    return ColumnTable(exact: exact)
+}
+
+/// createPathAtmosphere: the medium for weather-model columns along the path.
+public final class PathMedium: Medium {
+    public let key: String
+    private let ds: [Double]
+    private let tabs: [ColumnTable]
+    private let water: [Bool]
+    private let anyWater: Bool
+    private let warmWater: Bool
+    private let dLast: Double
+    private var climbSafeFrom: [Double: Double] = [:]
+    private var grids: [Double: (z: [Double], m: [[Double]])] = [:]
+    private let lock = NSRecursiveLock()
+
+    private static var nextId = 0
+    private static let idLock = NSLock()
+
+    /// - Parameters: profiles columns at increasing distances; key a cache key (unique when omitted);
+    ///   surfaceLayer the sea surface layer (default true here; the calculator turns it off unless asked);
+    ///   humidity use the levels' td / rh; latitudeDeg surface gravity above / below the levels.
+    public init(_ profiles: [PathProfile], key: String? = nil, surfaceLayer: Bool = true, humidity: Bool = false, latitudeDeg: Double = .nan) {
+        precondition(!profiles.isEmpty, "No path profiles")
+        let sorted = profiles.enumerated().sorted {
+            $0.element.distanceKm != $1.element.distanceKm ? $0.element.distanceKm < $1.element.distanceKm : $0.offset < $1.offset
+        }.map { $0.element }
+        ds = sorted.map { $0.distanceKm * 1000 }
+        tabs = sorted.map { buildColumn($0, surfaceLayer, humidity, latitudeDeg) }
+        let moist = humidity && sorted.contains { $0.levels.contains { JS.finite($0.td) || JS.finite($0.rh) } }
+        water = sorted.map { surfaceLayer && $0.water == true }
+        anyWater = water.contains(true)
+        warmWater = surfaceLayer && sorted.contains { p in
+            p.water == true && JS.finite(p.skinC) && !p.levels.isEmpty && p.skinC! > p.levels[0].t
+        }
+        dLast = tabs.count == 1 ? -.infinity : ds[ds.count - 1]
+        let base: String
+        if let key = key { base = key } else {
+            PathMedium.idLock.lock(); PathMedium.nextId += 1; let id = PathMedium.nextId; PathMedium.idLock.unlock()
+            base = "path|obj\(id)"
+        }
+        self.key = base + (surfaceLayer ? "|sl" : "") + (moist ? "|h" : "") + (latitudeDeg.isFinite ? String(format: "|lat%.2f", latitudeDeg) : "")
+    }
+
+    @inline(__always) private func fieldAt(_ z: Double, _ d: Double) -> (Double, Double, Double) {
+        if tabs.count == 1 || d <= ds[0] { let v = tabs[0].at(z); return (v.0, v.1, 0) }
+        let last = ds.count - 1
+        if d >= ds[last] { let v = tabs[last].at(z); return (v.0, v.1, 0) }
+        var j = 0
+        while ds[j + 1] < d { j += 1 }
+        let w = (d - ds[j]) / (ds[j + 1] - ds[j])
+        let a = tabs[j].at(z), b = tabs[j + 1].at(z)
+        return (a.0 + (b.0 - a.0) * w, a.1 + (b.1 - a.1) * w, (b.0 - a.0) / (ds[j + 1] - ds[j]))
+    }
+
+    @inline(__always) private func deriv(_ R: Double, _ r: Double, _ th: Double, _ b: Double) -> (Double, Double, Double) {
+        let F = fieldAt(r - R, R * th)
+        let cb = cos(b), sb = sin(b)
+        return (sb, cb / r, cb / r + (F.1 * cb - (R / r) * F.2 * sb) / (1 + F.0))
+    }
+
+    private func safeHeight(_ R: Double) -> Double {
+        if let z = climbSafeFrom[R] { return z }
+        let t = tabs[tabs.count - 1], rMax = R + COL_Z1 + Double(COL_N2 + 1) * COL_D2
+        var i = COL_N1 + COL_N2 + 1
+        while i >= 0 {
+            if !t.filled[i] { t.fill(i) }
+            if !(1 + t.n[i] + rMax * t.dn[i] >= 0) { break }
+            i -= 1
+        }
+        let lowest = i + 1
+        let z = lowest > COL_N1 + COL_N2 + 1 ? Double.infinity
+            : max(COL_ZEXACT, lowest <= COL_N1 ? Double(lowest) * COL_D1 : COL_Z1 + Double(lowest - COL_N1) * COL_D2)
+        climbSafeFrom[R] = z
+        return z
+    }
+
+    private func clearance(_ d: Double) -> Double {
+        var j = 0
+        while j < ds.count - 1 && abs(ds[j + 1] - d) < abs(ds[j] - d) { j += 1 }
+        return water[j] ? WAVE_CLEARANCE_M : 0
+    }
+
+    private func run(_ ho: Double, _ aDeg: Double, _ R: Double, _ floorM: Double, _ probe: Bool) -> Double {
+        let zSafe = probe ? safeHeight(R) : .infinity
+        var r = R + ho, th = 0.0, b = aDeg * DEG
+        var i = 0
+        while i < 200000 && r - R <= PATH_TOP_M {
+            let s = min(2000, 80 + 0.3 * (r - R))
+            let k1 = deriv(R, r, th, b)
+            let k2 = deriv(R, r + s / 2 * k1.0, th + s / 2 * k1.1, b + s / 2 * k1.2)
+            let k3 = deriv(R, r + s / 2 * k2.0, th + s / 2 * k2.1, b + s / 2 * k2.2)
+            let k4 = deriv(R, r + s * k3.0, th + s * k3.1, b + s * k3.2)
+            r += s / 6 * (k1.0 + 2 * k2.0 + 2 * k3.0 + k4.0)
+            th += s / 6 * (k1.1 + 2 * k2.1 + 2 * k3.1 + k4.1)
+            b += s / 6 * (k1.2 + 2 * k2.2 + 2 * k3.2 + k4.2)
+            if r - R < (floorM < 0 ? floorM : floorM + (anyWater ? clearance(R * th) : 0)) { return .nan }
+            if b > 0 && b < 1 && r - R >= zSafe && R * th >= dLast { return 0 }
+            i += 1
+        }
+        return aDeg - (b - th) / DEG
+    }
+
+    public func nm1(_ h: Double) -> Double { lock.lock(); defer { lock.unlock() }; return tabs[0].at(h).0 }
+    public func dndh(_ h: Double) -> Double { lock.lock(); defer { lock.unlock() }; return tabs[0].at(h).1 }
+
+    public func refraction(_ ho: Double, _ aDeg: Double, _ R: Double, _ floorM: Double) -> Double {
+        lock.lock(); defer { lock.unlock() }
+        return run(ho, aDeg, R, floorM, false)
+    }
+
+    public var supportsHeightAt: Bool { true }
+
+    public func heightAt(_ ho: Double, _ aDeg: Double, _ R: Double, _ distM: Double, _ floorM: Double) -> Double? {
+        lock.lock(); defer { lock.unlock() }
+        return rayHeightAt({ z, d, out in out = self.fieldAt(z, d) }, ho, aDeg, R, distM, floorM)
+    }
+
+    public func maxCurvature(_ zLo: Double, _ zHi: Double) -> Double? {
+        lock.lock(); defer { lock.unlock() }
+        var best = -Double.infinity
+        for t in tabs {
+            var z = max(0, zLo)
+            while z <= zHi {
+                let v = t.at(z)
+                best = max(best, -v.1 / (1 + v.0))
+                z += 2
+            }
+        }
+        return best
+    }
+
+    private func invariantGrid(_ R: Double) -> (z: [Double], m: [[Double]]) {
+        if let g = grids[R] { return g }
+        var zl: [Double] = []
+        var z = -440.0
+        while z < COL_Z1 { zl.append(z); z += COL_D1 }
+        z = COL_Z1
+        while z <= COL_Z1 + Double(COL_N2) * COL_D2 { zl.append(z); z += COL_D2 }
+        let g = (z: zl, m: tabs.map { t in zl.map { h in (1 + t.at(h).0) * (R + h) } })
+        grids[R] = g
+        return g
+    }
+
+    private func gridIndex(_ g: [Double], _ h: Double) -> Int {
+        var lo = 0, hi = g.count - 1
+        if h <= g[0] { return 0 }
+        if h >= g[hi] { return hi }
+        while hi - lo > 1 { let k = (lo + hi) >> 1; if g[k] <= h { lo = k } else { hi = k } }
+        return lo
+    }
+
+    private func gridAt(_ g: [Double], _ m: [Double], _ h: Double) -> Double {
+        let k = min(gridIndex(g, h), g.count - 2)
+        return m[k] + (m[k + 1] - m[k]) * (h - g[k]) / (g[k + 1] - g[k])
+    }
+
+    public var hasTrapLimit: Bool { true }
+
+    public func trapLimit(_ ho: Double, _ aDeg: Double, _ R: Double) -> Double? {
+        lock.lock(); defer { lock.unlock() }
+        let g = invariantGrid(R)
+        let cosA = cos(aDeg * DEG)
+        var top: Double? = nil
+        for m in g.m {
+            let m0 = gridAt(g.z, m, ho)
+            let c = m0 * cosA
+            var i = gridIndex(g.z, ho)
+            if aDeg < 0 { while i > 0 && m[i - 1] >= c { i -= 1 } }
+            var mMin = Double.infinity
+            var k = i
+            while k < m.count - 1 { if m[k + 1] < m[k] && m[k + 1] < mMin { mMin = m[k + 1] }; k += 1 }
+            let cMax = aDeg < 0 ? m0 : c
+            if mMin < cMax {
+                let lim = acos(min(1, mMin / m0)) / DEG
+                top = max(top ?? -.infinity, lim)
+            }
+        }
+        return top
+    }
+
+    public func seaHorizon(_ ho: Double, _ R: Double, _ floorM: Double) -> Double {
+        lock.lock(); defer { lock.unlock() }
+        if ho <= floorM { return 0 }
+        var seen: [Double: Double] = [:]
+        func tr(_ a: Double) -> Double {
+            if let v = seen[a] { return v }
+            let v = run(ho, a, R, floorM, true)
+            seen[a] = v
+            return v
+        }
+        let n0 = 1 + tabs[0].at(floorM).0, no = 1 + tabs[0].at(ho).0
+        let est = -acos(min(1, n0 * (R + floorM) / (no * (R + ho)))) / DEG
+        let geo = acos((R + floorM) / (R + ho)) / DEG
+        var lo = est - 0.005, hi = est + 0.005
+        while tr(hi).isNaN && hi < 0.5 { lo = hi; hi += 0.1 }
+        while !tr(lo).isNaN && lo > -2 * geo - 1 { hi = lo; lo -= 0.1 }
+        if !tr(lo).isNaN { return lo }
+        while hi - lo > 1e-5 { let m = (lo + hi) / 2; if tr(m).isNaN { lo = m } else { hi = m } }
+        let aHit = hi + 1e-7
+        if !warmWater || floorM < 0 { return aHit }
+        // trace(ho, a, R): the JS traces these with the default floor, 0
+        func trueAlt(_ a: Double) -> Double { let x = run(ho, a, R, 0, false); return x.isNaN ? .infinity : a - x }
+        let span = 0.6, n = 16
+        let as_ = (0..<n).map { i in aHit + span * pow(Double(i) / Double(n - 1), 2) }
+        let vs = as_.map(trueAlt)
+        var k = 0
+        for i in 1..<n where vs[i] < vs[k] { k = i }
+        if k == 0 { return aHit }
+        var a = as_[k - 1], b = as_[min(k + 1, n - 1)]
+        let gr = (sqrt(5.0) - 1) / 2
+        var c = b - gr * (b - a), d = a + gr * (b - a), fc = trueAlt(c), fd = trueAlt(d)
+        for _ in 0..<14 {
+            if fc < fd { b = d; d = c; fd = fc; c = b - gr * (b - a); fc = trueAlt(c) }
+            else { a = c; c = d; fc = fd; d = a + gr * (b - a); fd = trueAlt(d) }
+        }
+        return (a + b) / 2
+    }
+}
