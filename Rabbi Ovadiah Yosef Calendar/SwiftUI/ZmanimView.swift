@@ -76,6 +76,7 @@ struct ZmanimView: View {
 
     func endShabbatMode() {
         autoScroller.stop()
+        timerForShabbatMode = .init(upstream: .init(interval: .greatestFiniteMagnitude, runLoop: .current, mode: .default))
         updateZmanimList()
     }
     
@@ -2677,9 +2678,6 @@ struct ZmanimView: View {
                 ZmanimMenu()
                     .environment(\.isEnabled, true)
             }
-        }
-        .onReceive(timerForShabbatMode) { _ in
-            refreshTable()
         }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("elevation"))) { notification in
             if let value = notification.object as? String,
