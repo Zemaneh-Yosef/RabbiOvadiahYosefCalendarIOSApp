@@ -27,7 +27,7 @@ struct SetupElevationView: View {
                 
                 Button {
                     text = "0"
-                    handleManualInput()
+                    handleManualInput(useElevation: false)
                 } label: {
                     Text("Use Mishor (Sea Level) Sunrise/Sunset")
                         .foregroundStyle(.black)
@@ -118,10 +118,11 @@ struct SetupElevationView: View {
         }
     }
 
-    private func handleManualInput() {
+    private func handleManualInput(useElevation: Bool = true) {
         guard !text.isEmpty else { return }
 
         if CharacterSet(charactersIn: text).isSubset(of: acceptableCharacters) && text.range(of: "^[0-9]+(\\.[0-9]+)?$", options: .regularExpression) != nil { // a whole or decimal number of meters, as on Android
+            setUseElevation(useElevation)
             NotificationCenter.default.post(name: NSNotification.Name("elevation"), object: text)
             goBackToRootView()
         } else {
@@ -167,12 +168,18 @@ struct SetupElevationView: View {
                 return
             }
             let average = Double(results.reduce(0, +)) / Double(results.count)
+            setUseElevation(true)
             NotificationCenter.default.post(name: NSNotification.Name("elevation"), object: String(average))
             isLoading = false
             goBackToRootView()
         }
     }
     
+    private func setUseElevation(_ useElevation: Bool) {
+        UserDefaults.getMyUserDefaults().set(useElevation, forKey: "useElevation")
+        GlobalStruct.useElevation = useElevation
+    }
+
     private func goBackToRootView() {
         guard let firstScene = UIApplication.shared.connectedScenes.first as? UIWindowScene else {
           return
