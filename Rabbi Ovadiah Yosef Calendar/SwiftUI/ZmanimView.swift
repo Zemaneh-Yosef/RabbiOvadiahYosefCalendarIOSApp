@@ -23,7 +23,6 @@ struct ZmanimView: View {
     @State var shabbatMode: Bool = false
     @State var useElevation: Bool = false
     @State var userChosenDate: Date = Date()
-    @State var lastTimeUserWasInApp: Date = Date()
     @State var nextUpcomingZman: Date? = nil
     @State private var zmanimCalendar: ComprehensiveZmanimCalendar = ComprehensiveZmanimCalendar()
     @State var jewishCalendar: JewishCalendar = JewishCalendar()
@@ -67,6 +66,7 @@ struct ZmanimView: View {
     
     func startShabbatMode() {
         userChosenDate = Date()
+        GlobalStruct.userChosenDate = userChosenDate
         syncCalendarDates()
         updateZmanimList()
         isBannerHidden = false
@@ -710,6 +710,7 @@ struct ZmanimView: View {
     /// How long to wait before asking for the device location again after it failed.
     static let locationRetryDelay: TimeInterval = 30
     private static var locationRetryPending = false
+    private static var lastLocationName: String?
 
     func getUserLocation() {
         // Until the device location comes in (or if it never does), show the last device location we found instead of
@@ -749,6 +750,7 @@ struct ZmanimView: View {
                     zmanimCalendar.geoLocation.elevation = self.elevation
                     jewishCalendar = JewishCalendar(workingDate: Date(), timezone: timezone, inIsrael: defaults.bool(forKey: "inIsrael"), useModernHolidays: true)
                     GlobalStruct.jewishCalendar = jewishCalendar
+                    resetDateIfLocationChanged()
                     userChosenDate = GlobalStruct.userChosenDate
                     syncCalendarDates()
                     setNextUpcomingZman()
@@ -886,10 +888,17 @@ struct ZmanimView: View {
                 getUserLocation()
             }
         }
-        userChosenDate = Date()
+        userChosenDate = GlobalStruct.userChosenDate
         syncCalendarDates()
         updateZmanimList()
         checkIfUserIsInIsrael()
+    }
+
+    func resetDateIfLocationChanged() {
+        if let lastLocationName = Self.lastLocationName, lastLocationName != locationName, !(lastLocationName.hasPrefix("Lat: ") && locationName.hasPrefix("Lat: ")) {
+            GlobalStruct.userChosenDate = Date()
+        }
+        Self.lastLocationName = locationName
     }
     
     func setLocation(defaultsLN:String, defaultsLat:String, defaultsLong:String, defaultsTimezone:String) {
@@ -897,6 +906,7 @@ struct ZmanimView: View {
         lat = defaults.double(forKey: defaultsLat)
         long = defaults.double(forKey: defaultsLong)
         resolveElevation()
+        resetDateIfLocationChanged()
         timezone = TimeZone(identifier: defaults.string(forKey: defaultsTimezone) ?? TimeZone.current.identifier) ?? TimeZone.current
         recreateZmanimCalendar()
         jewishCalendar = JewishCalendar(workingDate: Date(), timezone: timezone, inIsrael: defaults.bool(forKey: "inIsrael"), useModernHolidays: true)
@@ -2212,6 +2222,7 @@ struct ZmanimView: View {
                 guard shabbatMode else { return }
                 scheduleTimer()
                 isFirstTimeForShabbatBanner = false
+                GlobalStruct.userChosenDate = Date()
                 refreshTable()
             }
         }
@@ -2577,13 +2588,13 @@ struct ZmanimView: View {
     /// Same as the Android app: fully refresh (location, today's date, notifications) only if the user was away for
     /// more than two hours or the day changed. Otherwise just redraw the list.
     func refreshIfUserWasAway() {
-        let awayFor = Date().timeIntervalSince(lastTimeUserWasInApp)
-        if !Calendar.current.isDate(lastTimeUserWasInApp, inSameDayAs: Date()) || awayFor > 2 * 60 * 60 {
+        if GlobalStruct.resetChosenDateIfUserWasAway() {
             refreshTable()
         } else {
+            userChosenDate = GlobalStruct.userChosenDate
+            syncCalendarDates()
             updateZmanimList()
         }
-        lastTimeUserWasInApp = Date()
     }
 
     fileprivate func updateDate(_ seconds: TimeInterval) {
@@ -2771,7 +2782,7 @@ struct ZmanimView: View {
             case .active:
                 refreshIfUserWasAway() // coming back to the app, like Android's onResume
             case .background:
-                lastTimeUserWasInApp = Date()
+                GlobalStruct.lastTimeUserWasInApp = Date()
             default:
                 break
             }

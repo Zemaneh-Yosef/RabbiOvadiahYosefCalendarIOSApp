@@ -21,7 +21,7 @@ struct SiddurChooserView: View {
     @State var userChosenDate: Date = GlobalStruct.userChosenDate
     @State var showAllPrayers = false // if false, show only the currently available prayers
     @State var adjustDateBasedOnSunset = true
-    @State var lastTimeUserWasInApp = Date()
+    @Environment(\.scenePhase) private var scenePhase
     @State var datePickerIsVisible = false
     @State var hebrewDatePickerIsVisible = false
     
@@ -691,15 +691,18 @@ struct SiddurChooserView: View {
             }
             .onAppear {
                 adjustDateBasedOnSunset = true // reset previous setting
-                if !Calendar.current.isDate(lastTimeUserWasInApp, inSameDayAs: Date()) && lastTimeUserWasInApp.timeIntervalSinceNow < 7200 {//2 hours
-                    userChosenDate = Date()
-                    GlobalStruct.userChosenDate = Date()
-                    GlobalStruct.jewishCalendar.workingDate = GlobalStruct.userChosenDate
-                }
-                lastTimeUserWasInApp = Date()
                 userChosenDate = GlobalStruct.userChosenDate
                 syncCalendarDates()
                 autoFillMasechta()
+            }
+            .onChange(of: scenePhase) { newPhase in
+                if newPhase == .active {
+                    _ = GlobalStruct.resetChosenDateIfUserWasAway()
+                    userChosenDate = GlobalStruct.userChosenDate
+                    syncCalendarDates()
+                } else if newPhase == .background {
+                    GlobalStruct.lastTimeUserWasInApp = Date()
+                }
             }
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
