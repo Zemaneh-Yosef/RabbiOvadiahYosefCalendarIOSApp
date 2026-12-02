@@ -4462,13 +4462,6 @@ public class SiddurMaker {
         addOneWordToSiddur(getTehilimChapterTextByIndex(42));
         addTwoWordToSiddur(getTehilimChapterTextByIndex(43));
         if (isTachanunSaid) {
-            addOneWordToSiddurHighlighted(getTehilimChapterTextByIndex(20));
-        }
-        addOneWordToSiddur(getTehilimChapterTextByIndex(24));
-        addLamnatzeachToSiddur();
-        addOneWordToSiddur(getTehilimChapterTextByIndex(111));
-        addOneWordToSiddur(getTehilimChapterTextByIndex(51));
-        if (isTachanunSaid) {
             if (jewishCalendar.getTachanun() == "Some skip Tachanun by mincha"
                 || jewishCalendar.getTachanun() == "יש מדלגים תחנון במנחה"
                 || jewishCalendar.getTachanun() == "Some say Tachanun today"
@@ -4477,6 +4470,13 @@ public class SiddurMaker {
                 || jewishCalendar.getTachanun() == "יש אומרים תחנון") {
                 addToSiddur("[" + jewishCalendar.getTachanun() + "]");
             }
+            addOneWordToSiddurHighlighted(getTehilimChapterTextByIndex(20));
+        }
+        addOneWordToSiddur(getTehilimChapterTextByIndex(24));
+        addLamnatzeachToSiddur();
+        addOneWordToSiddur(getTehilimChapterTextByIndex(111));
+        addOneWordToSiddur(getTehilimChapterTextByIndex(51));
+        if (isTachanunSaid) {
             addToSiddurHighlighted("עַד אָנָה בִּכְיָה בְּצִיּוֹן וּמִסְפֵּד בִּירוּשָׁלָיִם:");
         }
         addToSiddur("תָּקוּם תְּרַחֵם צִיּוֹן, תִּבְנֶה חוֹמוֹת יְרוּשָׁלָיִם:");
