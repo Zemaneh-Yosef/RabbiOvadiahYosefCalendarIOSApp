@@ -13,10 +13,10 @@
     {
       "identity" : "kosherswift",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/Elyahu41/KosherSwift",
+      "location" : "https://github.com/dentaljosh/KosherSwift.git",
       "state" : {
-        "revision" : "cdc08082145f10efb32db287a94e7fc797aa94ec",
-        "version" : "3.1.3"
+        "branch" : "open-seams",
+        "revision" : "345eb6bba90691c64eb7ea3ab60824a46ccb1edc"
       }
     },
     {
