@@ -41,10 +41,10 @@ struct TehilimSelectionView: View {
         var result = AttributedString()
 
         var bigPart = AttributedString(big)
-        bigPart.font = .custom("ShofarRegular", size: 22)
+        bigPart.font = .custom("KerenSofer", size: 22)
 
         var restPart = AttributedString(rest.isEmpty ? "" : " " + rest)
-        restPart.font = .custom("ShofarRegular", size: 16)
+        restPart.font = .custom("KerenSofer", size: 16)
 
         result.append(bigPart)
         result.append(restPart)
