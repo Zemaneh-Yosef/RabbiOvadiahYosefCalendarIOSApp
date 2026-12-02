@@ -2775,6 +2775,9 @@ struct ZmanimView: View {
             createBackgroundThreadForNextUpcomingZman()
             refreshIfUserWasAway()
         }
+        .onDisappear {
+            timerForNextZman?.invalidate()
+        }
         .onChange(of: scenePhase) { newPhase in
             switch newPhase {
             case .active:
