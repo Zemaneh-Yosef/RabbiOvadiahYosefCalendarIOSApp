@@ -2176,6 +2176,7 @@ struct ZmanimView: View {
                 .background(ScrollViewFinder { autoScroller.scrollView = $0 })// lets Shabbat mode scroll the list
             }
             .listStyle(.plain)
+            .id(forceUpdate)
             .sheet(item: $zmanInfoRequest, onDismiss: runPendingZmanInfoAction) { request in
                 ZmanEntryInfoView(
                     type: request.type,
@@ -2189,7 +2190,6 @@ struct ZmanimView: View {
                     pendingZmanInfoAction = action
                 }
             }
-            .id(forceUpdate)
             .refreshable {
                 GlobalStruct.userChosenDate = Date()
                 refreshTable()
