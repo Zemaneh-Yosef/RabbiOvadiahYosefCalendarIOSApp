@@ -865,6 +865,7 @@ struct ZmanimView: View {
             self.defaults.set(self.elevation, forKey: "elevation" + self.locationName)
             self.recreateZmanimCalendar()
             self.jewishCalendar = JewishCalendar(workingDate: Date(), timezone: self.timezone, inIsrael: self.defaults.bool(forKey: "inIsrael"), useModernHolidays: true)
+            self.syncCalendarDates()
             self.setNextUpcomingZman()
             self.updateZmanimList()
             self.sessionManager.sendSettings(locationName: self.locationName, jewishYear: self.jewishCalendar.getJewishYear())
@@ -910,10 +911,12 @@ struct ZmanimView: View {
         long = defaults.double(forKey: defaultsLong)
         resolveElevation()
         resetDateIfLocationChanged()
+        userChosenDate = GlobalStruct.userChosenDate
         timezone = TimeZone(identifier: defaults.string(forKey: defaultsTimezone) ?? TimeZone.current.identifier) ?? TimeZone.current
         recreateZmanimCalendar()
         jewishCalendar = JewishCalendar(workingDate: Date(), timezone: timezone, inIsrael: defaults.bool(forKey: "inIsrael"), useModernHolidays: true)
         GlobalStruct.jewishCalendar = jewishCalendar
+        syncCalendarDates()
         setNextUpcomingZman()
         updateZmanimList()
         NotificationManager.instance.requestAuthorization()
