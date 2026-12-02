@@ -98,18 +98,25 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
             let newViewController = storyboard.instantiateViewController(withIdentifier: "Omer") as! OmerViewController
             newViewController.omerDay = response.notification.request.content.userInfo["omerDay"] as? Int
             newViewController.modalPresentationStyle = .fullScreen
-            // Get the reference to the currently visible view controller
-            if #available(iOS 15.0, *) {
-                if let scene = UIApplication.shared.connectedScenes.first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene,
-                   let rootViewController = scene.windows.first(where: { $0.isKeyWindow })?.rootViewController {
-                    rootViewController.present(newViewController, animated: true, completion: nil)
-                }
-            } else {
-                if let rootViewController = UIApplication.shared.windows.first?.rootViewController {
-                    // Present the new view controller
-                    rootViewController.present(newViewController, animated: true, completion: nil)
-                }
+            presentWhenActive(newViewController)
+        }
+    }
+
+    private func presentWhenActive(_ viewController: UIViewController) {
+        if let scene = UIApplication.shared.connectedScenes.first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene,
+           var topViewController = (scene.windows.first(where: { $0.isKeyWindow }) ?? scene.windows.first)?.rootViewController {
+            while let presented = topViewController.presentedViewController {
+                topViewController = presented
             }
+            topViewController.present(viewController, animated: true, completion: nil)
+            return
+        }
+        var observer: NSObjectProtocol?
+        observer = NotificationCenter.default.addObserver(forName: UIScene.didActivateNotification, object: nil, queue: .main) { [weak self] _ in
+            if let observer {
+                NotificationCenter.default.removeObserver(observer)
+            }
+            self?.presentWhenActive(viewController)
         }
     }
 }
