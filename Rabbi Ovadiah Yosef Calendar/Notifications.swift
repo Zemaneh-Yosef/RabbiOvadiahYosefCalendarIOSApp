@@ -73,6 +73,9 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
     static let runStartedAtKey = "notificationsRunStartedAt"
     /// A run that started longer ago than this is treated as finished (its process was likely stopped).
     static let runTimeout: TimeInterval = 120
+    static let runOwnerKey = "notificationsRunOwner"
+    private static let processRunID = UUID().uuidString
+    static let otherProcessRetryDelay: TimeInterval = 5
 
     static func todayString() -> String {
         let formatter = DateFormatter()
@@ -640,9 +643,26 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
 
     private func startRun(_ options: RunOptions) {
         notificationsAreBeingSet = true
+        if anotherProcessIsSettingNotifications() {
+            workQueue.asyncAfter(deadline: .now() + Self.otherProcessRetryDelay) { [self] in
+                startRun(options)
+            }
+            return
+        }
         currentRun = options
-        defaults.set(Date().timeIntervalSince1970, forKey: Self.runStartedAtKey)
+        claimRun()
         setNotificationsOnWorkQueue()
+    }
+
+    private func anotherProcessIsSettingNotifications() -> Bool {
+        let startedAt = defaults.double(forKey: Self.runStartedAtKey)
+        let runInProgress = startedAt > 0 && Date().timeIntervalSince1970 - startedAt < Self.runTimeout
+        return runInProgress && defaults.string(forKey: Self.runOwnerKey) != Self.processRunID
+    }
+
+    private func claimRun() {
+        defaults.set(Self.processRunID, forKey: Self.runOwnerKey)
+        defaults.set(Date().timeIntervalSince1970, forKey: Self.runStartedAtKey)
     }
 
     /// For the widgets and the background refresh: sets the notifications unless the app, a widget or a background refresh already did
@@ -655,14 +675,16 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
             completion?()
             return
         }
-        defaults.set(Date().timeIntervalSince1970, forKey: Self.runStartedAtKey) // claim it before the work queue starts the run
+        claimRun() // claim it before the work queue starts the run
         initializeLocationObjectsAndSetNotifications(completion: completion, deviceLocation: deviceLocation)
     }
 
     /// Called on the work queue when a run is done.
     private func finishSettingNotifications(scheduled: Bool = true) {
         notificationsAreBeingSet = false
-        defaults.removeObject(forKey: Self.runStartedAtKey)
+        if defaults.string(forKey: Self.runOwnerKey) == Self.processRunID {
+            defaults.removeObject(forKey: Self.runStartedAtKey)
+        }
         if scheduled {
             defaults.set(Self.todayString(), forKey: Self.lastScheduledDayKey)
         } else {
