@@ -54,7 +54,7 @@ class WCSessionManager: NSObject, WCSessionDelegate, ObservableObject {
         }
     }
 
-    /// Every setting the watch reads (its own screen plus the shared ZmanimFactory, ZmanimTimeNames, ChaiTables and Extensions code).
+    /// Every setting the watch reads (its own screen plus the shared ZmanimFactory, ZmanimTimeNames, ZmanimDataSettings and Extensions code).
     /// Number settings that have no value on the phone are left out, so the watch also uses its defaults for them.
     static func watchSettings(locationName: String, jewishYear: Int) -> [String: Any] {
         let defaults = UserDefaults.getMyUserDefaults()
@@ -82,9 +82,7 @@ class WCSessionManager: NSObject, WCSessionDelegate, ObservableObject {
         for key in doubleKeys {
             settings[key] = defaults.double(forKey: key)
         }
-        let tableKey = "visibleSunriseTable\(locationName)\(jewishYear)"
-        settings[tableKey] = defaults.string(forKey: tableKey) ?? ""
-        for key in ["elevation" + locationName, "useMishorSunrise" + locationName, NotificationManager.lastDeviceLatKey, NotificationManager.lastDeviceLongKey,
+        for key in ["elevation" + locationName, NotificationManager.lastDeviceLatKey, NotificationManager.lastDeviceLongKey,
                     NotificationManager.lastDeviceNameKey, NotificationManager.lastDeviceTimezoneKey] where defaults.object(forKey: key) != nil {
             settings[key] = defaults.object(forKey: key)
         }

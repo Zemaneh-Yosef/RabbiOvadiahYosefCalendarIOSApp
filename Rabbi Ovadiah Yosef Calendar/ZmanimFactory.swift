@@ -42,10 +42,7 @@ class ZmanimFactory {
                                       type: .hanetzZman,
                                       secondTreatment: .roundLater))
         }
-        let chaitables = ChaiTables(locationName: zmanimCalendar.geoLocation.locationName,
-                                    jewishCalendar: jewishCalendar,
-                                    defaults: defaults)
-        let visibleSurise = chaitables.getVisibleSurise(forDate: zmanimCalendar.workingDate)
+        let visibleSurise = VisibleSunrise.time(for: zmanimCalendar, defaults: defaults) // nil until the terrain-horizon calculator is plugged in (see ZmanimDataSettings.swift)
         if visibleSurise != nil {
             temp.append(ZmanListEntry(title: zmanimNames.getHaNetzString(),
                                       desc: "Sunrise",

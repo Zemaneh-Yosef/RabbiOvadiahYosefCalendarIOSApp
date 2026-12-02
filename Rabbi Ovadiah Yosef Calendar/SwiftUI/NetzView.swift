@@ -21,28 +21,14 @@ class NetzViewModel: ObservableObject {
     func getNextNetzAndStartCountdown() {
         let zmanimCalendar = ComprehensiveZmanimCalendar(location: GlobalStruct.geoLocation)
         zmanimCalendar.astronomicalCalculator = SPACalculator()
-        let jewishCalendar = JewishCalendar()
         
-        var netz = ChaiTables(
-            locationName: GlobalStruct.geoLocation.locationName,
-            jewishCalendar: jewishCalendar,
-            defaults: defaults
-        ).getVisibleSurise(forDate: zmanimCalendar.workingDate)
-        
-        if netz == nil {
-            netz = zmanimCalendar.getSeaLevelSunrise()
-        }
+        // The visible sunrise when there is one (see VisibleSunriseSource), else the sea-level sunrise
+        var netz = VisibleSunrise.time(for: zmanimCalendar, defaults: defaults) ?? zmanimCalendar.getSeaLevelSunrise()
         
         // If the time is in the past, adjust to the next day
         if netz?.timeIntervalSinceNow ?? 0 < 0 {
             zmanimCalendar.workingDate = Calendar.current.date(byAdding: .day, value: 1, to: zmanimCalendar.workingDate)!
-            jewishCalendar.workingDate = zmanimCalendar.workingDate
-            
-            netz = ChaiTables(
-                locationName: GlobalStruct.geoLocation.locationName,
-                jewishCalendar: jewishCalendar,
-                defaults: defaults
-            ).getVisibleSurise(forDate: zmanimCalendar.workingDate) ?? zmanimCalendar.getSeaLevelSunrise()
+            netz = VisibleSunrise.time(for: zmanimCalendar, defaults: defaults) ?? zmanimCalendar.getSeaLevelSunrise()
         }
         
         startCountdown(netz: netz ?? Date())

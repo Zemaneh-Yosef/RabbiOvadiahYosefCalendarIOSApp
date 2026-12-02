@@ -33,7 +33,6 @@ struct ZmanimView: View {
     @State var timerForShabbatMode: Publishers.Autoconnect<Timer.TimerPublisher> = .init(upstream: .init(interval: .greatestFiniteMagnitude, runLoop: .current, mode: .default))
     @State var timerForNextZman: Timer?
     var shouldAddMisheyakirZman = false
-    @State var askedToUpdateTablesAlready = false
     @StateObject private var sessionManager = WCSessionManager.shared
     @State var useSimpleList = false
     @State var useWeeklyView = false
@@ -49,8 +48,6 @@ struct ZmanimView: View {
     @State var showLocationServicesDisabledAlert = false
     @State var showInIsraelAlert = false
     @State var showOutOfIsraelAlert = false
-    @State var showTablesNeedToBeUpdatedAlert = false
-    @State var showChaitablesErrorAlert = false
     @State var showAppUpdateAlert = false
     @State var appStoreURL: String? = nil
     @State var showShareSheet = false
@@ -1056,22 +1053,6 @@ struct ZmanimView: View {
         }
     }
     
-    func checkIfTablesNeedToBeUpdated() {
-        if defaults.object(forKey: "chaitablesLink" + locationName) == nil || askedToUpdateTablesAlready {
-            return
-        }
-        let chaitables = ChaiTables(locationName: locationName, jewishCalendar: jewishCalendar, defaults: defaults)
-        if chaitables.getVisibleSurise(forDate: userChosenDate) == nil && chaitables.useVisibleSunrise {
-            if chaitables.chaitableVisibleSunrise == "" {
-                showTablesNeedToBeUpdatedAlert = true
-                askedToUpdateTablesAlready = true
-            } else {// There is an issue, because there is something in the string that is not formatting properly
-                print(chaitables.chaitableVisibleSunrise)
-                showChaitablesErrorAlert = true
-            }
-        }
-    }
-    
     func ZmanimMenu() -> some View {
         Menu {
             Button(action: {
@@ -1181,20 +1162,6 @@ struct ZmanimView: View {
         let result = view.overlay {
             ZStack {
                 ZStack { }
-                    .alert("Visible Sunrise Data Error", isPresented: $showChaitablesErrorAlert) {
-                        Button("Do not use visible sunrise for this location") {
-                            // Despite its name, this setting means "use visible sunrise" (see ChaiTables and AdvancedSetupView), so false turns it off.
-                            // TODO: remove this alert along with ChaiTables when visible sunrise moves to the new source.
-                            defaults.set(false, forKey: "useMishorSunrise".appending(GlobalStruct.geoLocation.locationName))
-                            updateZmanimList()
-                        }
-                        Button("Dismiss".localized(), role: .cancel) {}
-                    } message: {
-                        Text("An error occurred while trying to read the data that was retrieved from chaitables.com for \(locationName) in the year \(jewishCalendar.getJewishYear()). A table was expected but this was found instead:\n\n"
-                            .appending(ChaiTables(locationName: locationName, jewishCalendar: jewishCalendar, defaults: defaults).chaitableVisibleSunrise
-                                .appending("\n\nPlease try to download the table again, or choose to not use visible sunrise for this location.")))
-                    }
-                ZStack { }
                     .alert("Location Issues".localized(), isPresented: $showLocationServicesDisabledAlert) {
                         Button("Search For A Place".localized()) {
                             GetUserLocationView.loneView = true
@@ -1204,22 +1171,6 @@ struct ZmanimView: View {
                         Button("Dismiss".localized(), role: .cancel) {}
                     } message: {
                         Text("The application is having issues requesting your device's location. Location Services might be disabled or parental controls may be restricting the application. If you would like to use a zipcode/address instead, choose the \"Search For A Place\" option.".localized())
-                    }
-                ZStack { }
-                    .alert("Chaitables out of date".localized(), isPresented: $showTablesNeedToBeUpdatedAlert) {
-                        Button("Yes".localized()) {
-                            let oldLink = self.defaults.string(forKey: "chaitablesLink" + self.locationName)
-                            let hebrewYear = String(self.jewishCalendar.getJewishYear())
-                            let pattern = "&cgi_yrheb=\\d{4}"
-                            let newLink = oldLink?.replacingOccurrences(of: pattern, with: "&cgi_yrheb=" + hebrewYear, options: .regularExpression)
-                            let scraper = ChaiTablesScraper(link: newLink ?? "", locationName: self.locationName, jewishYear: self.jewishCalendar.getJewishYear(), defaults: self.defaults)
-                            scraper.scrape {
-                                self.updateZmanimList()
-                            }
-                        }
-                        Button("No".localized()) {}
-                    } message: {
-                        Text("The current hebrew year is out of scope for the visible sunrise times that were downloaded from Chaitables. Would you like to download the tables for this hebrew year?".localized())
                     }
                 ZStack { }
                     .alert("Are you in Israel now?".localized(), isPresented: $showInIsraelAlert) {
@@ -1309,7 +1260,6 @@ struct ZmanimView: View {
                                     }
                                     syncCalendarDates()
                                     updateZmanimList()
-                                    checkIfTablesNeedToBeUpdated()
                                 }
                             HStack {
                                 Button {
@@ -1345,7 +1295,6 @@ struct ZmanimView: View {
                                     }
                                     syncCalendarDates()
                                     updateZmanimList()
-                                    checkIfTablesNeedToBeUpdated()
                                 }
                             HStack {
                                 Button {
@@ -1969,8 +1918,6 @@ struct ZmanimView: View {
         guard let action = pendingZmanInfoAction else { return }
         pendingZmanInfoAction = nil
         switch action {
-        case .setupVisibleSunrise:
-            nextView = .setupVisibleSunrise
         case .setupElevation:
             nextView = .setupElevation
         case .showFullText(let prayer):
@@ -2608,7 +2555,6 @@ struct ZmanimView: View {
         GlobalStruct.userChosenDate = userChosenDate
         syncCalendarDates()
         updateZmanimList()
-        checkIfTablesNeedToBeUpdated()
         scrollToTop.toggle()
     }
     
@@ -2707,6 +2653,7 @@ struct ZmanimView: View {
                 }
                 defaults.set(true, forKey: "massUpdateCheck")// do not check again
             }
+            defaults.removeChaiTablesLeftovers() // visible sunrise no longer comes from downloaded ChaiTables
             GlobalStruct.useElevation = defaults.bool(forKey: "useElevation")
             useElevation = GlobalStruct.useElevation
             CheckUpdate.shared.showUpdate(withConfirmation: true, isForSwiftUI: true) { needsUpdate, appURL in
@@ -2776,7 +2723,6 @@ struct ZmanimView: View {
             }
             defaults.set(locationName, forKey: "lastKnownLocation")
             checkIfUserIsInIsrael()
-            checkIfTablesNeedToBeUpdated()
             createBackgroundThreadForNextUpcomingZman()
             refreshIfUserWasAway()
         }
@@ -2815,8 +2761,6 @@ struct ZmanimView: View {
                     GetUserLocationView().applyToolbarHidden()
                 case .settings:
                     SettingsView().applyToolbarHidden()
-                case .setupVisibleSunrise:
-                    ChaitablesSetup().applyToolbarHidden()
                 case .siddur:
                     UIKitSiddurControllerView().applyToolbarHidden() // Temp
                 default:
@@ -2842,7 +2786,6 @@ extension View {
 }
 
 public enum NextView {
-    case setupVisibleSunrise
     case netz
     case molad
     case jerDirection

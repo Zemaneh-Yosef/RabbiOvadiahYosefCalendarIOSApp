@@ -133,17 +133,6 @@
         }
       }
     },
-    "\"Please go to chaitables.com and create a table of the current year for the area you specified. Then copy the link/address of the table and enter it here:\"" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "אנא היכנס ל־chaitables.com ויצור טבלה של השנה הנוכחית עבור האזור שציינת. לאחר מכן העתק את הקישור/כתובת של הטבלה והכנס אותו כאן:"
-          }
-        }
-      }
-    },
     "(%@)" : {
 
     },
@@ -168,16 +157,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "(עמודי הוראה) "
-          }
-        }
-      }
-    },
-    "(I recommend you visit the website first.)\n\nChoose your area and on the next page all you need to do is to fill out steps 1 and 2, choose visible sunrise, and click the button on the bottom of the page to calculate the tables.\n\nJust make sure your search radius is big enough and the app will do the rest." : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "(אני ממליץ לך לבקר קודם באתר.) בחר את האזור שלך ובעמוד הבא כל מה שאתה צריך לעשות הוא למלא את שלבים 1 ו-2, וללחוץ על הכפתור כדי לחשב את הטבלאות בתחתית העמוד .ודא שרדיוס החיפוש שלך גדול מספיק ועזוב את השנה היהודית בשקט. האפליקציה תעשה את השאר."
           }
         }
       }
@@ -214,9 +193,6 @@
           }
         }
       }
-    },
-    "(ילקוט יוסף מהדורא תשפ״א סימן פ״ט סעיף ג)" : {
-      "shouldTranslate" : false
     },
     "Daily Nasi: " : {
       "extractionState" : "manual",
@@ -439,16 +415,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "מתקדם"
-          }
-        }
-      }
-    },
-    "Advanced Setup" : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "הגדרה מתקדמת"
           }
         }
       }
@@ -749,17 +715,6 @@
         }
       }
     },
-    "Chaitables out of date" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "הטבלאות הן לא מעודכנות"
-          }
-        }
-      }
-    },
     "Change Calendar" : {
       "localizations" : {
         "he" : {
@@ -911,17 +866,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "בחר אם להציג מתי השבת או חג מסתיימת יום לפני"
-          }
-        }
-      }
-    },
-    "Choose whether or not to display sea level sunrise if visible sunrise is setup as well" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "בחר אם להציג את זמן הזריחה בגובה פני הים גם כשהוגדר להציג את זמן הזריחה הנראית"
           }
         }
       }
@@ -1253,16 +1197,6 @@
         }
       }
     },
-    "Do not use visible sunrise for this location" : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "אל תשתמש בזריחת השמש הנראית למקום זה"
-          }
-        }
-      }
-    },
     "Do you want to say Tikkun Chatzot for the day?" : {
       "localizations" : {
         "he" : {
@@ -1525,17 +1459,6 @@
         }
       }
     },
-    "Error, did you choose the right location?" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "שגיאה, האם בחרת במיקום הנכון?"
-          }
-        }
-      }
-    },
     "Eruv Tavshilin" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1704,16 +1627,6 @@
         }
       }
     },
-    "Go to the website in the app" : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "עבור לאתר בתוך האפליקציה"
-          }
-        }
-      }
-    },
     "Guttman Keren" : {
       "localizations" : {
         "he" : {
@@ -1848,21 +1761,6 @@
         }
       }
     },
-    "How to get info from chaitables.com" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "כיצד לקבל מידע מ-chaitables.com"
-          }
-        }
-      }
-    },
-    "https://chaitables.com/..." : {
-      "comment" : "Not translatable",
-      "shouldTranslate" : false
-    },
     "I said it" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1914,17 +1812,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "אם אינך בישראל כעת, אנא אשר למטה. אחרת, התעלם מהודעה זו."
-          }
-        }
-      }
-    },
-    "Introduction" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "הקדמה"
           }
         }
       }
@@ -2894,16 +2781,6 @@
         }
       }
     },
-    "Please go to chaitables.com and create a table of the current year for the area you specified. Then copy the link/address of the table and enter it here:" : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "אנא עבור לאתר chaitables.com ויצר טבלה לשנה הנוכחית עבור האזור שהגדרת. לאחר מכן, העתק את הקישור/כתובת של הטבלה והזן אותו כאן:"
-          }
-        }
-      }
-    },
     "Please only enter numbers and decimals! For example: 30.0" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3287,28 +3164,6 @@
         }
       }
     },
-    "Select Country" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "בחר את המדינה שלך"
-          }
-        }
-      }
-    },
-    "Select Metro Area" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "בחר את אזור המטרו שלך"
-          }
-        }
-      }
-    },
     "Select on the row of the zeman to change the amount of minutes" : {
       "comment" : "A text displayed below the list of zmanim, explaining how to change the notification minutes for each one.",
       "isCommentAutoGenerated" : true,
@@ -3328,17 +3183,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "בחר בשורת הזמן כדי לשנות את כמות הדקות"
-          }
-        }
-      }
-    },
-    "Select State" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "בחר את המדינה שלך"
           }
         }
       }
@@ -3393,16 +3237,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "הזן את כמות הדקות להדלקת נרות"
-          }
-        }
-      }
-    },
-    "Set Link" : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "הגדר קישור"
           }
         }
       }
@@ -3477,28 +3311,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "הגדר גובה"
-          }
-        }
-      }
-    },
-    "Setup Visible Sunrise" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "הגדרת זריחה נראית"
-          }
-        }
-      }
-    },
-    "Setup visible sunrise now! (Want to try later? Visit the Sunrise description)" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "הגדירו עכשיו את זמן זריחת החמה הנראית! (רוצים לנסות מאוחר יותר? בקרו בתיאור הזריחה)"
           }
         }
       }
@@ -4200,17 +4012,6 @@
         }
       }
     },
-    "The current hebrew year is out of scope for the visible sunrise times that were downloaded from Chaitables. Would you like to download the tables for this hebrew year?" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "יש לעדכן את טבלאות הזריחה הגלויות עבור המיקום והשנה הנוכחיים. האם ברצונך לעדכן את הטבלאות כעת?"
-          }
-        }
-      }
-    },
     "The elevation could not be downloaded. Check your internet connection and try again, or enter it manually." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4569,26 +4370,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "השתמש במיקום המכשיר שלי"
-          }
-        }
-      }
-    },
-    "Visible Sunrise Data Error" : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "שגיאת נתוני זריחת השמש הנראית"
-          }
-        }
-      }
-    },
-    "Visible Sunrise Setup" : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "הגדרת זריחת שמש נראית"
           }
         }
       }
@@ -4961,9 +4742,6 @@
       "shouldTranslate" : false
     },
     "הדלקת נרות חנוכה" : {
-      "shouldTranslate" : false
-    },
-    "והנכון הוא ללכת אחר לוח אור החיים, או לוח ביכורי יוסף, וכדומה, המבוסס על הזריחה המוקדמת ביותר הנראית מעל אופק המזרחי האמיתי, מנקודה כלשהי בישוב, מידי יום ביומו, בסיוע מודל טופוגרפי ממוחשב של ארץ ישראל." : {
       "shouldTranslate" : false
     },
     "מוסף" : {

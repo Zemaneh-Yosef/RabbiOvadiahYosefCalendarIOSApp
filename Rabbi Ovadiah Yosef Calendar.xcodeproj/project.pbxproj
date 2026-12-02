@@ -8,8 +8,6 @@
 
 /* Begin PBXBuildFile section */
 		52119EE32A7F954800661D63 /* SwiftSoup in Frameworks */ = {isa = PBXBuildFile; productRef = 52119EE22A7F954800661D63 /* SwiftSoup */; };
-		522122202A844A9000942C23 /* ChaiTables.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5221221F2A844A9000942C23 /* ChaiTables.swift */; };
-		524A18362A80D38E00ACCBF8 /* ChaiTablesScraper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 524A18352A80D38E00ACCBF8 /* ChaiTablesScraper.swift */; };
 		525950942A9B3AE500872955 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 525950932A9B3AE500872955 /* WidgetKit.framework */; };
 		525950962A9B3AE500872955 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 525950952A9B3AE500872955 /* SwiftUI.framework */; };
 		525950992A9B3AE500872955 /* Rabbi_Ovadiah_Yosef_Calendar_WidgetBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 525950982A9B3AE500872955 /* Rabbi_Ovadiah_Yosef_Calendar_WidgetBundle.swift */; };
@@ -17,8 +15,6 @@
 		5259509D2A9B3AE500872955 /* Rabbi_Ovadiah_Yosef_Calendar_Widget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5259509C2A9B3AE500872955 /* Rabbi_Ovadiah_Yosef_Calendar_Widget.swift */; };
 		525950A02A9B3AE700872955 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5259509F2A9B3AE700872955 /* Assets.xcassets */; };
 		525950A62A9B3AE700872955 /* Rabbi Ovadiah Yosef Calendar WidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 525950922A9B3AE500872955 /* Rabbi Ovadiah Yosef Calendar WidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		5292D1B82A6E537E00857241 /* ChaiTablesCountries.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5292D1B72A6E537E00857241 /* ChaiTablesCountries.swift */; };
-		5292D1BA2A6E556400857241 /* ChaiTablesLinkGenerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5292D1B92A6E556400857241 /* ChaiTablesLinkGenerator.swift */; };
 		5D0D7DB129A8AA3B003B6E43 /* ZmanListEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D0D7DB029A8AA3B003B6E43 /* ZmanListEntry.swift */; };
 		5D19D36129A3687900F8033D /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D19D36029A3687900F8033D /* AppDelegate.swift */; };
 		5D19D36329A3687900F8033D /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D19D36229A3687900F8033D /* SceneDelegate.swift */; };
@@ -38,8 +34,6 @@
 		CE0CEBF42B07085100BFD068 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE0CEBF32B07085100BFD068 /* ContentView.swift */; };
 		CE1035492B4553F600193D1E /* ZmanListEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D0D7DB029A8AA3B003B6E43 /* ZmanListEntry.swift */; };
 		CE10354A2B4553F600193D1E /* ZmanListEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D0D7DB029A8AA3B003B6E43 /* ZmanListEntry.swift */; };
-		CE10354B2B45545400193D1E /* ChaiTables.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5221221F2A844A9000942C23 /* ChaiTables.swift */; };
-		CE10354C2B45545500193D1E /* ChaiTables.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5221221F2A844A9000942C23 /* ChaiTables.swift */; };
 		CE10354D2B45547900193D1E /* LSGeoLookup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D19D37629A36DB200F8033D /* LSGeoLookup.swift */; };
 		CE10354E2B45547900193D1E /* LSGeoLookup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D19D37629A36DB200F8033D /* LSGeoLookup.swift */; };
 		CE10354F2B45548B00193D1E /* Constants.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D19D37429A36DB200F8033D /* Constants.swift */; };
@@ -125,6 +119,9 @@
 		CEEF36D32E714DE2002D9436 /* MakamJCal.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEEF36D22E714DE2002D9436 /* MakamJCal.swift */; };
 		CEEF36D52E714FC1002D9436 /* Makam_he.json in Resources */ = {isa = PBXBuildFile; fileRef = CEEF36D42E714FC1002D9436 /* Makam_he.json */; };
 		CEFCE4002C62C97E00609B9D /* NumberToHebrew.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEFCE3FF2C62C97E00609B9D /* NumberToHebrew.swift */; };
+		CE5A7E022F9A000100C0FFEE /* ZmanimDataSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE5A7E012F9A000100C0FFEE /* ZmanimDataSettings.swift */; };
+		CE5A7E032F9A000100C0FFEE /* ZmanimDataSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE5A7E012F9A000100C0FFEE /* ZmanimDataSettings.swift */; };
+		CE5A7E042F9A000100C0FFEE /* ZmanimDataSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE5A7E012F9A000100C0FFEE /* ZmanimDataSettings.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -170,8 +167,6 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		5221221F2A844A9000942C23 /* ChaiTables.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ChaiTables.swift; path = "Rabbi Ovadiah Yosef Calendar/ChaiTables.swift"; sourceTree = SOURCE_ROOT; };
-		524A18352A80D38E00ACCBF8 /* ChaiTablesScraper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChaiTablesScraper.swift; sourceTree = "<group>"; };
 		525950922A9B3AE500872955 /* Rabbi Ovadiah Yosef Calendar WidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "Rabbi Ovadiah Yosef Calendar WidgetExtension.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
 		525950932A9B3AE500872955 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		525950952A9B3AE500872955 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
@@ -180,8 +175,6 @@
 		5259509C2A9B3AE500872955 /* Rabbi_Ovadiah_Yosef_Calendar_Widget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Rabbi_Ovadiah_Yosef_Calendar_Widget.swift; sourceTree = "<group>"; };
 		5259509F2A9B3AE700872955 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		525950A12A9B3AE700872955 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		5292D1B72A6E537E00857241 /* ChaiTablesCountries.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChaiTablesCountries.swift; sourceTree = "<group>"; };
-		5292D1B92A6E556400857241 /* ChaiTablesLinkGenerator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChaiTablesLinkGenerator.swift; sourceTree = "<group>"; };
 		52F905B12A9F0A5A003E3C55 /* Rabbi Ovadiah Yosef Calendar.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "Rabbi Ovadiah Yosef Calendar.entitlements"; sourceTree = "<group>"; };
 		52F905B22A9F0AE4003E3C55 /* Rabbi Ovadiah Yosef Calendar WidgetExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "Rabbi Ovadiah Yosef Calendar WidgetExtension.entitlements"; sourceTree = "<group>"; };
 		5D0D7D9E29A374C5003B6E43 /* Rabbi Ovadiah Yosef Calendar-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Rabbi Ovadiah Yosef Calendar-Bridging-Header.h"; sourceTree = "<group>"; };
@@ -255,6 +248,7 @@
 		CEEF36D22E714DE2002D9436 /* MakamJCal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MakamJCal.swift; sourceTree = "<group>"; };
 		CEEF36D42E714FC1002D9436 /* Makam_he.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Makam_he.json; sourceTree = "<group>"; };
 		CEFCE3FF2C62C97E00609B9D /* NumberToHebrew.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NumberToHebrew.swift; sourceTree = "<group>"; };
+		CE5A7E012F9A000100C0FFEE /* ZmanimDataSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZmanimDataSettings.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -369,16 +363,12 @@
 				5D0D7DAF29A8AA23003B6E43 /* Models */,
 				5D19D37629A36DB200F8033D /* LSGeoLookup.swift */,
 				CEB980D92D5F1A68003D96F4 /* WCSessionManager.swift */,
-				5221221F2A844A9000942C23 /* ChaiTables.swift */,
-				524A18352A80D38E00ACCBF8 /* ChaiTablesScraper.swift */,
 				5D19D37A29A36DB300F8033D /* LocationManager.swift */,
 				5D19D37429A36DB200F8033D /* Constants.swift */,
 				CE7E2BBF2C07E4F50080D898 /* checkVersion-iOS.swift */,
 				5D19D36029A3687900F8033D /* AppDelegate.swift */,
 				5D19D36229A3687900F8033D /* SceneDelegate.swift */,
-				5292D1B92A6E556400857241 /* ChaiTablesLinkGenerator.swift */,
 				5D1CA12D2A021CA100F24323 /* Notifications.swift */,
-				5292D1B72A6E537E00857241 /* ChaiTablesCountries.swift */,
 				5D7550BB29FE3B9400894335 /* ZmanimAlertInfoHolder.swift */,
 				5D226EFC29D3B1E500D45E34 /* ZmanimTimeNames.swift */,
 				5D7550A429EBC58200894335 /* MarqueeLabel.swift */,
@@ -391,6 +381,7 @@
 				CE6F52542DC9A9E500D3296A /* JustifiedText.swift */,
 				CE4E66032C6496F800E39907 /* GradientButton.swift */,
 				CE97D7C22D4C95FF00C019AA /* ZmanimFactory.swift */,
+				CE5A7E012F9A000100C0FFEE /* ZmanimDataSettings.swift */,
 				CEEF36D22E714DE2002D9436 /* MakamJCal.swift */,
 				CE3EEDEC2F2D417E00FF3801 /* TehilimFactory.swift */,
 				CE302EA02F6287BA0030E340 /* SecondTreatment.swift */,
@@ -651,7 +642,6 @@
 				CE10354F2B45548B00193D1E /* Constants.swift in Sources */,
 				CE32442E2B3BE66F00EEF29C /* Extensions.swift in Sources */,
 				CE6F52592DC9E52900D3296A /* HighlightString.swift in Sources */,
-				CE10354B2B45545400193D1E /* ChaiTables.swift in Sources */,
 				CE1035532B4554F600193D1E /* LocationManager.swift in Sources */,
 				CEB6FCAC2F688914005866CA /* WeeklySephardicHaftarot.swift in Sources */,
 				5259509B2A9B3AE500872955 /* Rabbi_Ovadiah_Yosef_Calendar_WidgetLiveActivity.swift in Sources */,
@@ -660,6 +650,7 @@
 				CE6C5FC02D5358B400D1A1F5 /* upcomingZmanim.swift in Sources */,
 				CE1035512B4554AC00193D1E /* ZmanimTimeNames.swift in Sources */,
 				CE97D7C42D4C95FF00C019AA /* ZmanimFactory.swift in Sources */,
+				CE5A7E032F9A000100C0FFEE /* ZmanimDataSettings.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -673,7 +664,6 @@
 				5D7550BC29FE3B9400894335 /* ZmanimAlertInfoHolder.swift in Sources */,
 				CE14479F2BE99A3E00AA52C9 /* OmerViewController.swift in Sources */,
 				CEFCE4002C62C97E00609B9D /* NumberToHebrew.swift in Sources */,
-				524A18362A80D38E00ACCBF8 /* ChaiTablesScraper.swift in Sources */,
 				CEEF36D32E714DE2002D9436 /* MakamJCal.swift in Sources */,
 				CE302EA12F6287BA0030E340 /* SecondTreatment.swift in Sources */,
 				5D0D7DB129A8AA3B003B6E43 /* ZmanListEntry.swift in Sources */,
@@ -681,9 +671,8 @@
 				CE3C5B442DA4F6B7003AD67D /* NisanLimudYomi.swift in Sources */,
 				5D19D37E29A36DB300F8033D /* LSGeoLookup.swift in Sources */,
 				CE97D7C32D4C95FF00C019AA /* ZmanimFactory.swift in Sources */,
+				CE5A7E022F9A000100C0FFEE /* ZmanimDataSettings.swift in Sources */,
 				5D19D36329A3687900F8033D /* SceneDelegate.swift in Sources */,
-				5292D1BA2A6E556400857241 /* ChaiTablesLinkGenerator.swift in Sources */,
-				522122202A844A9000942C23 /* ChaiTables.swift in Sources */,
 				CEB8606D2EC57B9A0081A734 /* upcomingShabbatZmanim.swift in Sources */,
 				5D1CA12E2A021CA100F24323 /* Notifications.swift in Sources */,
 				CE3EEDED2F2D417E00FF3801 /* TehilimFactory.swift in Sources */,
@@ -693,7 +682,6 @@
 				CE92B89E3012B74B00A95CC1 /* SupportsLongPress.swift in Sources */,
 				CEB6FCAB2F688914005866CA /* WeeklySephardicHaftarot.swift in Sources */,
 				CEB980DA2D5F1A68003D96F4 /* WCSessionManager.swift in Sources */,
-				5292D1B82A6E537E00857241 /* ChaiTablesCountries.swift in Sources */,
 				CEAF1A6A307F56E500DF8738 /* MarkdownText.swift in Sources */,
 				CE6F52552DC9A9E500D3296A /* JustifiedText.swift in Sources */,
 				CE4E66042C6496F800E39907 /* GradientButton.swift in Sources */,
@@ -723,8 +711,8 @@
 				CE0CEBF42B07085100BFD068 /* ContentView.swift in Sources */,
 				CED163592B07031800E05876 /* Rabbi_Ovadiah_Yosef_Calendar_watchOSApp.swift in Sources */,
 				CE97D7C52D4C95FF00C019AA /* ZmanimFactory.swift in Sources */,
+				CE5A7E042F9A000100C0FFEE /* ZmanimDataSettings.swift in Sources */,
 				CE2C3BD5307CD7F3001C4374 /* ZmanListEntryType.swift in Sources */,
-				CE10354C2B45545500193D1E /* ChaiTables.swift in Sources */,
 				CE10354E2B45547900193D1E /* LSGeoLookup.swift in Sources */,
 				CE6F525B2DC9E52900D3296A /* HighlightString.swift in Sources */,
 				CE10354A2B4553F600193D1E /* ZmanListEntry.swift in Sources */,
