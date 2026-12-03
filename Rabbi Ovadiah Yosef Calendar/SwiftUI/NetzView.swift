@@ -4,302 +4,605 @@
 //
 //  Created by Elyahu Jacobi on 2/20/25.
 //
+//  The sunrise countdown, as the Android app's NetzActivity: the place's own horizon toward the sunrise (terrain from the
+//  refraction server or AWS, draped with Sentinel-2 imagery), under a sky as bright as the Sun's depression makes it,
+//  with the time left in three big columns. After sunrise it counts up (dimmed) until chatzot, then down to the next
+//  day's sunrise. The menu (or a tap on the ground) picks the first glimpse or the whole disk. Without terrain (the
+//  switch off, or no tiles), the plain countdown under the sky. The calculations are ROYZmanimKit's (Netz/).
+//
 
 import SwiftUI
-import Combine
+import UIKit
 import KosherSwift
 import ROYZmanimKit
 
-class NetzViewModel: ObservableObject {
-    @Published var countdownText: String = "Calculating...".localized()
-    private var timer: AnyCancellable?
+/// A rendered panorama and its image (made off the main thread; never changed after).
+struct NetzPicture: @unchecked Sendable {
+    let panorama: Panorama
+    let image: CGImage
+    let vantage: HorizonSetPoint?
+    let rise: (alt: Double, az: Double)
+}
+
+/// Set once, read from any thread.
+final class NetzFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+    var isSet: Bool { lock.lock(); defer { lock.unlock() }; return value }
+    func set() { lock.lock(); value = true; lock.unlock() }
+}
+
+@MainActor
+final class NetzViewModel: ObservableObject {
+    /// The second shown.
+    @Published private(set) var now = Date()
+    @Published var kind: SunriseKind {
+        didSet {
+            guard kind != oldValue else { return }
+            defaults.set(kind.rawValue, forKey: SunriseKind.defaultsKey)
+            reloadDays()
+        }
+    }
+    /// Today's and tomorrow's sunrise of `kind`, once calculated (kept while newer data recalculates them).
+    @Published private(set) var days: Days?
+    @Published private(set) var picture: NetzPicture?
+    @Published private(set) var air: NetzAir?
+    @Published private(set) var status: String?
+    @Published private(set) var statusIsLoading = false
+
+    struct DaysKey: Equatable {
+        let kind: SunriseKind, date: String, place: String, context: ObjectIdentifier
+    }
+    struct Days {
+        let key: DaysKey
+        let today: NetzDay, tomorrow: NetzDay
+    }
+
     let defaults = UserDefaults.getMyUserDefaults()
+    private var geoLocation: GeoLocation { GlobalStruct.geoLocation }
+    private var context: ROYZmanimContext?
+    private var clock: Task<Void, Never>?
+    private var daysTask: Task<Void, Never>?
+    private var computingKey: DaysKey?
+    private var renderTask: Task<Void, Never>?
+    private var airTask: Task<Void, Never>?
+    private var airKey: String?
+    private var pictureKey: String?
+    private var pixelSize = CGSize.zero
+    private var observers: [NSObjectProtocol] = []
+    private var idleTimerWasDisabled = false
+    private var statusDismissed = false
+    private var failureShown: Double?
+    private var failureUntil: Date?
+
+    static let offlineRetryNs: UInt64 = 60_000_000_000
+    /// How many times a picture drawn partly from AWS heights is redrawn, a minute apart.
+    static let maxRedraws = 3
+    /// How long the picture may take before a rough preview is drawn meanwhile.
+    static let previewAfterNs: UInt64 = 1_500_000_000
 
     init() {
-        getNextNetzAndStartCountdown()
+        kind = SunriseKind(stored: UserDefaults.getMyUserDefaults().string(forKey: SunriseKind.defaultsKey))
     }
 
-    func getNextNetzAndStartCountdown() {
-        let zmanimCalendar = ROYZmanim.calendar(geoLocation: GlobalStruct.geoLocation, defaults: defaults)
-        
-        // The visible sunrise when there is one (see VisibleSunriseSource), else the website's fallback (the later of the
-        // sea-level and the listed sunrise), as the zmanim list shows it
-        var netz = VisibleSunrise.time(for: zmanimCalendar, defaults: defaults) ?? zmanimCalendar.getNetz()?.time
-        
-        // If the time is in the past, adjust to the next day
-        if netz?.timeIntervalSinceNow ?? 0 < 0 {
-            zmanimCalendar.localDate = zmanimCalendar.localDate.plusDays(1)
-            netz = VisibleSunrise.time(for: zmanimCalendar, defaults: defaults) ?? zmanimCalendar.getNetz()?.time
-        }
-        
-        startCountdown(netz: netz ?? Date())
-    }
+    // MARK: Life cycle
 
-    func startCountdown(netz: Date) {
-        let netzNames = ZmanimTimeNames(defaults: defaults)
-        
-        let formatter = DateComponentsFormatter()
-        formatter.allowedUnits = [.hour, .minute, .second]
-        formatter.zeroFormattingBehavior = .dropLeading
-        formatter.unitsStyle = .short
-        
-        timer?.cancel() // Cancel any existing timer
-        let targetTime = netz.timeIntervalSinceReferenceDate
-        
-        timer = Timer.publish(every: 1.0, on: .main, in: .common)
-            .autoconnect()
-            .sink { [weak self] _ in
-                let now = Date().timeIntervalSinceReferenceDate
-                let secondsRemaining = max(0, targetTime - now)
-                
-                if secondsRemaining > 0 {
-                    self?.countdownText = netzNames.getHaNetzString()
-                        .appending(netzNames.getIsInString())
-                        .appending("\n\n")
-                        .appending(formatter.string(from: secondsRemaining) ?? "")
-                } else {
-                    self?.timer?.cancel()
-                    self?.countdownText = "Netz/Sunrise has passed. Count will automatically restart at sunset. Swipe down to countdown again.".localized()
-                    self?.setTimerForSunset()
-                }
+    func start() {
+        idleTimerWasDisabled = UIApplication.shared.isIdleTimerDisabled
+        UIApplication.shared.isIdleTimerDisabled = true
+        statusDismissed = false
+        let center = NotificationCenter.default
+        observers = [
+            center.addObserver(forName: ROYZmanim.statusDidChange, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.reloadDays(); self?.refreshStatus() }
+            },
+            center.addObserver(forName: ROYZmanim.dataSettingsDidChange, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.loadData() }
+            },
+        ]
+        clock = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self = self else { return }
+                self.tick()
+                let ms = UInt64((Date().timeIntervalSince1970 * 1000).rounded()) % 1000
+                try? await Task.sleep(nanoseconds: (1000 - ms) * 1_000_000)
             }
+        }
+        loadData()
     }
 
-    func setTimerForSunset() {
-        let zmanimCalendar = ROYZmanim.calendar(geoLocation: GlobalStruct.geoLocation, defaults: defaults)
-        let sunset = zmanimCalendar.getShkiya()
-        guard let sunsetTimeLeft = sunset?.timeIntervalSinceNow, sunsetTimeLeft > 0 else {
-            getNextNetzAndStartCountdown()
+    func stop() {
+        UIApplication.shared.isIdleTimerDisabled = idleTimerWasDisabled
+        for observer in observers { NotificationCenter.default.removeObserver(observer) }
+        observers = []
+        for task in [clock, daysTask, renderTask, airTask] { task?.cancel() }
+        clock = nil; daysTask = nil; renderTask = nil; airTask = nil
+        computingKey = nil; pictureKey = nil; airKey = nil
+    }
+
+    /// The place's data: the stored data while current, else downloaded (the zmanim screen usually has it already).
+    func loadData() {
+        reloadDays()
+        let geoLocation = self.geoLocation, defaults = self.defaults
+        Task { [weak self] in
+            await ROYZmanim.load(geoLocation: geoLocation, defaults: defaults)
+            self?.reloadDays()
+            self?.refreshStatus()
+        }
+    }
+
+    func setPixelSize(_ size: CGSize) {
+        guard size != pixelSize else { return }
+        pixelSize = size
+        updatePicture()
+    }
+
+    func dismissStatus() {
+        statusDismissed = true
+        status = nil
+    }
+
+    private func tick() {
+        now = Date()
+        if let d = days, d.key.date != Self.dateKey(now, geoLocation) { reloadDays() }
+        if failureUntil.map({ now >= $0 }) ?? false { failureUntil = nil; refreshStatus() }
+        updatePicture()
+    }
+
+    // MARK: The days
+
+    /// The days on show: of the chosen kind and today's date (newer data for them leave the old times up meanwhile).
+    var shownDays: Days? {
+        guard let d = days, d.key.kind == kind, d.key.date == Self.dateKey(now, geoLocation) else { return nil }
+        return d
+    }
+
+    var phase: NetzPhase? {
+        shownDays.map { NetzCountdown.phase(today: $0.today, tomorrow: $0.tomorrow, now: now) }
+    }
+
+    static func dateKey(_ date: Date, _ geo: GeoLocation) -> String {
+        LocalDate(date: date, timeZone: geo.getTimeZone()).description
+    }
+
+    /// Recalculates the days when the kind, the date, the place or the data changed (off the main thread: with new data
+    /// each sunrise is traced through the air).
+    func reloadDays() {
+        let geo = geoLocation
+        let calendar = ROYZmanim.calendar(geoLocation: geo, defaults: defaults)
+        let context = calendar.context
+        self.context = context
+        let today = LocalDate(date: Date(), timeZone: geo.getTimeZone())
+        let key = DaysKey(kind: kind, date: today.description, place: "\(geo.getLatitude()),\(geo.getLongitude())",
+                          context: ObjectIdentifier(context))
+        guard days?.key != key, computingKey != key else { return }
+        computingKey = key
+        daysTask?.cancel()
+        let kind = self.kind
+        daysTask = Task { [weak self] in
+            let pair = await Task.detached(priority: .userInitiated) {
+                (NetzCountdown.day(geoLocation: geo, context: context, date: today, kind: kind),
+                 NetzCountdown.day(geoLocation: geo, context: context, date: today.plusDays(1), kind: kind))
+            }.value
+            guard let self = self, !Task.isCancelled, self.computingKey == key else { return }
+            self.computingKey = nil
+            self.days = Days(key: key, today: pair.0, tomorrow: pair.1)
+            self.refreshStatus()
+            self.updatePicture()
+        }
+        refreshStatus()
+    }
+
+    // MARK: Status
+
+    /// Downloading or calculating (the counted sunrise may still move), or the last update failing, for a few seconds.
+    func refreshStatus() {
+        if statusDismissed { status = nil; return }
+        if let text = ROYZmanim.statusText(geoLocation: geoLocation, defaults: defaults) {
+            status = text; statusIsLoading = true
+        } else if computingKey != nil && days != nil {
+            status = ROYZmanim.calculatingSunriseText; statusIsLoading = true
+        } else if let failed = ROYZmanim.lastFailure(geoLocation: geoLocation), failed != failureShown,
+                  Date().timeIntervalSince1970 * 1000 - failed < 60_000 {
+            failureShown = failed
+            failureUntil = Date().addingTimeInterval(4)
+            status = ROYZmanim.updateFailedText; statusIsLoading = false
+        } else if failureUntil == nil {
+            status = nil; statusIsLoading = false
+        }
+    }
+
+    // MARK: The picture
+
+    /// The panorama toward the counted sunrise, from the vantage point that sees it. Drawn again only when the counted
+    /// sunrise, the data, the terrain switch or the screen changes.
+    private func updatePicture() {
+        guard defaults.useTerrainData, let context = context, let target = phase?.day.sunrise,
+              pixelSize.width >= 1, pixelSize.height >= 1 else {
+            if picture != nil || renderTask != nil { picture = nil; renderTask?.cancel(); renderTask = nil; pictureKey = nil }
             return
         }
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + sunsetTimeLeft) { [weak self] in
-            self?.getNextNetzAndStartCountdown()
+        let key = "\(target.timeIntervalSince1970)|\(Int(pixelSize.width))x\(Int(pixelSize.height))|\(ObjectIdentifier(context).hashValue)"
+        guard key != pictureKey else { return }
+        pictureKey = key
+        let geo = geoLocation
+        let set = context.horizon
+        let here = NetzScene.sun(at: target, lat: geo.getLatitude(), lon: geo.getLongitude())
+        let vantage = NetzScene.vantage(set, sunriseAzDeg: here.az)
+        let rise = vantage.map { NetzScene.sun(at: target, lat: $0.lat, lon: $0.lon) } ?? here
+        let view = NetzScene.view(lat: geo.getLatitude(), lon: geo.getLongitude(), set: set, vantage: vantage, rise: rise,
+                                  screenWidth: Int(pixelSize.width), screenHeight: Int(pixelSize.height))
+        updateAir(context: context, vantage: vantage, target: target, azDeg: rise.az)
+        if picture?.panorama.view == view { return }
+        if picture.map({ $0.panorama.view.headingDeg != view.headingDeg || $0.panorama.view.lat != view.lat }) ?? false {
+            picture = nil // another direction or place: not the old picture meanwhile
         }
+        render(view, vantage: vantage, rise: rise)
+    }
+
+    private func updateAir(context: ROYZmanimContext, vantage: HorizonSetPoint?, target: Date, azDeg: Double) {
+        guard let vantage = vantage else { air = nil; airKey = nil; return }
+        let geo = geoLocation
+        let date = LocalDate(date: target, timeZone: geo.getTimeZone())
+        let key = "\(date.description)|\(vantage.lat),\(vantage.lon)|\(ObjectIdentifier(context).hashValue)"
+        guard key != airKey else { return }
+        airKey = key
+        airTask?.cancel()
+        airTask = Task { [weak self] in
+            let air = await Task.detached(priority: .utility) {
+                NetzScene.air(context: context, geoLocation: geo, vantage: vantage, date: date, aroundAzDeg: azDeg)
+            }.value
+            guard let self = self, !Task.isCancelled, self.airKey == key else { return }
+            self.air = air
+        }
+    }
+
+    /// Draws the picture: a rough preview when the real one takes more than 1.5 s, the real one, then (drawn partly from AWS
+    /// heights while the server was slow) up to three redraws a minute apart; offline with nothing cached, a try a minute.
+    private func render(_ view: PanoramaView, vantage: HorizonSetPoint?, rise: (alt: Double, az: Double)) {
+        renderTask?.cancel()
+        let cache = ROYZmanim.cacheDirectory
+        let shown = NetzFlag()
+        renderTask = Task { [weak self] in
+            func draw(_ preview: Bool) -> Task<NetzPicture?, Never> {
+                Task.detached(priority: preview ? .userInitiated : .utility) {
+                    // a fresh fetcher per attempt: it gives up on a host for its lifetime once it looks unreachable
+                    let tiles = TerrainTiles(cacheDirectory: cache, terrainKey: view.terrainKey)
+                    guard let p = await PanoramaRenderer.render(tiles, view, preview: preview),
+                          let image = NetzViewModel.image(p) else { return nil }
+                    return NetzPicture(panorama: p, image: image, vantage: vantage, rise: rise)
+                }
+            }
+            func await_(_ t: Task<NetzPicture?, Never>) async -> NetzPicture? {
+                await withTaskCancellationHandler { await t.value } onCancel: { t.cancel() }
+            }
+            var first = true, redraws = 0
+            while !Task.isCancelled {
+                let full = draw(false)
+                if first {
+                    first = false
+                    // the real picture as soon as it's done; a rough one meanwhile if that takes a while
+                    let watcher = Task { @MainActor [weak self] in
+                        if let p = await full.value, !Task.isCancelled { shown.set(); self?.picture = p }
+                    }
+                    try? await Task.sleep(nanoseconds: NetzViewModel.previewAfterNs)
+                    if !shown.isSet, !Task.isCancelled, let rough = await await_(draw(true)), !shown.isSet, !Task.isCancelled {
+                        self?.picture = rough
+                    }
+                    _ = await withTaskCancellationHandler { await watcher.value } onCancel: { watcher.cancel(); full.cancel() }
+                }
+                let p = await await_(full)
+                if Task.isCancelled { return }
+                if let p = p {
+                    self?.picture = p
+                    if p.panorama.complete { return }
+                    redraws += 1
+                    if redraws > NetzViewModel.maxRedraws { return }
+                }
+                try? await Task.sleep(nanoseconds: NetzViewModel.offlineRetryNs)
+            }
+        }
+    }
+
+    /// The panorama's pixels as an image (0xAARRGGBB words: premultiplied-first, little-endian).
+    nonisolated static func image(_ p: Panorama) -> CGImage? {
+        let w = p.view.width, h = p.view.height
+        let data = p.argb.withUnsafeBytes { Data($0) } as CFData
+        guard let provider = CGDataProvider(data: data) else { return nil }
+        return CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4,
+                       space: CGColorSpaceCreateDeviceRGB(),
+                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
+                       provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 }
 
 struct NetzView: View {
     @StateObject private var viewModel = NetzViewModel()
+    @Environment(\.dismiss) private var dismiss
+    @State private var showKindPicker = false
+
+    private static let imageryCredit = "Sentinel-2 cloudless – https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016)\nTerrain: ROYZmanim server (SRTM, FABDEM, national surveys); elsewhere AWS Terrain Tiles (Mapzen)"
 
     var body: some View {
-        VStack {
-            Spacer()
-            Text(viewModel.countdownText)
-                .bold()
-                .font(.title)
-                .multilineTextAlignment(.center)
-                .padding()
-                .foregroundStyle(Color.yellow)
-            Spacer()
+        GeometryReader { geometry in
+            // the picture fills the screen; the text and buttons keep to the safe area
+            let insets = geometry.safeAreaInsets
+            let full = CGSize(width: geometry.size.width + insets.leading + insets.trailing,
+                              height: geometry.size.height + insets.top + insets.bottom)
+            let scene = NetzSceneLayout(picture: viewModel.picture, phase: viewModel.phase, now: viewModel.now, air: viewModel.air,
+                                        size: full)
+            // the countdown fills the sky above the horizon (at least the top 35% of the screen), under the buttons
+            let horizon = min(max(scene.horizonY, full.height * 0.35), full.height) - insets.top
+            let countdownTop: CGFloat = 56
+            ZStack(alignment: .top) {
+                if let phase = viewModel.phase {
+                    NetzCountdownText(phase: phase, now: viewModel.now, kind: viewModel.kind,
+                                      width: geometry.size.width, height: max(80, horizon - countdownTop))
+                        .padding(.top, countdownTop)
+                } else {
+                    VStack(spacing: 14) {
+                        ProgressView().progressViewStyle(CircularProgressViewStyle(tint: .white)).scaleEffect(1.4)
+                        Text("Calculating sunrise…").font(.title3).foregroundColor(.white)
+                    }
+                    .padding(.top, max(countdownTop, horizon * 0.4))
+                    .accessibilityElement(children: .combine)
+                }
+
+                bottomBar
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .padding(.bottom, 8)
+
+                topBar.padding(.top, 4)
+            }
+            .frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
+            .background(
+                Canvas { context, canvasSize in
+                    scene.draw(in: &context, size: canvasSize)
+                }
+                .accessibilityElement()
+                .accessibilityLabel(viewModel.picture != nil ? Text("The horizon toward sunrise, with the Sun") : Text("The sky toward sunrise"))
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0).onEnded { drag in
+                    // a tap on the ground picks the sunrise counted to
+                    guard abs(drag.translation.width) < 10, abs(drag.translation.height) < 10 else { return }
+                    if drag.location.y >= scene.groundTop(atX: drag.location.x) { showKindPicker = true }
+                })
+                .ignoresSafeArea()
+            )
+            .onAppear { viewModel.setPixelSize(Self.pixels(full)) }
+            .onChange(of: full) { viewModel.setPixelSize(Self.pixels($0)) }
         }
-        .gesture(
-            DragGesture(minimumDistance: 50, coordinateSpace: .local)
-                .onEnded { gesture in
-                    if gesture.translation.height > 0 { // Swipe down
-                        viewModel.getNextNetzAndStartCountdown()
+        .background(Color.black.ignoresSafeArea())
+        .navigationBarHidden(true)
+        .statusBarHidden(true)
+        .onAppear { viewModel.start() }
+        .onDisappear { viewModel.stop() }
+        .confirmationDialog(Text("Count down to"), isPresented: $showKindPicker, titleVisibility: .visible) {
+            ForEach(SunriseKind.allCases, id: \.self) { k in
+                Button(k.title) { viewModel.kind = k }
+            }
+        }
+    }
+
+    private static func pixels(_ size: CGSize) -> CGSize {
+        let scale = UIScreen.main.scale
+        return CGSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded())
+    }
+
+    /// Back, and the menu of the sunrise counted to, in round buttons over the sky.
+    private var topBar: some View {
+        HStack {
+            Button { dismiss() } label: {
+                Image(systemName: "chevron.backward")
+                    .font(.headline)
+                    .frame(width: 44, height: 44)
+                    .background(.ultraThinMaterial, in: Circle())
+            }
+            .accessibilityLabel(Text("Back"))
+            Spacer()
+            Menu {
+                Picker("Count down to", selection: $viewModel.kind) {
+                    ForEach(SunriseKind.allCases, id: \.self) { k in
+                        Text(k.title).tag(k)
                     }
                 }
-        )
+            } label: {
+                Image(systemName: viewModel.kind == .fullReveal ? "sun.max" : "sunrise")
+                    .font(.headline)
+                    .frame(width: 44, height: 44)
+                    .background(.ultraThinMaterial, in: Circle())
+            }
+            .accessibilityLabel(Text("Count down to"))
+            .accessibilityValue(Text(viewModel.kind.title))
+        }
+        .foregroundColor(.white)
+        .environment(\.colorScheme, .dark)
+        .padding(.horizontal, 16)
+    }
+
+    /// The data's status (tap to dismiss), and the imagery's credit under the picture.
+    private var bottomBar: some View {
+        VStack(spacing: 10) {
+            if let status = viewModel.status {
+                Button { viewModel.dismissStatus() } label: {
+                    HStack(spacing: 10) {
+                        if viewModel.statusIsLoading {
+                            ProgressView().progressViewStyle(CircularProgressViewStyle(tint: .white))
+                        }
+                        Text(status).font(.footnote)
+                        Image(systemName: "xmark").font(.caption2).opacity(0.7).accessibilityHidden(true)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(.ultraThinMaterial, in: Capsule())
+                }
+                .foregroundColor(.white)
+                .environment(\.colorScheme, .dark)
+                .accessibilityHint(Text("Dismiss"))
+            }
+            if viewModel.picture != nil {
+                Text(verbatim: Self.imageryCredit)
+                    .font(.system(size: 9))
+                    .foregroundColor(.white.opacity(0.6))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 24)
+            }
+        }
+        .frame(maxWidth: .infinity)
     }
 }
 
+/// The picture's geometry on the screen and its drawing: the sky, the Sun behind the terrain, the terrain (darkened by
+/// the night) and where the counted sunrise comes up over the ridge.
+struct NetzSceneLayout {
+    let picture: NetzPicture?
+    let phase: NetzPhase?
+    let now: Date
+    let air: NetzAir?
+    let size: CGSize
+    /// Points per rendered pixel.
+    private var scale: CGFloat { picture.map { size.width / CGFloat($0.panorama.view.width) } ?? 1 }
+
+    /// The y (points) of altitude 0 toward the counted sunrise.
+    var horizonY: CGFloat {
+        guard let p = picture?.panorama, let c = p.view.project(azDeg: p.view.headingDeg, altDeg: 0) else {
+            return size.height * CGFloat(NetzScene.horizonFraction)
+        }
+        return CGFloat(c.y) * scale
+    }
+
+    func groundTop(atX x: CGFloat) -> CGFloat {
+        guard let p = picture?.panorama else { return size.height * CGFloat(NetzScene.horizonFraction) }
+        return CGFloat(p.skyline(atX: Double(x / scale))) * scale
+    }
+
+    func draw(in context: inout GraphicsContext, size: CGSize) {
+        let lat = picture?.panorama.view.lat ?? GlobalStruct.geoLocation.getLatitude()
+        let lon = picture?.panorama.view.lon ?? GlobalStruct.geoLocation.getLongitude()
+        // the sky follows the Sun's depression, never earlier than the hatzot halayla before the counted sunrise
+        let skyTime = NetzCountdown.skyTime(phase, now: now)
+        let sky = SkyColors.at(depressionDeg: -NetzScene.sun(at: skyTime, lat: lat, lon: lon).alt)
+        let rect = CGRect(origin: .zero, size: size)
+        let y0 = horizonY
+        // the zenith's colour down to 55% of the screen above the horizon, blending to the horizon's there
+        context.fill(Path(rect), with: .color(Self.color(sky.horizon)))
+        context.fill(Path(rect), with: .linearGradient(Gradient(colors: [Self.color(sky.zenith), Self.color(sky.horizon)]),
+                                                       startPoint: CGPoint(x: 0, y: y0 - size.height * 0.55), endPoint: CGPoint(x: 0, y: y0)))
+        guard let picture = picture else { return }
+        let pano = picture.panorama
+
+        // the Sun now, behind the terrain (drawn first, so the ridge hides what is below it)
+        if let disc = NetzScene.sunDisc(at: now, in: pano, vantage: picture.vantage, air: air) {
+            let c = CGPoint(x: CGFloat(disc.x) * scale, y: CGFloat(disc.y) * scale)
+            let r = CGFloat(disc.radius) * scale, ry = CGFloat(disc.radiusY) * scale
+            let glow = Gradient(colors: [Color(red: 1, green: 0.84, blue: 0.4, opacity: 0.6), Color(red: 1, green: 0.84, blue: 0.4, opacity: 0)])
+            context.fill(Path(ellipseIn: CGRect(x: c.x - r * 4, y: c.y - r * 4, width: r * 8, height: r * 8)),
+                         with: .radialGradient(glow, center: c, startRadius: r * 0.9, endRadius: r * 4))
+            context.fill(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - ry, width: 2 * r, height: 2 * ry)),
+                         with: .radialGradient(Gradient(colors: [Color(red: 1, green: 0.98, blue: 0.91), Color(red: 1, green: 0.69, blue: 0.18)]),
+                                               center: c, startRadius: r * 0.55, endRadius: r))
+        }
+
+        // the terrain, as dark as the sky says
+        context.drawLayer { layer in
+            let b = 1 - sky.dark
+            layer.addFilter(.colorMultiply(Color(white: b)))
+            layer.draw(Image(decorative: picture.image, scale: 1).interpolation(.medium), in: rect)
+        }
+
+        // where the counted sunrise comes up over the ridge
+        if let m = NetzScene.riseMarker(in: pano, rise: picture.rise) {
+            let c = CGPoint(x: CGFloat(m.x) * scale, y: CGFloat(m.y) * scale), r: CGFloat = 8
+            let dot = Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r))
+            context.fill(dot, with: .color(Color(red: 0.96, green: 0.71, blue: 0)))
+            context.stroke(dot, with: .color(Color(red: 0.49, green: 0.18, blue: 0.07)), lineWidth: 2)
+        }
+    }
+
+    static func color(_ c: SkyRGB) -> Color {
+        let u = c.unit
+        return Color(.sRGB, red: u.r, green: u.g, blue: u.b, opacity: 1)
+    }
+}
+
+/// The label, the kind of sunrise, and the time in three columns, in the sky above the horizon.
+struct NetzCountdownText: View {
+    let phase: NetzPhase
+    let now: Date
+    let kind: SunriseKind
+    let width: CGFloat
+    let height: CGFloat
+
+    private var names: ZmanimTimeNames { ZmanimTimeNames(defaults: UserDefaults.getMyUserDefaults()) }
+    private var label: LocalizedStringKey { phase.countingUp ? "Since Sunrise:" : "Sunrise Countdown:" }
+
+    var body: some View {
+        let clock = NetzCountdown.clock(phase, now: now)
+        let labelSize = min(max(min(width, height * 1.6) * 0.065, 20), 44)
+        // two digits plus a small unit in a third of the width, and not taller than the space under the label
+        let digitSize = min(width / 3 / 1.9, height * 0.42)
+        // after sunrise the numbers dim: it has passed
+        let textOpacity = phase.countingUp ? 0.55 : 1.0
+        let parts = clock.map { [$0.hours, $0.minutes, $0.seconds].map { String(format: "%02d", $0) } } ?? ["--", "--", "--"]
+        let units: [LocalizedStringKey] = ["hr", "min", "sec"]
+
+        VStack(spacing: 4) {
+            Text(label)
+                .font(.system(size: labelSize, weight: .bold))
+            Group {
+                if phase.day.fromTerrain {
+                    Text(kind.title)
+                } else {
+                    Text(kind.title) + Text(verbatim: " (\(names.getMishorString()))")
+                }
+            }
+            .font(.system(size: labelSize * 0.45))
+            .opacity(0.8)
+            HStack(alignment: .lastTextBaseline, spacing: 0) {
+                ForEach(0..<3, id: \.self) { i in
+                    HStack(alignment: .lastTextBaseline, spacing: 2) {
+                        Text(verbatim: parts[i])
+                            .font(.system(size: digitSize, weight: .bold, design: .rounded).monospacedDigit())
+                        Text(units[i])
+                            .font(.system(size: digitSize * 0.3, weight: .bold))
+                    }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            .opacity(textOpacity)
+            .frame(maxHeight: .infinity)
+        }
+        .foregroundColor(.white)
+        .multilineTextAlignment(.center)
+        .shadow(color: .black.opacity(0.35), radius: 4, x: 0, y: 2)
+        .frame(width: width, height: height, alignment: .top)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(label) + Text(verbatim: " ") + Text(kind.title))
+        .accessibilityValue(Text(verbatim: clock.flatMap { Self.spoken.string(from: TimeInterval($0.totalSeconds)) } ?? ""))
+        .accessibilityAddTraits(.updatesFrequently)
+    }
+
+    private static let spoken: DateComponentsFormatter = {
+        let f = DateComponentsFormatter()
+        f.allowedUnits = [.hour, .minute, .second]
+        f.unitsStyle = .full
+        f.zeroFormattingBehavior = .dropLeading
+        return f
+    }()
+}
+
+extension SunriseKind {
+    /// The name in the menu and under the countdown's label (Android netz_any_peak / netz_full_reveal).
+    var title: LocalizedStringKey {
+        switch self {
+        case .anyPeak: return "Any-Peak Sunrise (ROY, YY)"
+        case .fullReveal: return "Full Solar-Reveal Sunrise (HB)"
+        }
+    }
+}
 
 #Preview {
     NetzView()
 }
-
-// //
-// //  NetzView.swift
-// //  Rabbi Ovadiah Yosef Calendar
-// //
-// //  Created by Elyahu Jacobi on 2/20/25.
-// //
-//
-//import SwiftUI
-//import Combine
-//import KosherSwift
-//
-//class NetzViewModel: ObservableObject {
-//    @Published var countdownText: String = "Calculating..."
-//    @Published var isUsingChaiTables: Bool = false
-//    @Published var progressToNetz: Double = 0.0
-//    private var timer: AnyCancellable?
-//    private let defaults = UserDefaults.getMyUserDefaults()
-//    init() {
-//        getNextNetzAndStartCountdown()
-//    }
-//    
-//    func getNextNetzAndStartCountdown() {
-//        let zmanimCalendar = ComplexZmanimCalendar(location: GlobalStruct.geoLocation)
-//        zmanimCalendar.geoLocation.elevation = 0 // Ensure elevation is not considered
-//        let jewishCalendar = JewishCalendar()
-//        
-//        var netz = ChaiTables(
-//            locationName: GlobalStruct.geoLocation.locationName,
-//            jewishCalendar: jewishCalendar,
-//            defaults: defaults
-//        ).getVisibleSurise(forDate: zmanimCalendar.workingDate)
-//        
-//        isUsingChaiTables = netz != nil
-//        
-//        if !isUsingChaiTables {
-//            netz = zmanimCalendar.getSeaLevelSunrise()
-//        }
-//        
-//        // If the time is in the past, adjust to the next day
-//        if netz?.timeIntervalSinceNow ?? 0 < 0 {
-//            zmanimCalendar.workingDate = Calendar.current.date(byAdding: .day, value: 1, to: zmanimCalendar.workingDate)!
-//            jewishCalendar.workingDate = zmanimCalendar.workingDate
-//            
-//            netz = ChaiTables(
-//                locationName: GlobalStruct.geoLocation.locationName,
-//                jewishCalendar: jewishCalendar,
-//                defaults: defaults
-//            ).getVisibleSurise(forDate: zmanimCalendar.workingDate) ?? zmanimCalendar.getSeaLevelSunrise()
-//        }
-//        
-//        startCountdown(netz: netz ?? Date())
-//    }
-//    
-//    func startCountdown(netz: Date) {
-//        let netzNames = ZmanimTimeNames(
-//            mIsZmanimInHebrew: defaults.bool(forKey: "isZmanimInHebrew"),
-//            mIsZmanimEnglishTranslated: defaults.bool(forKey: "isZmanimEnglishTranslated")
-//        )
-//        
-//        let formatter = DateComponentsFormatter()
-//        formatter.allowedUnits = [.hour, .minute, .second]
-//        formatter.zeroFormattingBehavior = .dropLeading
-//        formatter.unitsStyle = .short
-//        
-//        timer?.cancel() // Cancel any existing timer
-//        let targetTime = netz.timeIntervalSinceReferenceDate
-//        
-//        timer = Timer.publish(every: 1.0, on: .main, in: .common)
-//            .autoconnect()
-//            .sink { [weak self] _ in
-//                let now = Date().timeIntervalSinceReferenceDate
-//                let secondsRemaining = max(0, targetTime - now)
-//                
-//                if secondsRemaining > 0 {
-//                    self?.progressToNetz = 1.0 - (secondsRemaining / 86400.0) // 86400 = 24 hours
-//                    self?.countdownText = netzNames.getHaNetzString()
-//                        .appending(netzNames.getIsInString())
-//                        .appending("\n\n")
-//                        .appending(formatter.string(from: secondsRemaining) ?? "")
-//                } else {
-//                    self?.timer?.cancel()
-//                    self?.countdownText = "Netz/Sunrise has passed. Count will automatically restart at sunset. Swipe down to countdown again.".localized()
-//                    self?.setTimerForSunset()
-//                }
-//            }
-//    }
-//
-//    func setTimerForSunset() {
-//        let sunset = ComplexZmanimCalendar(location: GlobalStruct.geoLocation).getElevationAdjustedSunset()
-//        guard let sunsetTimeLeft = sunset?.timeIntervalSinceNow, sunsetTimeLeft > 0 else {
-//            getNextNetzAndStartCountdown()
-//            return
-//        }
-//
-//        DispatchQueue.main.asyncAfter(deadline: .now() + sunsetTimeLeft) { [weak self] in
-//            self?.getNextNetzAndStartCountdown()
-//        }
-//    }
-//}
-//
-//struct NetzView: View {
-//    @StateObject private var viewModel = NetzViewModel()
-//    
-//    var body: some View {
-//        ZStack {
-//            // Dynamic background
-//            AnimatedBackground()
-//
-//            VStack {
-//                Spacer()
-//                
-//                // Countdown timer with glowing text
-//                Text(viewModel.countdownText)
-//                    .font(.largeTitle)
-//                    .fontWeight(.bold)
-//                    .shadow(color: .yellow.opacity(0.7), radius: 10, x: 0, y: 0)
-//                    .padding()
-//                    .foregroundStyle(Color.white)
-//                
-//                Spacer()
-//                
-//                // Animated sun that moves up as Netz approaches
-//                SunAnimation(progress: viewModel.progressToNetz, isUsingChaiTables: viewModel.isUsingChaiTables)
-//
-//                Spacer()
-//            }
-//        }
-//        .gesture(
-//            DragGesture(minimumDistance: 50, coordinateSpace: .local)
-//                .onEnded { gesture in
-//                    if gesture.translation.height > 0 { // Swipe down
-//                        viewModel.getNextNetzAndStartCountdown()
-//                    }
-//                }
-//        )
-//    }
-//}
-//
-//struct AnimatedBackground: View {
-//    var body: some View {
-//        LinearGradient(gradient: Gradient(colors: [
-//            Color(red: 0.05, green: 0.05, blue: 0.1), // Deep dark blue (night fading)
-//            Color(red: 0.05, green: 0.05, blue: 0.1), // Deep dark blue (night fading)
-//            Color(red: 0.05, green: 0.05, blue: 0.2), // Deep dark blue (night fading)
-//            Color(red: 0.2, green: 0.2, blue: 0.4),   // Faint pre-dawn blue
-//            Color(red: 0.4, green: 0.3, blue: 0.5),   // Subtle purple transition
-//            Color(red: 0.6, green: 0.4, blue: 0.3)    // Faint warm orange glow near the bottom
-//        ]),
-//        startPoint: .top,
-//        endPoint: .bottom)
-//        .edgesIgnoringSafeArea(.all)
-//    }
-//}
-//
-//
-//struct SunAnimation: View {
-//    var progress: Double // 0.0 (night) → 1.0 (netz)
-//    var isUsingChaiTables: Bool
-//
-//    var body: some View {
-//        ZStack {
-//            // Background element (mountain or sea)
-//            Image(systemName: isUsingChaiTables ? "mountain.2.fill" : "water.waves")
-//                .resizable()
-//                .scaledToFit()
-//                .frame(height: 200)
-//                .offset(y: 50)
-//
-//            // Sun rising effect
-//            Image(systemName: "sun.max.fill")
-//                .resizable()
-//                .frame(width: 100, height: 100)
-//                .shadow(color: .yellow, radius: 10)
-//                .offset(y: sunOffset()) // Controls visibility of the sun
-//                .animation(.easeInOut(duration: 1), value: progress)
-//                .foregroundStyle(Color.yellow)
-//                .opacity(progress >= 1.0 ? 1.0 : 0.0) // Fully hidden until Netz
-//        }
-//    }
-//
-//    private func sunOffset() -> CGFloat {
-//        if progress < 1.0 {
-//            return 200 // Keep the sun fully hidden below the horizon
-//        } else {
-//            return 90 // Show only the top of the sun at Netz
-//        }
-//    }
-//}
-//
-//#Preview {
-//    NetzView()
-//}
-
-
