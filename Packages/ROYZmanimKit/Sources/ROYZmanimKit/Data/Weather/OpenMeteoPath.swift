@@ -109,13 +109,13 @@ final class OpenMeteoPathAtmosphere: @unchecked Sendable {
             }
         }
         let pts = ptsBuild
-        let lats = pts.map { JSFormat.toFixed($0.0, 4) }.joined(separator: ","), lons = pts.map { JSFormat.toFixed($0.1, 4) }.joined(separator: ",")
+        let lats = pts.map { String(format: "%.4f", $0.0) }.joined(separator: ","), lons = pts.map { String(format: "%.4f", $0.1) }.joined(separator: ",")
         let humidity = options.humidity
         let fetchModel: (String, (start: Double, end: Double)?) async throws -> [Series] = { [self] m, range in
             let lv = levelsFor(m)
             var hourly = ["temperature_2m", "surface_pressure"] + lv.map { "temperature_\($0)hPa" } + lv.map { "geopotential_height_\($0)hPa" }
             if humidity { hourly += ["dew_point_2m"] + lv.map { "relative_humidity_\($0)hPa" } }
-            let when = range.map { "&start_date=\(JSFormat.utcDate($0.start))&end_date=\(JSFormat.utcDate($0.end))" } ?? "&past_days=1&forecast_days=\(days)"
+            let when = range.map { "&start_date=\(UTCCalendar.dateString(epochMs: $0.start))&end_date=\(UTCCalendar.dateString(epochMs: $0.end))" } ?? "&past_days=1&forecast_days=\(days)"
             let url = "\(Self.forecastURL)?latitude=\(lats)&longitude=\(lons)&hourly=\(hourly.joined(separator: ","))\(when)&timeformat=unixtime&timezone=GMT"
                 + "&cell_selection=nearest" + (m == "best_match" ? "" : "&models=\(m)")
             let s = Self.toSeries(try await env.openMeteoJSON(url, retries: options.retries, timeout: options.timeout), lv)
@@ -124,8 +124,8 @@ final class OpenMeteoPathAtmosphere: @unchecked Sendable {
             return s
         }
         let fetchMarine: ([Int]) async throws -> [Int: Series] = { [self] idx in
-            let murl = "\(Self.marineURL)?latitude=\(idx.map { JSFormat.toFixed(pts[$0].0, 4) }.joined(separator: ","))"
-                + "&longitude=\(idx.map { JSFormat.toFixed(pts[$0].1, 4) }.joined(separator: ","))"
+            let murl = "\(Self.marineURL)?latitude=\(idx.map { String(format: "%.4f", pts[$0].0) }.joined(separator: ","))"
+                + "&longitude=\(idx.map { String(format: "%.4f", pts[$0].1) }.joined(separator: ","))"
                 + "&hourly=sea_surface_temperature&past_days=1&forecast_days=\(min(days, 8))&timeformat=unixtime&timezone=GMT"
             let ms = Self.toSeries(try await env.openMeteoJSON(murl, retries: options.retries, timeout: options.timeout), [])
             var out: [Int: Series] = [:]
@@ -208,7 +208,7 @@ final class OpenMeteoPathAtmosphere: @unchecked Sendable {
         fetchedAt = now
         cell = any[0].cell
         coverage = (ends.map { $0.first! }.min()! * 1000, ends.map { $0.last! }.max()! * 1000)
-        stamp = ends.map { JSFormat.string($0.first!) }.joined(separator: ".")
+        stamp = ends.map { ($0.first!).compactString }.joined(separator: ".")
         lastError = lastErr
     }
 

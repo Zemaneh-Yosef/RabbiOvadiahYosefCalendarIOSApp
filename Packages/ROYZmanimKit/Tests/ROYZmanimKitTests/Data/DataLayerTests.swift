@@ -31,21 +31,21 @@ final class DataLayerTests: XCTestCase {
         return (RefractionLoader(environment: env, cache: cache, status: status), replay, c)
     }
 
-    // ── JS formatting ──
+    // ── Number and date helpers ──
 
-    func testToFixedMatchesJavaScript() {
-        XCTAssertEqual(JSFormat.toFixed(0.125, 2), "0.13")          // an exact tie: JS takes the larger
-        XCTAssertEqual(JSFormat.toFixed(-0.125, 2), "-0.13")
-        XCTAssertEqual(JSFormat.toFixed(2.5, 0), "3")
-        XCTAssertEqual(JSFormat.toFixed(1.005, 2), "1.00")          // 1.00499999999999989...
-        XCTAssertEqual(JSFormat.toFixed(31.7833, 4), "31.7833")
-        XCTAssertEqual(JSFormat.toFixed(-74.2097, 6), "-74.209700")
-        XCTAssertEqual(JSFormat.toFixed(-0.00001, 2), "-0.00")
-        XCTAssertEqual(JSFormat.toFixed(99.995, 2), "100.00")       // a carry through every digit
-        XCTAssertEqual(JSFormat.string(35), "35")
-        XCTAssertEqual(JSFormat.string(0.1 + 0.2), "0.30000000000000004")
-        XCTAssertEqual(JSFormat.string(1e-7), "1e-7")
-        XCTAssertEqual(JSFormat.string(-0.5), "-0.5")
+    /// The forms the URLs and keys use (the recorded server requests in the other tests check them end to end).
+    func testNumberAndDateHelpers() {
+        XCTAssertEqual(String(format: "%.6f", -74.2097), "-74.209700")
+        XCTAssertEqual(String(format: "%.5f", 40.7075), "40.70750")
+        XCTAssertEqual(35.0.compactString, "35")
+        XCTAssertEqual((-0.5).compactString, "-0.5")
+        XCTAssertEqual((0.1 + 0.2).compactString, "0.30000000000000004")
+        XCTAssertEqual((-190.0).wrappedDegrees, 170)
+        XCTAssertEqual(720.5.wrappedDegrees, 0.5)
+        XCTAssertEqual(UTCCalendar.dateString(epochMs: 1_796_271_753_355), "2026-12-03")
+        XCTAssertEqual(UTCCalendar.epochMs(2000, 1, 1, 12), 946_728_000_000)
+        XCTAssertEqual(UTCCalendar.parseInstant("2026-11-30T06:00:00Z"), 1_796_018_400_000)
+        XCTAssertEqual(UTCCalendar.parseInstant("2026-11-30T08:00:00.500+02:00"), 1_796_018_400_500)
     }
 
     func testModelChoiceAndDomains() {

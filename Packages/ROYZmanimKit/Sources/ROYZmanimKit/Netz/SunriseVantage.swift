@@ -13,7 +13,7 @@ public enum SunriseVantage {
         atan2(heightM - observerM - distM * distM * (1 - kStandard) / (2 * earthRadiusM), distM) / DEG
     }
 
-    static func azGap(_ a: Double, _ b: Double) -> Double { abs(JS.mod(a - b + 540, 360) - 180) }
+    static func azGap(_ a: Double, _ b: Double) -> Double { abs((a - b + 540).truncatingRemainder(dividingBy: 360) - 180) }
 
     /// The DEM entry of a spot's horizon nearest an azimuth, if within 1 degree.
     public static func entry(_ spot: HorizonSetPoint, _ event: SolarEvent, azDeg: Double) -> HorizonPoint? {

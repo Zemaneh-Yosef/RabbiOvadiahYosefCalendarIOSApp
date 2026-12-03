@@ -80,11 +80,11 @@ public enum Nutation {
     /// IAU 2000B nutation in longitude and obliquity, arcseconds, at TT Julian centuries from J2000.0.
     public static func nutation(_ jce: Double) -> (dpsi: Double, deps: Double) {
         let t = jce
-        let l = JS.mod(485868.249036 + 1717915923.2178 * t, turnas) * as2r
-        let lp = JS.mod(1287104.79305 + 129596581.0481 * t, turnas) * as2r
-        let f = JS.mod(335779.526232 + 1739527262.8478 * t, turnas) * as2r
-        let d = JS.mod(1072260.70369 + 1602961601.2090 * t, turnas) * as2r
-        let om = JS.mod(450160.398036 - 6962890.5431 * t, turnas) * as2r
+        let l = (485868.249036 + 1717915923.2178 * t).truncatingRemainder(dividingBy: turnas) * as2r
+        let lp = (1287104.79305 + 129596581.0481 * t).truncatingRemainder(dividingBy: turnas) * as2r
+        let f = (335779.526232 + 1739527262.8478 * t).truncatingRemainder(dividingBy: turnas) * as2r
+        let d = (1072260.70369 + 1602961601.2090 * t).truncatingRemainder(dividingBy: turnas) * as2r
+        let om = (450160.398036 - 6962890.5431 * t).truncatingRemainder(dividingBy: turnas) * as2r
         var dp = 0.0, de = 0.0
         let c = NutationData.terms
         var i = NutationData.termCount - 1
@@ -144,7 +144,7 @@ enum SolarPlace {
 
     /// IAU 2006 Greenwich mean sidereal time (deg).
     static func greenwichMeanSiderealTime(_ jdUT: Double, _ t: Double) -> Double {
-        let era = 360 * JS.mod(0.7790572732640 + 0.00273781191135448 * (jdUT - 2451545) + JS.mod(jdUT, 1), 1)
+        let era = 360 * (0.7790572732640 + 0.00273781191135448 * (jdUT - 2451545) + jdUT.truncatingRemainder(dividingBy: 1)).truncatingRemainder(dividingBy: 1)
         return era + (0.014506 + t * (4612.156534 + t * (1.3915817 + t * (-0.00000044 + t * (-0.000029956 - t * 0.0000000368))))) / 3600
     }
 
@@ -163,7 +163,7 @@ enum SolarPlace {
         let b = beta * DEG
         let alpha = atan2(sin(lambda) * cos(eps) - tan(b) * sin(eps), cos(lambda)) / DEG
         let delta = asin(sin(b) * cos(eps) + cos(b) * sin(eps) * sin(lambda)) / DEG
-        return [JS.wrap360(alpha), delta, eps / DEG, dpsi / 3600 * cos(eps), radius, JS.wrap360(lambda / DEG)]
+        return [alpha.wrappedDegrees, delta, eps / DEG, dpsi / 3600 * cos(eps), radius, (lambda / DEG).wrappedDegrees]
     }
 }
 
@@ -175,7 +175,7 @@ final class SolarCoordinates {
 
     /// [RA, declination, true obliquity, apparent Greenwich sidereal time (deg), distance (AU), apparent longitude].
     func coords(_ s: DeltaTSettings, _ jdUT: Double) -> [Double] {
-        let n0 = JS.round(jdUT - 0.5) + 0.5, n = jdUT - n0
+        let n0 = (jdUT - 0.5).rounded() + 0.5, n = jdUT - n0
         let key = s.apply ? (s.override.map { "\($0)" } ?? "iers-ut1") : "none"
         let c = days.get("\(n0)|\(key)") {
             let y = [-2.0, -1, 0, 1, 2].map { k in nodes.get("\(n0 + k)|\(key)") { SolarPlace.solarPlace(s, n0 + k) } }
@@ -183,7 +183,7 @@ final class SolarCoordinates {
             for i in 0..<6 {
                 let angle = i == 0 || i == 5
                 let d = (0..<4).map { k -> Double in
-                    angle ? JS.mod(y[k + 1][i] - y[k][i] + 540, 360) - 180 : y[k + 1][i] - y[k][i]
+                    angle ? (y[k + 1][i] - y[k][i] + 540).truncatingRemainder(dividingBy: 360) - 180 : y[k + 1][i] - y[k][i]
                 }
                 let A = d[0], B = d[1], C = d[2], D = d[3]
                 let E = B - A, F = C - B, G = D - C, H = F - E, J = G - F
@@ -198,7 +198,7 @@ final class SolarCoordinates {
         let n2 = n * n, m = n * (n2 - 1), q = n2 * (n2 - 1)
         func at(_ i: Int) -> Double { c[5 * i] + n * c[5 * i + 1] + n2 * c[5 * i + 2] + m * c[5 * i + 3] + q * c[5 * i + 4] }
         let gast = SolarPlace.greenwichMeanSiderealTime(jdUT + SolarPlace.dut1(s, jdUT) / 86400, SolarPlace.julianCenturiesTT(s, jdUT)) + at(3)
-        return [JS.wrap360(at(0)), at(1), at(2), JS.wrap360(gast), at(4), JS.wrap360(at(5))]
+        return [(at(0)).wrappedDegrees, at(1), at(2), gast.wrappedDegrees, at(4), (at(5)).wrappedDegrees]
     }
 
     /// Equation of time in minutes (Meeus 28.1) from the apparent place.
@@ -207,8 +207,8 @@ final class SolarCoordinates {
         let alpha = sc[0], eps = sc[2]
         let jce = SolarPlace.julianCenturiesTT(s, jdUT), jme = jce / 10
         let l0 = 280.4664567 + jme * (360007.6982779 + jme * (0.03032028 + jme * (1.0 / 49931 - jme * (1.0 / 15300 + jme / 2000000))))
-        let e = JS.wrap360(l0) - 0.0057183 - alpha + Nutation.nutation(jce).dpsi / 3600 * cos(eps * DEG)
-        return (JS.mod(JS.mod(e + 180, 360) + 360, 360) - 180) * 4
+        let e = l0.wrappedDegrees - 0.0057183 - alpha + Nutation.nutation(jce).dpsi / 3600 * cos(eps * DEG)
+        return (((e + 180).truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360) - 180) * 4
     }
 }
 

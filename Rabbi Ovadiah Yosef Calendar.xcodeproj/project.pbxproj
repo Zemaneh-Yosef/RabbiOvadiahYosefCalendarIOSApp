@@ -123,8 +123,17 @@
 		CEEF36D52E714FC1002D9436 /* Makam_he.json in Resources */ = {isa = PBXBuildFile; fileRef = CEEF36D42E714FC1002D9436 /* Makam_he.json */; };
 		CEFCE4002C62C97E00609B9D /* NumberToHebrew.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEFCE3FF2C62C97E00609B9D /* NumberToHebrew.swift */; };
 		CE5A7E022F9A000100C0FFEE /* ZmanimDataSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE5A7E012F9A000100C0FFEE /* ZmanimDataSettings.swift */; };
+		CE5A7E322F9A000100C0FFEE /* ElevationSetting.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE5A7E312F9A000100C0FFEE /* ElevationSetting.swift */; };
+		CE5A7E222F9A000100C0FFEE /* SyncedZmanim.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE5A7E212F9A000100C0FFEE /* SyncedZmanim.swift */; };
+		CE5A7E122F9A000100C0FFEE /* ROYZmanim.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE5A7E112F9A000100C0FFEE /* ROYZmanim.swift */; };
 		CE5A7E032F9A000100C0FFEE /* ZmanimDataSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE5A7E012F9A000100C0FFEE /* ZmanimDataSettings.swift */; };
+		CE5A7E332F9A000100C0FFEE /* ElevationSetting.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE5A7E312F9A000100C0FFEE /* ElevationSetting.swift */; };
+		CE5A7E232F9A000100C0FFEE /* SyncedZmanim.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE5A7E212F9A000100C0FFEE /* SyncedZmanim.swift */; };
+		CE5A7E132F9A000100C0FFEE /* ROYZmanim.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE5A7E112F9A000100C0FFEE /* ROYZmanim.swift */; };
 		CE5A7E042F9A000100C0FFEE /* ZmanimDataSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE5A7E012F9A000100C0FFEE /* ZmanimDataSettings.swift */; };
+		CE5A7E342F9A000100C0FFEE /* ElevationSetting.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE5A7E312F9A000100C0FFEE /* ElevationSetting.swift */; };
+		CE5A7E242F9A000100C0FFEE /* SyncedZmanim.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE5A7E212F9A000100C0FFEE /* SyncedZmanim.swift */; };
+		CE5A7E142F9A000100C0FFEE /* ROYZmanim.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE5A7E112F9A000100C0FFEE /* ROYZmanim.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -252,6 +261,9 @@
 		CEEF36D42E714FC1002D9436 /* Makam_he.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Makam_he.json; sourceTree = "<group>"; };
 		CEFCE3FF2C62C97E00609B9D /* NumberToHebrew.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NumberToHebrew.swift; sourceTree = "<group>"; };
 		CE5A7E012F9A000100C0FFEE /* ZmanimDataSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZmanimDataSettings.swift; sourceTree = "<group>"; };
+		CE5A7E312F9A000100C0FFEE /* ElevationSetting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ElevationSetting.swift; sourceTree = "<group>"; };
+		CE5A7E212F9A000100C0FFEE /* SyncedZmanim.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncedZmanim.swift; sourceTree = "<group>"; };
+		CE5A7E112F9A000100C0FFEE /* ROYZmanim.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ROYZmanim.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -388,6 +400,9 @@
 				CE4E66032C6496F800E39907 /* GradientButton.swift */,
 				CE97D7C22D4C95FF00C019AA /* ZmanimFactory.swift */,
 				CE5A7E012F9A000100C0FFEE /* ZmanimDataSettings.swift */,
+				CE5A7E312F9A000100C0FFEE /* ElevationSetting.swift */,
+				CE5A7E212F9A000100C0FFEE /* SyncedZmanim.swift */,
+				CE5A7E112F9A000100C0FFEE /* ROYZmanim.swift */,
 				CEEF36D22E714DE2002D9436 /* MakamJCal.swift */,
 				CE3EEDEC2F2D417E00FF3801 /* TehilimFactory.swift */,
 				CE302EA02F6287BA0030E340 /* SecondTreatment.swift */,
@@ -661,6 +676,9 @@
 				CE1035512B4554AC00193D1E /* ZmanimTimeNames.swift in Sources */,
 				CE97D7C42D4C95FF00C019AA /* ZmanimFactory.swift in Sources */,
 				CE5A7E032F9A000100C0FFEE /* ZmanimDataSettings.swift in Sources */,
+				CE5A7E332F9A000100C0FFEE /* ElevationSetting.swift in Sources */,
+				CE5A7E232F9A000100C0FFEE /* SyncedZmanim.swift in Sources */,
+				CE5A7E132F9A000100C0FFEE /* ROYZmanim.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -682,6 +700,9 @@
 				5D19D37E29A36DB300F8033D /* LSGeoLookup.swift in Sources */,
 				CE97D7C32D4C95FF00C019AA /* ZmanimFactory.swift in Sources */,
 				CE5A7E022F9A000100C0FFEE /* ZmanimDataSettings.swift in Sources */,
+				CE5A7E322F9A000100C0FFEE /* ElevationSetting.swift in Sources */,
+				CE5A7E222F9A000100C0FFEE /* SyncedZmanim.swift in Sources */,
+				CE5A7E122F9A000100C0FFEE /* ROYZmanim.swift in Sources */,
 				5D19D36329A3687900F8033D /* SceneDelegate.swift in Sources */,
 				CEB8606D2EC57B9A0081A734 /* upcomingShabbatZmanim.swift in Sources */,
 				5D1CA12E2A021CA100F24323 /* Notifications.swift in Sources */,
@@ -722,6 +743,9 @@
 				CED163592B07031800E05876 /* Rabbi_Ovadiah_Yosef_Calendar_watchOSApp.swift in Sources */,
 				CE97D7C52D4C95FF00C019AA /* ZmanimFactory.swift in Sources */,
 				CE5A7E042F9A000100C0FFEE /* ZmanimDataSettings.swift in Sources */,
+				CE5A7E342F9A000100C0FFEE /* ElevationSetting.swift in Sources */,
+				CE5A7E242F9A000100C0FFEE /* SyncedZmanim.swift in Sources */,
+				CE5A7E142F9A000100C0FFEE /* ROYZmanim.swift in Sources */,
 				CE2C3BD5307CD7F3001C4374 /* ZmanListEntryType.swift in Sources */,
 				CE10354E2B45547900193D1E /* LSGeoLookup.swift in Sources */,
 				CE6F525B2DC9E52900D3296A /* HighlightString.swift in Sources */,

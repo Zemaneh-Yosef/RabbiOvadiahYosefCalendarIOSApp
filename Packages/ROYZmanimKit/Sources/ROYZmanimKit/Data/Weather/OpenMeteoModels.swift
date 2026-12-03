@@ -72,7 +72,7 @@ public enum OpenMeteoModels {
         let d = dM / rEarth, p1 = lat * deg, l1 = lon * deg, a = azDeg * deg
         let p2 = asin(sin(p1) * cos(d) + cos(p1) * sin(d) * cos(a))
         let l2 = l1 + atan2(sin(a) * sin(d) * cos(p1), cos(d) - sin(p1) * sin(p2))
-        return (p2 / deg, jsMod(l2 / deg + 540, 360) - 180)
+        return (p2 / deg, (l2 / deg + 540).truncatingRemainder(dividingBy: 360) - 180)
     }
 
     /// Solar declination (deg), low precision.
@@ -93,7 +93,7 @@ public enum OpenMeteoModels {
 
     /// Rough sunrise / sunset time (epoch ms); NaN if the Sun doesn't rise or set.
     public static func eventTime(_ date: PlainDate, _ lat: Double, _ lon: Double, _ event: SolarEvent) -> Double {
-        let noon = JSFormat.utc(date.year, date.month, date.day, 12) - lon / 15 * 3_600_000
+        let noon = UTCCalendar.epochMs(date.year, date.month, date.day, 12) - lon / 15 * 3_600_000
         let dec = declination(noon) * deg
         let cosH = (sin(-0.833 * deg) - sin(lat * deg) * sin(dec)) / (cos(lat * deg) * cos(dec))
         if cosH < -1 || cosH > 1 { return .nan }
@@ -103,5 +103,4 @@ public enum OpenMeteoModels {
 }
 
 /// JS's `%` (the sign of the dividend).
-@inline(__always) func jsMod(_ a: Double, _ b: Double) -> Double { fmod(a, b) }
 

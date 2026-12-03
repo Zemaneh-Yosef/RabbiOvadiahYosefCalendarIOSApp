@@ -14,7 +14,7 @@ public enum GroundHeight {
         let n = pow(2.0, Double(zoom))
         let l = max(-85.05, min(85.05, lat)) * .pi / 180
         let px = (lon + 180) / 360 * n * 256, py = (1 - asinh(tan(l)) / .pi) / 2 * n * 256
-        let x = Int(jsMod((px / 256).rounded(.down), n)), y = Int((py / 256).rounded(.down))
+        let x = Int(((px / 256).rounded(.down)).truncatingRemainder(dividingBy: n)), y = Int((py / 256).rounded(.down))
         let i = min(255, Int((py - Double(y) * 256).rounded(.down))) * 256 + min(255, Int((px - (px / 256).rounded(.down) * 256).rounded(.down)))
         var png: Data? = nil
         var fromAws = false

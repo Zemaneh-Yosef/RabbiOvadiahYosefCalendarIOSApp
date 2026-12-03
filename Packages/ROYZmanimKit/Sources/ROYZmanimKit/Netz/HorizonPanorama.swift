@@ -48,7 +48,7 @@ public struct PanoramaView: Hashable, Sendable {
 
     /// An azimuth difference in (-180, 180].
     static func signedAz(_ d: Double) -> Double {
-        let a = JS.mod(d, 360)
+        let a = d.truncatingRemainder(dividingBy: 360)
         return a > 180 ? a - 360 : a <= -180 ? a + 360 : a
     }
 }
@@ -300,9 +300,9 @@ public enum PanoramaRenderer {
 
         init?(_ profile: [HorizonPoint]?) {
             let pts = (profile ?? []).filter { $0.isDem && $0.distanceKm != nil }
-                .sorted { JS.wrap360($0.azimuthDeg) < JS.wrap360($1.azimuthDeg) }
+                .sorted { ($0.azimuthDeg).wrappedDegrees < ($1.azimuthDeg).wrappedDegrees }
             guard !pts.isEmpty else { return nil }
-            az = pts.map { JS.wrap360($0.azimuthDeg) }
+            az = pts.map { ($0.azimuthDeg).wrappedDegrees }
             nearM = pts.map { p in (p.alternates ?? []).reduce(p.distanceKm!) { $1.isEmpty ? $0 : min($0, $1[0]) } * 1000 }
             farM = pts.map { p in (p.alternates ?? []).reduce(p.distanceKm!) { $1.isEmpty ? $0 : max($0, $1[0]) } * 1000 }
         }
@@ -312,13 +312,13 @@ public enum PanoramaRenderer {
 
         /// The indices of the points on either side of a direction (the same twice on an exact hit), or nil over a gap.
         func around(_ azDeg: Double) -> (Int, Int)? {
-            let a = JS.wrap360(azDeg)
+            let a = azDeg.wrappedDegrees
             var lo = 0, hi = az.count
             while lo < hi { let mid = (lo + hi) / 2; if az[mid] < a { lo = mid + 1 } else { hi = mid } }
             if hi < az.count && az[hi] == a { return (hi, hi) }
             let loI = hi - 1 < 0 ? az.count - 1 : hi - 1
             let hiI = hi >= az.count ? 0 : hi
-            let gap = JS.wrap360(az[hiI] - az[loI])
+            let gap = (az[hiI] - az[loI]).wrappedDegrees
             if az.count < 2 || gap > Self.maxGapDeg { return nil }
             return (loI, hiI)
         }

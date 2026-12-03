@@ -17,14 +17,14 @@ public enum LightPollutionClient {
     /// The server's answer as it came (`LightPollution`: blpCdM2, artificialMcdM2, pixel, ...).
     public static func fetch(_ env: DataEnvironment, lat: Double?, lon: Double?, options: Options = Options()) async throws -> JSONValue {
         var q: [(String, String)] = []
-        if let lat = lat, let lon = lon { q.append(("lat", JSFormat.toFixed(lat, 5))); q.append(("lon", JSFormat.toFixed(lon, 5))) }
+        if let lat = lat, let lon = lon { q.append(("lat", String(format: "%.5f", lat))); q.append(("lon", String(format: "%.5f", lon))) }
         if options.area {
             guard lat != nil, lon != nil else { throw DataError.message("fetchLightPollution with area needs lat/lon") }
             q.append(("area", "auto"))
         } else if let b = options.bbox {
-            q.append(("bbox", b.map { JSFormat.toFixed($0, 5) }.joined(separator: ",")))
+            q.append(("bbox", b.map { String(format: "%.5f", $0) }.joined(separator: ",")))
         } else if lat == nil || lon == nil { throw DataError.message("fetchLightPollution needs lat/lon or a bbox") }
-        if let p = options.percentile { q.append(("percentile", JSFormat.string(p))) }
+        if let p = options.percentile { q.append(("percentile", p.compactString)) }
         if let v = options.version, !v.isEmpty { q.append(("v", v)) }
         let url = "\(env.serverURL)/v1/light-pollution?\(HorizonClient.query(q))"
         return try await env.memo.value(url) {
@@ -42,7 +42,7 @@ public enum LightPollutionClient {
 enum ServerClients {
     /// The server's AERONET calibration of CAMS at a place (/v1/haze-calibration): the factor, 1 where no station is near.
     static func hazeCalibration(_ env: DataEnvironment, lat: Double, lon: Double) async throws -> Double {
-        let r = try await env.get("\(env.serverURL)/v1/haze-calibration?lat=\(JSFormat.toFixed(lat, 4))&lon=\(JSFormat.toFixed(lon, 4))", timeout: 60)
+        let r = try await env.get("\(env.serverURL)/v1/haze-calibration?lat=\(String(format: "%.4f", lat))&lon=\(String(format: "%.4f", lon))", timeout: 60)
         if !r.ok { throw DataError.message("HTTP \(r.status)") }
         let j = try r.json()
         guard let f = j["factor"]?.number, f > 0 else { throw DataError.message("no factor in the answer") }
@@ -51,7 +51,7 @@ enum ServerClients {
 
     /// The climate envelope for a place, or nil (404: the server has no data there).
     static func climateEnvelope(_ env: DataEnvironment, lat: Double, lon: Double) async throws -> (ClimateEnvelope, JSONValue)? {
-        let r = try await env.get("\(env.serverURL)/v1/climate-envelope?lat=\(JSFormat.toFixed(lat, 4))&lon=\(JSFormat.toFixed(lon, 4))", timeout: 8)
+        let r = try await env.get("\(env.serverURL)/v1/climate-envelope?lat=\(String(format: "%.4f", lat))&lon=\(String(format: "%.4f", lon))", timeout: 8)
         if r.status == 404 { return nil }
         if !r.ok { throw DataError.message("HTTP \(r.status)") }
         let j = try r.json()

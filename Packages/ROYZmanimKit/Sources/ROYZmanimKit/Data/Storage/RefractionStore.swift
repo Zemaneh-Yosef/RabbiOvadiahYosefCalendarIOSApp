@@ -39,7 +39,7 @@ final class RefractionStore: @unchecked Sendable {
     }
 
     // ── keys ──
-    static func placeId(_ lat: Double, _ lon: Double) -> String { "\(JSFormat.toFixed(lat, 5)),\(JSFormat.toFixed(lon, 5))" }
+    static func placeId(_ lat: Double, _ lon: Double) -> String { "\(String(format: "%.5f", lat)),\(String(format: "%.5f", lon))" }
     static let prefix = "refraction:v\(cacheVersion):"
     static let indexKey = "\(prefix)index"
     static let cellsKey = "\(prefix)cells"
@@ -82,11 +82,11 @@ final class RefractionStore: @unchecked Sendable {
 
     static func metres(_ aLat: Double, _ aLon: Double, _ lat: Double, _ lon: Double) -> Double {
         let dy = (aLat - lat) * 111_320
-        let dx = (jsMod(aLon - lon + 540, 360) - 180) * 111_320 * cos(lat * .pi / 180)
+        let dx = ((aLon - lon + 540).truncatingRemainder(dividingBy: 360) - 180) * 111_320 * cos(lat * .pi / 180)
         return hypot(dx, dy)
     }
 
-    static func lonDiff(_ a: Double, _ b: Double) -> Double { abs(jsMod(a - b + 540, 360) - 180) }
+    static func lonDiff(_ a: Double, _ b: Double) -> Double { abs((a - b + 540).truncatingRemainder(dividingBy: 360) - 180) }
 
     /// Half the cell of the finest model behind a place's forecast: the circle inside it, metres.
     static func forecastCellRadiusM(_ lat: Double, _ lon: Double) -> Double {

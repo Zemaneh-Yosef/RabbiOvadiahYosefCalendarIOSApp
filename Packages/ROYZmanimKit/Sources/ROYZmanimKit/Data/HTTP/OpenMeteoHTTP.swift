@@ -64,7 +64,7 @@ extension DataEnvironment {
                     let s = after.map { $0.isFinite && $0 > 0 ? $0 : 60 } ?? 60
                     if s > maxInlineWaitS || attempt >= retries {
                         await quota.block(until: now() + s * 1000)
-                        throw OpenMeteoRateLimitError(message: "Open-Meteo limit reached (HTTP 429; ask again in \(JSFormat.string(s)) s)", retryAfterS: s)
+                        throw OpenMeteoRateLimitError(message: "Open-Meteo limit reached (HTTP 429; ask again in \(s.compactString) s)", retryAfterS: s)
                     }
                     wait = s
                     throw DataError.message("Open-Meteo limit reached (HTTP 429)")

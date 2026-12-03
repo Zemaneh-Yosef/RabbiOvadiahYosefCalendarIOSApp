@@ -55,18 +55,18 @@ public enum HorizonClient {
 
     static func horizonQuery(_ lat: Double?, _ lon: Double?, _ o: Options) throws -> [(String, String)] {
         var q: [(String, String)] = []
-        if let lat = lat, let lon = lon { q.append(("lat", JSFormat.toFixed(lat, 6))); q.append(("lon", JSFormat.toFixed(lon, 6))) }
+        if let lat = lat, let lon = lon { q.append(("lat", String(format: "%.6f", lat))); q.append(("lon", String(format: "%.6f", lon))) }
         if o.area {
             guard lat != nil, lon != nil else { throw DataError.message("fetchHorizon with area needs lat/lon") }
             q.append(("area", "auto"))
         } else if let b = o.bbox {
-            q.append(("bbox", b.map { JSFormat.toFixed($0, 6) }.joined(separator: ",")))
+            q.append(("bbox", b.map { String(format: "%.6f", $0) }.joined(separator: ",")))
         } else if lat == nil || lon == nil { throw DataError.message("fetchHorizon needs lat/lon or a bbox") }
-        if let r = o.radiusKm, r != 0 { q.append(("radius_km", JSFormat.string(r))) }
-        if let g = o.gridM { q.append(("grid_m", JSFormat.string(g))) }
-        if let e = o.eyeM { q.append(("eye", JSFormat.string(e))) }
-        if let h = o.heightM { q.append(("height", JSFormat.string(h))) }
-        if let m = o.minKm { q.append(("min_km", JSFormat.string(m))) }
+        if let r = o.radiusKm, r != 0 { q.append(("radius_km", r.compactString)) }
+        if let g = o.gridM { q.append(("grid_m", g.compactString)) }
+        if let e = o.eyeM { q.append(("eye", e.compactString)) }
+        if let h = o.heightM { q.append(("height", h.compactString)) }
+        if let m = o.minKm { q.append(("min_km", m.compactString)) }
         if o.moon { q.append(("moon", "1")) }
         if o.outline { q.append(("outline", "1")) }
         if let v = o.version, !v.isEmpty { q.append(("v", v)) }

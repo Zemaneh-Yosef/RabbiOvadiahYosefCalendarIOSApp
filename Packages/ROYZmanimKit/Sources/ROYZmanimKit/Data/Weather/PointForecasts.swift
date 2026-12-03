@@ -72,11 +72,11 @@ enum PointForecasts {
     /// Rough time of sunrise / sunset (epoch ms), good to well under an hour (`approximateEventTime`).
     static func approximateEventTime(_ y: Int, _ m: Int, _ d: Int, _ lat: Double, _ lon: Double, _ event: SolarEvent) -> Double {
         let deg = Double.pi / 180
-        let day0 = JSFormat.utc(y, m, d)
-        let n = (day0 - JSFormat.utc(2000, 1, 1, 12)) / 86_400_000 + 0.0008 - lon / 360 + 0.5
-        let M = jsMod(357.5291 + 0.98560028 * n, 360)
+        let day0 = UTCCalendar.epochMs(y, m, d)
+        let n = (day0 - UTCCalendar.epochMs(2000, 1, 1, 12)) / 86_400_000 + 0.0008 - lon / 360 + 0.5
+        let M = (357.5291 + 0.98560028 * n).truncatingRemainder(dividingBy: 360)
         let C = 1.9148 * sin(M * deg) + 0.02 * sin(2 * M * deg)
-        let L = jsMod(M + C + 180 + 102.9372, 360)
+        let L = (M + C + 180 + 102.9372).truncatingRemainder(dividingBy: 360)
         let noonJ = 2451545 + n + 0.0053 * sin(M * deg) - 0.0069 * sin(2 * L * deg)
         let dec = asin(sin(L * deg) * sin(23.44 * deg))
         let cosH = (sin(-0.833 * deg) - sin(lat * deg) * sin(dec)) / (cos(lat * deg) * cos(dec))
@@ -109,7 +109,7 @@ enum PointForecasts {
     }
 
     static func openMeteoForecast(_ env: DataEnvironment, _ lat: Double, _ lon: Double, humidity: Bool, timeout: TimeInterval) async throws -> SingleForecast {
-        let url = "\(openMeteoForecastURL)?latitude=\(JSFormat.toFixed(lat, 4))&longitude=\(JSFormat.toFixed(lon, 4))"
+        let url = "\(openMeteoForecastURL)?latitude=\(String(format: "%.4f", lat))&longitude=\(String(format: "%.4f", lon))"
             + "&hourly=temperature_2m,surface_pressure\(humidity ? ",dew_point_2m" : "")&past_days=1&forecast_days=16&timeformat=unixtime&timezone=GMT"
         let j = try await env.openMeteoJSON(url, timeout: timeout)
         guard let h = j["hourly"], let time = h["time"]?.array, !time.isEmpty else { throw DataError.message("Open-Meteo returned no hourly data") }
@@ -129,7 +129,7 @@ enum PointForecasts {
         let nowYear = PlainDate(epochDay: Int((env.now() / 86_400_000).rounded(.down))).year
         let endYear = nowYear - 1
         let startYear = endYear - years + 1
-        let url = "\(openMeteoArchiveURL)?latitude=\(JSFormat.toFixed(lat, 4))&longitude=\(JSFormat.toFixed(lon, 4))"
+        let url = "\(openMeteoArchiveURL)?latitude=\(String(format: "%.4f", lat))&longitude=\(String(format: "%.4f", lon))"
             + "&start_date=\(startYear)-01-01&end_date=\(endYear)-12-31&hourly=temperature_2m\(humidity ? ",dew_point_2m" : "")&timeformat=unixtime&timezone=GMT"
         let j = try await env.openMeteoJSON(url, timeout: timeout)
         let times = j["hourly"]?["time"]?.numbers ?? []
@@ -153,7 +153,7 @@ enum PointForecasts {
                 if v.isFinite { sum[ev]![m] += v; n[ev]![m] += 1 }
             }
             func avg(_ ev: SolarEvent) -> [Double] {
-                (0..<12).map { i in n[ev]![i] > 0 ? Double(JSFormat.toFixed(sum[ev]![i] / Double(n[ev]![i]), 2))! : .nan }
+                (0..<12).map { i in n[ev]![i] > 0 ? Double(String(format: "%.2f", sum[ev]![i] / Double(n[ev]![i])))! : .nan }
             }
             return (avg(.sunrise), avg(.sunset))
         }
@@ -186,7 +186,7 @@ enum PointForecasts {
         for v in values {
             guard let value = v["value"]?.number, let vt = v["validTime"]?.string else { continue }
             let parts = vt.split(separator: "/", maxSplits: 1).map(String.init)
-            guard parts.count == 2, let start = JSFormat.parseInstant(parts[0]), let dur = try? durationMs(parts[1]) else { continue }
+            guard parts.count == 2, let start = UTCCalendar.parseInstant(parts[0]), let dur = try? durationMs(parts[1]) else { continue }
             let end = start + dur
             guard end > start else { continue }
             series.append(Interval(start: start, end: end, value: f ? (value - 32) * 5 / 9 : value))
@@ -216,8 +216,8 @@ enum PointForecasts {
             return try r.json()
         }
         // NWS rejects more than 4 decimals
-        let lat = Double(JSFormat.toFixed(latitude, 4))!, lon = Double(JSFormat.toFixed(longitude, 4))!
-        let point = try await get("\(nwsBase)/points/\(JSFormat.string(lat)),\(JSFormat.string(lon))")
+        let lat = Double(String(format: "%.4f", latitude))!, lon = Double(String(format: "%.4f", longitude))!
+        let point = try await get("\(nwsBase)/points/\(lat.compactString),\(lon.compactString)")
         guard let gridUrl = point["properties"]?["forecastGridData"]?.string, !gridUrl.isEmpty else {
             throw DataError.message("NWS has no forecast grid for this location (US only)")
         }
@@ -265,7 +265,7 @@ enum PointForecasts {
     /// Normals from the nearest NOAA station with temperature normals (`fetchNearestNormals`).
     static func nearestNormals(_ env: DataEnvironment, _ latitude: Double, _ longitude: Double, timeout: TimeInterval = 60) async throws -> WeatherNormals {
         let d = 0.5
-        let bbox = [latitude + d, longitude - d, latitude - d, longitude + d].map { JSFormat.toFixed($0, 4) }.joined(separator: ",")
+        let bbox = [latitude + d, longitude - d, latitude - d, longitude + d].map { String(format: "%.4f", $0) }.joined(separator: ",")
         let r = try await env.get("\(nceiSearch)?dataset=normals-monthly-1991-2020&bbox=\(bbox)&limit=1000", timeout: timeout)
         if !r.ok { throw DataError.message("NCEI station search failed (\(r.status))") }
         let json = try r.json()
