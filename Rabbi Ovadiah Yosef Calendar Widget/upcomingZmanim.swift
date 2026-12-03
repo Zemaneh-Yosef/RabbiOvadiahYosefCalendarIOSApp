@@ -357,7 +357,7 @@ struct DetailedZmanimEntryView: View {
             .lineLimit(1)
             .minimumScaleFactor(0.7)
             Text(entry.parasha)
-                .font(family == .systemLarge ? Font.title.bold() : Font.title2.bold())
+                .font(family == .systemMedium ? Font.title2.bold() : Font.title.bold())
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 .layoutPriority(1)
@@ -412,7 +412,7 @@ struct DetailedZmanim: Widget {
             DetailedZmanimEntryView(entry: entry)
                 .widgetBackground(backgroundView: EmptyView())
         }
-        .supportedFamilies([.systemMedium, .systemLarge])
+        .supportedFamilies([.systemMedium, .systemLarge, .systemExtraLarge])
         .configurationDisplayName("Detailed Zmanim Widget".localized())
         .description("Shows the date, parasha, Tachanun, Daf Yomi and the next upcoming zmanim.".localized())
     }
