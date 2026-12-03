@@ -1,43 +1,11 @@
-// ROYZmanimProvider.swift — the one entry point for the app: loads (or reads the stored) refraction data for a place and
-// hands back ROYZmanimCalendars that give the website's zmanim.
-//
-// How the app's zmanim map to it (ZmanimFactory; Ohr HaChaim = LuachAmudeiHoraah off, AH = on). Call these on the
-// ROYZmanimCalendar; rows marked * replace an app helper (an extension in Extensions.swift: statically dispatched, so the
-// calendar cannot override it; delete it or point it here).
-//
-//   App row                      Ohr HaChaim getter                        Amudeh Hora'ah getter                         website
-//   Alot / fast starts           getAlos72Zmanis                           getAlosAmudeiHoraah                           getAlotHashahar
-//   Talit & Tefilin (60 / 66)    getMisheyakir60/66MinutesZmanis           getMisheyakir60/66AmudeiHoraah                getMisheyakir / getEarlyMisheyakir
-//   HaNetz *                     getNetz() (replaces ChaiTables; .isVisible false = the sea-level/listed fallback)      getNetz
-//   HaNetz (Mishor)              getSeaLevelSunrise                        same                                          (getNetz's fallback)
-//   HaNetz (elevated)            getSunrise (= getElevatedSunrise when elevation is on)                                 getElevatedSunrise
-//   Shma MGA                     getSofZmanShmaMGA72MinutesZmanis          getSofZmanShmaMGA72MinutesZmanisAmudeiHoraah  getSofZemanShemaMGA
-//   Shma GRA / Birkat Hachama    getSofZmanShmaGRA                         same                                          getSofZemanShemaGRA
-//   Brachot Shma                 getSofZmanTfilaGRA                        same                                          getSofZemanBerakhothShema
-//   Achilat / Biur Chametz       getSofZmanTfilaMGA72MinutesZmanis /       getSofZmanAchilatChametzAmudeiHoraah /        getSofZemanAhilathHametz /
-//                                getSofZmanBiurChametzMGA72MinutesZmanis   getSofZmanBiurChametzMGAAmudeiHoraah          getSofZemanBiurHametz
-//   Chatzot *                    getChatzosHayom (not the app's half-day getChatzot)                                    getHatzoth
-//   Mincha Gedola *              getMinchaGedolaGRAGreaterThan30 (not the app's getMinchaGedolaGreaterThan30)           getMinhaGedolah
-//   Mincha Ketana                getMinchaKetanaGRA                        same                                          getMinchaKetana
-//   Plag (Halacha Berurah)       getPlagHaminchaGRA                        same                                          getPlagHaminhaHalachaBrurah
-//   Plag (Yalkut Yosef)          getPlagHaminchaYalkutYosef                getPlagHaminchaYalkutYosefAmudeiHoraah        getPlagHaminhaYalkutYosef
-//   Candle lighting *            getCandleLighting (the class's; the app's extension of the same name shadows it)      getCandleLighting
-//   Sunset / Tisha B'Av starts * getShkiya (not getSunsetBasedOnElevationSetting: with a base level the hours may
-//                                end at another sunset than the one shown)                                            getShkiya
-//   Tzeit Hacochavim             getTzais13Point5MinutesZmanis             getTzaisAmudeiHoraah                          getTzet
-//   Tzeit L'Chumra / fast ends / getTzetHumra * (the app's getTzeit20MinutesZmanit is 20 SEASONAL minutes; the website's
-//   2nd-night YT candles         Ohr HaChaim value is 20 FIXED minutes)    getTzaisAmudeiHoraahLChumra                   getTzetHumra
-//   Shabbat / Chag ends          getTzaisAteretTorah (ateretTorahSunsetOffset = shabbatOffset)                         getTzetMelakha
-//                                                                          getTzaisShabbosAmudeiHoraah * (haze delay)
-//   Rabbeinu Tam                 getTzais72Zmanis                          getTzais72ZmanisAmudeiHoraahLkulah            getTzetRT (rtKulah)
-//   Chatzot Layla *              getChatzosHalayla / getSolarMidnight (not getSolarMidnightIfSunTransitNil)            getSolarMidnight
-//
-// The calendar decides useElevation itself (settings.elevationChoice + the place's base level): don't set it.
+// ROYZmanimProvider.swift — the one entry point for the app: loads (or reads the stored) weather, terrain and haze data
+// for a place and hands back ROYZmanimCalendars with them. The calendar decides useElevation itself (the user's choice and
+// the place's base level): don't set it.
 
 import Foundation
 import KosherSwift
 
-/// Loads a place's refraction data (weather, terrain, haze) and makes calendars that give the website's zmanim.
+/// Loads a place's weather, terrain and haze data and makes calendars with them.
 /// One per app (and one per extension process); thread-safe.
 public final class ROYZmanimProvider: @unchecked Sendable {
     public let loader: RefractionLoader
@@ -125,8 +93,7 @@ public final class ROYZmanimProvider: @unchecked Sendable {
 
     /// The visible sunrise for a date (nil when the place has no terrain data or the Sun isn't seen to rise).
     public func visibleSunrise(for geo: GeoLocation, date: LocalDate, settings: ROYZmanimSettings) async -> Date? {
-        let netz = await calendar(for: geo, date: date, settings: settings).getNetz()
-        return netz?.isVisible == true ? netz?.time : nil
+        await calendar(for: geo, date: date, settings: settings).getHaNetz()
     }
 
     /// Whether the place has a base level, from the data in memory or stored (no network).
@@ -134,7 +101,7 @@ public final class ROYZmanimProvider: @unchecked Sendable {
         cachedContext(for: geo, settings: settings).baseLevelAvailable
     }
 
-    /// The elevation setting in effect at a place (the maintainers' rule), from the data in memory or stored.
+    /// The elevation setting in effect at a place, from the data in memory or stored.
     public func resolvedUseElevation(for geo: GeoLocation, settings: ROYZmanimSettings) -> Bool {
         cachedContext(for: geo, settings: settings).resolvedUseElevation
     }
@@ -154,8 +121,9 @@ public final class ROYZmanimProvider: @unchecked Sendable {
         let cal = await calendar(for: geo, date: date, settings: settings)
         for i in 0..<max(0, days) {
             cal.localDate = date.plusDays(i)
-            _ = cal.getNetz()
-            _ = cal.getTzetMelakha()
+            _ = cal.getHaNetz()
+            _ = cal.getSunriseBasedOnElevationSetting() // the day's base level
+            _ = cal.getDegreeTzetWithHaze(degree: 7.165)
         }
     }
 

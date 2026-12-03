@@ -52,9 +52,9 @@ public enum NetzCountdown {
     public static func day(geoLocation: GeoLocation, context: ROYZmanimContext, date: LocalDate, kind: SunriseKind) -> NetzDay {
         let cal = ROYZmanimCalendar(geoLocation: geoLocation, context: context, localDate: date)
         // without a terrain horizon (or a Sun the terrain never shows) both kinds are from sea level
-        let netz = cal.getNetz()
-        let sunrise = kind == .fullReveal ? cal.testSunriseHBWorking() : netz?.time
-        return NetzDay(sunrise: sunrise, fromTerrain: netz?.isVisible ?? false, chatzot: cal.getHatzoth(),
+        let visibleSunrise = cal.getHaNetz()
+        let sunrise = kind == .fullReveal ? cal.getSunriseFullDisk() : visibleSunrise ?? cal.getHaNetzFallback()
+        return NetzDay(sunrise: sunrise, fromTerrain: visibleSunrise != nil, chatzot: cal.getChatzot(),
                        hatzotHalayla: cal.getPreviousSolarMidnight())
     }
 

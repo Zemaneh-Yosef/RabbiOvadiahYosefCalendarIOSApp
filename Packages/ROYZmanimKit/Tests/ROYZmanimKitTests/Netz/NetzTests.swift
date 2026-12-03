@@ -117,19 +117,19 @@ final class NetzTests: XCTestCase {
     func testDaysFromTheCalendar() {
         let geo = GeoLocation(locationName: "Jerusalem", latitude: 31.778, longitude: 35.235, elevation: 754,
                               timeZone: TimeZone(identifier: "Asia/Jerusalem")!)
-        let settings = ROYZmanimSettings(inIsrael: true, fixedMil: true)
+        let settings = ROYZmanimSettings(inIsrael: true)
         let date = PlainDate(string: "2026-12-03")!.localDate
         let terrain = ROYZmanimContext(settings: settings, horizon: Fixtures.horizon("horizon-jerusalem-point.json"))
         let cal = ROYZmanimCalendar(geoLocation: geo, context: terrain, localDate: date)
 
         let any = NetzCountdown.day(geoLocation: geo, context: terrain, date: date, kind: .anyPeak)
         XCTAssertTrue(any.fromTerrain)
-        XCTAssertEqual(any.sunrise, cal.getNetz()?.time)
-        XCTAssertEqual(any.chatzot, cal.getHatzoth())
+        XCTAssertEqual(any.sunrise, cal.getHaNetz())
+        XCTAssertEqual(any.chatzot, cal.getChatzot())
         XCTAssertEqual(any.hatzotHalayla, cal.getPreviousSolarMidnight())
         let full = NetzCountdown.day(geoLocation: geo, context: terrain, date: date, kind: .fullReveal)
         XCTAssertTrue(full.fromTerrain)
-        XCTAssertEqual(full.sunrise, cal.testSunriseHBWorking())
+        XCTAssertEqual(full.sunrise, cal.getSunriseFullDisk())
         XCTAssertGreaterThan(full.sunrise!, any.sunrise!)
 
         // without terrain: from sea level (the website's fallback), and not from the terrain
@@ -267,7 +267,7 @@ final class NetzTests: XCTestCase {
         let geo = GeoLocation(locationName: "Jerusalem", latitude: 31.778, longitude: 35.235, elevation: 754,
                               timeZone: TimeZone(identifier: "Asia/Jerusalem")!)
         let set = Fixtures.horizon("horizon-jerusalem-point.json")
-        let context = ROYZmanimContext(settings: ROYZmanimSettings(inIsrael: true, fixedMil: true), horizon: set)
+        let context = ROYZmanimContext(settings: ROYZmanimSettings(inIsrael: true), horizon: set)
         let plain = PlainDate(string: "2026-12-03")!
         let vantage = try XCTUnwrap(NetzScene.vantage(set, sunriseAzDeg: 116))
         let air = NetzScene.air(context: context, geoLocation: geo, vantage: vantage, date: plain.localDate, aroundAzDeg: 116)

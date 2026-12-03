@@ -41,8 +41,8 @@ final class ProviderTests: XCTestCase {
         XCTAssertTrue(cal.baseLevelAvailable)
         XCTAssertTrue(cal.resolvedUseElevation)
         XCTAssertNotNil(p.nextRefresh(for: geo, settings: settings))
-        XCTAssertEqual(cal.getNetz()!.time.timeIntervalSince1970 * 1000, day["getNetz"].d, accuracy: 1)
-        XCTAssertEqual(cal.getShkiya()!.timeIntervalSince1970 * 1000, day["getShkiya"].d, accuracy: 1)
+        XCTAssertEqual((cal.getHaNetz() ?? cal.getHaNetzFallback())!.timeIntervalSince1970 * 1000, day["getNetz"].d, accuracy: 1)
+        XCTAssertEqual(cal.getListedSunset()!.timeIntervalSince1970 * 1000, day["getShkiya"].d, accuracy: 1)
         // a second call while current: no requests
         replay.reset()
         _ = await p.calendar(for: geo, date: date, settings: settings)
@@ -53,9 +53,9 @@ final class ProviderTests: XCTestCase {
         let cached = later.cachedCalendar(for: geo, date: date, settings: settings)
         XCTAssertEqual(replay2.asked, [])
         XCTAssertTrue(later.baseLevelAvailable(for: geo, settings: settings))
-        XCTAssertEqual(cached.getNetz()!.time.timeIntervalSince1970 * 1000, day["getNetz"].d, accuracy: 1)
-        XCTAssertEqual(cached.getShkiya()!.timeIntervalSince1970 * 1000, day["getShkiya"].d, accuracy: 1)
-        XCTAssertEqual(cached.getTzetMelakha()!.time.timeIntervalSince1970 * 1000, day["getTzetMelakha"].d, accuracy: 1)
+        XCTAssertEqual((cached.getHaNetz() ?? cached.getHaNetzFallback())!.timeIntervalSince1970 * 1000, day["getNetz"].d, accuracy: 1)
+        XCTAssertEqual(cached.getListedSunset()!.timeIntervalSince1970 * 1000, day["getShkiya"].d, accuracy: 1)
+        XCTAssertEqual((cached.getHazeDelay(degree: 7.165) ?? .nan) * 1000, day["hazeDelayMs"].d, accuracy: 1)
 
         // nothing stored, nothing loaded: standard air, as the website without data
         let (fresh, replay3) = try provider(place, cache: MemoryRefractionCache())
@@ -63,35 +63,50 @@ final class ProviderTests: XCTestCase {
         XCTAssertEqual(replay3.asked, [])
         XCTAssertFalse(bare.baseLevelAvailable)
         let nodata = variant(g, "nodata-ohr")["days"]["2027-03-20"]
-        XCTAssertEqual(bare.getShkiya()!.timeIntervalSince1970 * 1000, nodata["getShkiya"].d, accuracy: 1)
-        XCTAssertEqual(bare.getAlotHashahar()!.timeIntervalSince1970 * 1000, nodata["getAlotHashahar"].d, accuracy: 1)
+        XCTAssertEqual(bare.getListedSunset()!.timeIntervalSince1970 * 1000, nodata["getShkiya"].d, accuracy: 1)
+        XCTAssertEqual(bare.getAlos72Zmanis()!.timeIntervalSince1970 * 1000, nodata["getAlotHashahar"].d, accuracy: 1)
     }
 
     /// The user's explicit "off" wins in Israel, even where the place has a base level: sea-level times.
     func testExplicitOffInIsraelIsSeaLevel() async throws {
         let (place, g, geo) = try jerusalem()
         let (p, _) = try provider(place, cache: MemoryRefractionCache())
-        let off = ROYZmanimSettings.app(amudeiHoraah: false, inIsrael: true, useElevation: false, shabbatOffset: 30)
+        let off = ROYZmanimSettings(elevationChoice: .userOff, inIsrael: true)
         let cal = await p.calendar(for: geo, date: PlainDate(string: "2026-12-05")!.localDate, settings: off)
         XCTAssertTrue(cal.baseLevelAvailable)
         XCTAssertFalse(cal.resolvedUseElevation)
         XCTAssertNil(cal.baseLevelDayInfo)
         XCTAssertEqual(cal.getSunsetBasedOnElevationSetting(), cal.getSeaLevelSunset())
-        XCTAssertEqual(cal.getShkiya(), cal.getSeaLevelSunset())
+        XCTAssertEqual(cal.getListedSunset(), cal.getSeaLevelSunset())
         let web = variant(g, "ohr-off")["days"]["2026-12-05"]
-        XCTAssertEqual(cal.getShkiya()!.timeIntervalSince1970 * 1000, web["getShkiya"].d, accuracy: 1)
+        XCTAssertEqual(cal.getListedSunset()!.timeIntervalSince1970 * 1000, web["getShkiya"].d, accuracy: 1)
         XCTAssertEqual(cal.getTzais13Point5MinutesZmanis()!.timeIntervalSince1970 * 1000, web["getTzet"].d, accuracy: 1)
 
         // unset in Israel with a base level: elevation on, the base level used; explicitly on: the same
-        let unset = ROYZmanimSettings.app(amudeiHoraah: false, inIsrael: true, useElevation: nil, shabbatOffset: 30)
-        let on = ROYZmanimSettings.app(amudeiHoraah: false, inIsrael: true, useElevation: true, shabbatOffset: 30)
+        let unset = ROYZmanimSettings(elevationChoice: .unset, inIsrael: true)
+        let on = ROYZmanimSettings(elevationChoice: .userOn, inIsrael: true)
         for s in [unset, on] {
             let c = await p.calendar(for: geo, date: PlainDate(string: "2026-12-05")!.localDate, settings: s)
             XCTAssertTrue(c.resolvedUseElevation)
             XCTAssertNotNil(c.baseLevelDayInfo)
         }
         // no data outside Israel, unset: off
-        let abroad = ROYZmanimContext.standard(ROYZmanimSettings.app(amudeiHoraah: true, inIsrael: false, useElevation: nil, shabbatOffset: 40))
+        let abroad = ROYZmanimContext.standard(ROYZmanimSettings(elevationChoice: .unset, inIsrael: false))
         XCTAssertFalse(abroad.resolvedUseElevation)
+    }
+
+    /// A copy keeps the data (the app builds its list from copies): the same visible sunrise and offsets.
+    func testCopyKeepsTheData() async throws {
+        let (place, _, geo) = try jerusalem()
+        let (p, _) = try provider(place, cache: MemoryRefractionCache())
+        let cal = await p.calendar(for: geo, date: PlainDate(string: "2026-12-03")!.localDate, settings: ROYZmanimSettings(inIsrael: true))
+        cal.candleLightingOffset = 40
+        let copy = cal.copy()
+        XCTAssertTrue(copy.context === cal.context)
+        XCTAssertEqual(copy.candleLightingOffset, 40)
+        XCTAssertEqual(copy.resolvedUseElevation, cal.resolvedUseElevation)
+        XCTAssertNotNil(cal.getHaNetz())
+        XCTAssertEqual(copy.getHaNetz(), cal.getHaNetz())
+        XCTAssertEqual(copy.getListedSunset(), cal.getListedSunset())
     }
 }

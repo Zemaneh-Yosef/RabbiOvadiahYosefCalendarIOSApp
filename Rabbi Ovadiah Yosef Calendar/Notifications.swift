@@ -32,7 +32,7 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
     let amountOfPossibleNotifications = 63 // really 64 but programming
     let maxDaysToLookAhead = 365
 
-    private var zmanimCalendar = ComprehensiveZmanimCalendar()
+    private var zmanimCalendar = ROYZmanimCalendar(geoLocation: GeoLocation())
     private var jewishCalendar = JewishCalendar()
     
     var notificationsAreBeingSet:Bool = false

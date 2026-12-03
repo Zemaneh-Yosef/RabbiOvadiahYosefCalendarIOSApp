@@ -593,12 +593,7 @@ public extension JewishCalendar {
 
 public extension AstronomicalCalendar {
     
-    /// Chatzot Layla. A ROYZmanimCalendar gives the website's (its getChatzosHalayla); otherwise halfway between today's and
-    /// tomorrow's transits, or solar midnight when there is no transit.
     func getSolarMidnightIfSunTransitNil() -> Date? {
-        if let calendar = self as? ROYZmanimCalendar {
-            return calendar.getChatzosHalayla()
-        }
         let sunTransit = getSunTransit(startOfDay: getSunrise(), endOfDay: getSunset())
         workingDate = workingDate.addingTimeInterval(86400)
         let sunTransitTomorrow = getSunTransit(startOfDay: getSunrise(), endOfDay: getSunset())
@@ -618,46 +613,6 @@ public extension AstronomicalCalendar {
 
 public extension ComprehensiveZmanimCalendar {
     
-    /// The sunset to show (and to decide "after sunset" by): a ROYZmanimCalendar's getShkiya (the listed sunset, which with a
-    /// base level may differ from the one the seasonal hours end at); otherwise the sunset by the elevation setting.
-    func getShkiyaOrSunsetBasedOnElevationSetting() -> Date? {
-        if let calendar = self as? ROYZmanimCalendar {
-            return calendar.getShkiya()
-        }
-        return getSunsetBasedOnElevationSetting()
-    }
-    
-    /// Candle lighting, candleLightingOffset minutes before sunset. A ROYZmanimCalendar gives the website's (the class's
-    /// getCandleLighting: before the listed sunset); otherwise before the sunset by the elevation setting, as the app did.
-    /// (KosherSwift's own getCandleLighting counts from the sea-level sunset with a plag hamincha floor; not used here.)
-    func getCandleLightingBasedOnSettings() -> Date? {
-        if let calendar = self as? ROYZmanimCalendar {
-            return calendar.getCandleLighting()
-        }
-        return ZmanimCalendar.getTimeOffset(time: getSunsetBasedOnElevationSetting(), offset: -Double(getCandleLightingOffset()) * ZmanimCalendar.MINUTE_SECONDS)
-    }
-    
-    /// Chatzot. A ROYZmanimCalendar gives the website's (the astronomical transit, its getChatzosHayom); otherwise halfway
-    /// between sunrise and sunset by the elevation setting.
-    func getChatzot() -> Date? {
-        if let calendar = self as? ROYZmanimCalendar {
-            return calendar.getChatzosHayom()
-        }
-        return getChatzos(begin: getSunriseBasedOnElevationSetting(), end: getSunsetBasedOnElevationSetting()) ?? getSunTransit()
-    }
-    
-    /// Mincha Gedola: the later of 30 minutes and half a seasonal hour after chatzot. A ROYZmanimCalendar gives the
-    /// website's (its getMinchaGedolaGRAGreaterThan30, after the astronomical chatzot).
-    func getMinchaGedolaGreaterThan30() -> Date? {
-        if let calendar = self as? ROYZmanimCalendar {
-            return calendar.getMinchaGedolaGRAGreaterThan30()
-        }
-        let minchaGedola30 = ComprehensiveZmanimCalendar.getTimeOffset(time: getChatzot(), offset: 30 * ComprehensiveZmanimCalendar.MINUTE_SECONDS)
-        guard let minchaGedola = getMinchaGedolaGRA(), let minchaGedola30 else {
-            return minchaGedola30
-        }
-        return minchaGedola30 > minchaGedola ? minchaGedola30 : minchaGedola
-    }
     
     func getAlotHashachar(defaults: UserDefaults) -> Date? {
         if defaults.bool(forKey: "LuachAmudeiHoraah") {
@@ -683,54 +638,6 @@ public extension ComprehensiveZmanimCalendar {
         }
     }
     
-    /// Shabbat ends by Luach Amudei Horaah (7.165 degrees). A ROYZmanimCalendar gives the website's (its
-    /// getTzaisShabbosAmudeiHoraah: moved by the evening's haze when the haze switch is on, no 20-minute floor);
-    /// otherwise 7.165 degrees, at least 20 minutes after sunset and at most solar midnight.
-    func getTzeitShabbatAmudeiHoraah() -> Date? {
-        if let calendar = self as? ROYZmanimCalendar {
-            return calendar.getTzaisShabbosAmudeiHoraah()
-        }
-        let tzait = getDegreeTzet(degree: 7.165)
-        if let tzait, let twentyMinutes = getTzaisAteretTorah(minutes: 20) {
-            if twentyMinutes > tzait {
-                return twentyMinutes
-            }
-            if let solarMidnight = getSolarMidnight(), solarMidnight < tzait {
-                return solarMidnight
-            }
-        }
-        return tzait
-    }
-
-    func getDegreeTzet(degree: Double) -> Date? {
-        let tzait = getSunsetOffsetByDegrees(offsetZenith: AstronomicalCalendar.GEOMETRIC_ZENITH + degree)
-        let midnight = getSolarMidnight()
-        guard let tzait, midnight == nil || tzait <= midnight! else {
-            return degree > 5.2 ? getDegreeTzet(degree: 5.2) : midnight
-        }
-        return tzait
-    }
-
-    func getTzeitShabbatAmudeiHoraahLesserThan40() -> Date? {
-        guard let ateretTorah = getTzaisAteretTorah() else { return getTzeitShabbatAmudeiHoraah() }
-        guard let amudeiHoraah = getTzeitShabbatAmudeiHoraah() else { return ateretTorah }
-        return min(ateretTorah, amudeiHoraah)
-    }
-
-    func getShabbatEnds(defaults: UserDefaults) -> Date? {
-        ateretTorahSunsetOffset = Double(ZmanimFactory.shabbatOffset(defaults: defaults))
-        if defaults.bool(forKey: "overrideAHEndShabbatTime") {// if user wants to override
-            if defaults.integer(forKey: "endOfShabbatOpinion") == 1 || defaults.object(forKey: "endOfShabbatOpinion") == nil {
-                return getTzaisAteretTorah()
-            } else if defaults.integer(forKey: "endOfShabbatOpinion") == 2 {
-                return getTzeitShabbatAmudeiHoraah()
-            } else {
-                return getTzeitShabbatAmudeiHoraahLesserThan40()
-            }
-        }
-        return defaults.bool(forKey: "LuachAmudeiHoraah") ? getTzeitShabbatAmudeiHoraah() : getTzaisAteretTorah()
-    }
-    
     func getTzeit20MinutesZmanit() -> Date? {
         let seasonalHour = getShaahZmanisGRA()
         if seasonalHour != nil {
@@ -741,13 +648,7 @@ public extension ComprehensiveZmanimCalendar {
     }
     
     func getSecondAshmora() -> Date? {
-        let clonedCal: ZmanimCalendar
-        if self is ROYZmanimCalendar {
-            clonedCal = copy() // the same data and elevation rule
-        } else {
-            clonedCal = ZmanimCalendar(location: getGeoLocation())
-            clonedCal.useElevation = useElevation
-        }
+        let clonedCal = copy()
         clonedCal.workingDate = workingDate.addingTimeInterval(86400)
         let sunsetForToday = getSunsetBasedOnElevationSetting();
         let sunriseForTomorrow = clonedCal.getSunriseBasedOnElevationSetting();
@@ -897,5 +798,51 @@ public extension UIColor {
 public extension UserDefaults {
     static func getMyUserDefaults() -> UserDefaults { // convenience method
         UserDefaults(suiteName: "group.com.elyjacobi.Rabbi-Ovadiah-Yosef-Calendar") ?? .standard
+    }
+}
+
+public extension ROYZmanimCalendar {
+
+    func getMinchaGedolaGreaterThan30() -> Date? {
+        let minchaGedola30 = ComprehensiveZmanimCalendar.getTimeOffset(time: getChatzot(), offset: 30 * ComprehensiveZmanimCalendar.MINUTE_SECONDS)
+        guard let minchaGedola = getMinchaGedolaGRA(), let minchaGedola30 else {
+            return minchaGedola30
+        }
+        return minchaGedola30 > minchaGedola ? minchaGedola30 : minchaGedola
+    }
+
+    /// Shabbat ends by Luach Amudei Horaah: 7.165 degrees moved by the evening's haze, at least 20 minutes after sunset and at
+    /// most solar midnight.
+    func getTzeitShabbatAmudeiHoraah() -> Date? {
+        let tzait = getDegreeTzetWithHaze(degree: 7.165)
+        if let tzait, let twentyMinutes = getTzaisAteretTorah(minutes: 20) {
+            if twentyMinutes > tzait {
+                return twentyMinutes
+            }
+            if let solarMidnight = getSolarMidnight(), solarMidnight < tzait {
+                return solarMidnight
+            }
+        }
+        return tzait
+    }
+
+    func getTzeitShabbatAmudeiHoraahLesserThan40() -> Date? {
+        guard let ateretTorah = getTzaisAteretTorah() else { return getTzeitShabbatAmudeiHoraah() }
+        guard let amudeiHoraah = getTzeitShabbatAmudeiHoraah() else { return ateretTorah }
+        return min(ateretTorah, amudeiHoraah)
+    }
+
+    func getShabbatEnds(defaults: UserDefaults) -> Date? {
+        ateretTorahSunsetOffset = Double(ZmanimFactory.shabbatOffset(defaults: defaults))
+        if defaults.bool(forKey: "overrideAHEndShabbatTime") {// if user wants to override
+            if defaults.integer(forKey: "endOfShabbatOpinion") == 1 || defaults.object(forKey: "endOfShabbatOpinion") == nil {
+                return getTzaisAteretTorah()
+            } else if defaults.integer(forKey: "endOfShabbatOpinion") == 2 {
+                return getTzeitShabbatAmudeiHoraah()
+            } else {
+                return getTzeitShabbatAmudeiHoraahLesserThan40()
+            }
+        }
+        return defaults.bool(forKey: "LuachAmudeiHoraah") ? getTzeitShabbatAmudeiHoraah() : getTzaisAteretTorah()
     }
 }
