@@ -99,6 +99,9 @@ final class NetzViewModel: ObservableObject {
             center.addObserver(forName: ROYZmanim.dataSettingsDidChange, object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor in self?.loadData() }
             },
+            center.addObserver(forName: ROYZmanim.refreshDue, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.loadData() } // a newer forecast is due while the countdown is open
+            },
         ]
         clock = Task { [weak self] in
             while !Task.isCancelled {

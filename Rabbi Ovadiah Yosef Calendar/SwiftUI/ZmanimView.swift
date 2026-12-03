@@ -2836,6 +2836,9 @@ struct ZmanimView: View {
         .onDisappear {
             timerForNextZman?.invalidate()
         }
+        .onReceive(NotificationCenter.default.publisher(for: ROYZmanim.refreshDue)) { _ in
+            loadZmanimData() // the place's data are due for a newer forecast (redraws only what changed)
+        }
         .onChange(of: scenePhase) { newPhase in
             switch newPhase {
             case .active:
