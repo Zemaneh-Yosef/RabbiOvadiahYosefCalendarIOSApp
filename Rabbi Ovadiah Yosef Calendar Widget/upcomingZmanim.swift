@@ -119,7 +119,7 @@ struct UpcomingZmanim: Widget {
     }
 }
 
-func getNextUpcomingZmanim(forTime: Date, zmanimCalendar: ComprehensiveZmanimCalendar, count: Int = 5) -> [ZmanListEntry] {
+func getNextUpcomingZmanim(forTime: Date, zmanimCalendar: ROYZmanimCalendar, count: Int = 5) -> [ZmanListEntry] {
     let defaults = UserDefaults.getMyUserDefaults()
     var upcomingZmanim: [ZmanListEntry] = []
     var zmanim = Array<ZmanListEntry>()
@@ -240,7 +240,7 @@ extension DetailedZmanimEntry {
     }
 }
 
-func makeDetailedZmanimEntry(configuration: ConfigurationIntent, zmanimCalendar: ComprehensiveZmanimCalendar) -> DetailedZmanimEntry {
+func makeDetailedZmanimEntry(configuration: ConfigurationIntent, zmanimCalendar: ROYZmanimCalendar) -> DetailedZmanimEntry {
     let defaults = UserDefaults.getMyUserDefaults()
     let timezone = zmanimCalendar.geoLocation.timeZone
     let now = Date()

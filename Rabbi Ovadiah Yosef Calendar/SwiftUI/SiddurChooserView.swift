@@ -96,7 +96,7 @@ struct SiddurChooserView: View {
         if !showAllPrayers {
             result = JewishCalendar(workingDate: Date(), timezone: GlobalStruct.geoLocation.timeZone, inIsrael: GlobalStruct.jewishCalendar.inIsrael, useModernHolidays: true)
             let currentZmanimCalendar = ROYZmanim.calendar(geoLocation: GlobalStruct.geoLocation, defaults: UserDefaults.getMyUserDefaults())
-            if (currentZmanimCalendar.getShkiyaOrSunsetBasedOnElevationSetting() ?? Date() < Date() && adjust && adjustDateBasedOnSunset) {
+            if (currentZmanimCalendar.getListedSunset() ?? Date() < Date() && adjust && adjustDateBasedOnSunset) {
                 result.forward()
             }
         }
@@ -949,7 +949,7 @@ struct SiddurChooserView: View {
         let zmanimCalendar = ROYZmanim.calendar(geoLocation: GlobalStruct.geoLocation, date: GlobalStruct.jewishCalendar.workingDate, defaults: defaults)
         return "Did you start your meal before sunset?".localized()
             .appending(" ")
-            .appending(zmanimCalendar.getShkiyaOrSunsetBasedOnElevationSetting()?.format(defaults: defaults, timezone: GlobalStruct.geoLocation.timeZone, secondTreatment: .roundEarlier) ?? "XX:XX")
+            .appending(zmanimCalendar.getListedSunset()?.format(defaults: defaults, timezone: GlobalStruct.geoLocation.timeZone, secondTreatment: .roundEarlier) ?? "XX:XX")
     }
 
     /**
@@ -974,7 +974,7 @@ struct SiddurChooserView: View {
                 showBirchatHamazonAlert = true
             } else {
                 let currentZmanimCalendar = ROYZmanim.calendar(geoLocation: GlobalStruct.geoLocation, defaults: UserDefaults.getMyUserDefaults())
-                if Date() > currentZmanimCalendar.getShkiyaOrSunsetBasedOnElevationSetting() ?? Date() {
+                if Date() > currentZmanimCalendar.getListedSunset() ?? Date() {
                     showBirchatHamazonAlert = true
                 } else {
                     openSiddurView()
@@ -994,7 +994,7 @@ struct SiddurChooserView: View {
                 showMeEyinShaloshAlert = true
             } else {
                 let currentZmanimCalendar = ROYZmanim.calendar(geoLocation: GlobalStruct.geoLocation, defaults: UserDefaults.getMyUserDefaults())
-                if Date() > currentZmanimCalendar.getShkiyaOrSunsetBasedOnElevationSetting() ?? Date() {
+                if Date() > currentZmanimCalendar.getListedSunset() ?? Date() {
                     showMeEyinShaloshAlert = true
                 } else {
                     openSiddurView()

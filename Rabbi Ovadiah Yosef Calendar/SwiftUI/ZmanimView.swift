@@ -26,7 +26,7 @@ struct ZmanimView: View {
     @State var useElevation: Bool = false
     @State var userChosenDate: Date = Date()
     @State var nextUpcomingZman: Date? = nil
-    @State private var zmanimCalendar: ComprehensiveZmanimCalendar = ComprehensiveZmanimCalendar()
+    @State private var zmanimCalendar = ROYZmanimCalendar(geoLocation: GeoLocation())
     @State var jewishCalendar: JewishCalendar = JewishCalendar()
     let defaults = UserDefaults.getMyUserDefaults()
     @Environment(\.scenePhase) private var scenePhase
@@ -648,11 +648,13 @@ struct ZmanimView: View {
         Task { @MainActor in
             await ROYZmanim.load(geoLocation: geoLocation, defaults: defaults, force: force)
             // the shown day's visible sunrise, off the main thread (tens of milliseconds of ray tracing)
+            var computedVisibleSunrise = false
             if !ROYZmanim.calendar(geoLocation: geoLocation, date: shownDate, defaults: defaults).hasVisibleSunrise {
                 calculatingVisibleSunrise = true
                 refreshDataStatus()
                 await ROYZmanim.prefetch(geoLocation: geoLocation, from: shownDate, days: 1, defaults: defaults)
                 calculatingVisibleSunrise = false
+                computedVisibleSunrise = true
             }
             if dataLoadKey == key {
                 dataLoadKey = nil
@@ -661,14 +663,15 @@ struct ZmanimView: View {
                 refreshDataStatus()
                 return // the place or the settings changed meanwhile: that load shows its own
             }
-            zmanimDataDidLoad()
+            zmanimDataDidLoad(computedVisibleSunrise: computedVisibleSunrise)
             await ROYZmanim.prefetch(geoLocation: geoLocation, days: 7, defaults: defaults) // the week ahead (widgets, notifications)
         }
     }
 
     /// After a load: when the data are new, the elevation default (it may depend on the base level that just loaded), the
-    /// list, the widgets, the notifications and the watch follow them.
-    private func zmanimDataDidLoad() {
+    /// list, the widgets, the notifications and the watch follow them. A visible sunrise just computed from the same data
+    /// redraws the list only.
+    private func zmanimDataDidLoad(computedVisibleSunrise: Bool = false) {
         let calendar = ROYZmanim.calendar(geoLocation: zmanimCalendar.geoLocation, defaults: defaults)
         let context = ObjectIdentifier(calendar.context)
         if let failedAt = ROYZmanim.lastFailure(geoLocation: zmanimCalendar.geoLocation), failedAt != lastFailureShown,
@@ -686,7 +689,14 @@ struct ZmanimView: View {
         } else {
             refreshDataStatus()
         }
-        guard context != lastLoadedContext else { return }
+        guard context != lastLoadedContext else {
+            if computedVisibleSunrise {
+                recreateZmanimCalendar(loadData: false)
+                setNextUpcomingZman()
+                updateZmanimList()
+            }
+            return
+        }
         lastLoadedContext = context
         let usedElevation = defaults.bool(forKey: ElevationSetting.effectiveKey)
         if defaults.applyUseElevationDefault() != usedElevation {

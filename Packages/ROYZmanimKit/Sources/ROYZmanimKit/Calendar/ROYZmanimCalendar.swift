@@ -1,36 +1,22 @@
-// ROYZmanimCalendar.swift — core/ROYZmanim.js (ZemanimMathBase + ZemanFunctions, website @1329b59) as a KosherSwift
-// ComprehensiveZmanimCalendar, so the iOS app's existing getters give the website's times.
+// ROYZmanimCalendar.swift — a KosherSwift ComprehensiveZmanimCalendar with the weather, terrain and haze data, as the
+// Android app's ROZmanimCalendar: the calculator is the weather-aware ROYSPACalculator, so every KosherSwift getter uses the
+// day's air; the visible sunrise, the haze delay and the base level are added here.
 //
-// Two ways in:
-//  - the website's own getters, under the website's names (getAlotHashahar, getNetz, getTzetMelakha, ...), ported line
-//    for line (integer-nanosecond seasonal arithmetic, the same fallbacks);
-//  - KosherSwift's getters, which follow because the seams they are built on return the website's values:
-//    getSunrise/SunsetBasedOnElevationSetting = the pair the seasonal hours are counted from (the base level's, or the
-//    elevation setting's), the listed sunset for the fixed-minute times (candle lighting, Ateret Torah, 72 minutes), and
-//    the astronomical chatzot. Where KosherSwift's formula differs from the website's, the getter is overridden (see each).
+// The base level (website core/ROYZmanim.js baseLevelDay): with the refraction server's base candidates, the elevated
+// sunrise and sunset are measured from the land the horizon lies on, not from the sea.
+//  - The listed pair (getSunrise / getSunset, getListedSunrise / getListedSunset): each over its own base. Sunset, candle
+//    lighting and the fixed-minute times after sunset count from the listed sunset.
+//  - The hours' pair (getSunriseBasedOnElevationSetting / getSunsetBasedOnElevationSetting): one base at both ends, the one
+//    giving the longer day, so the seasonal hours are equal and the day is centred on chatzot. Every seasonal zman counts
+//    from it.
+// Without base candidates both pairs are KosherSwift's (by the elevation setting).
 //
 // Not thread-safe (like KosherSwift's calendars); the context it is built from is, and may be shared.
 
 import Foundation
 import KosherSwift
 
-/// The visible sunrise (website getNetz): the sunrise seen over the terrain, or, without one, the fallback.
-public struct ROYNetz: Hashable, Sendable {
-    public let time: Date
-    /// true: seen over the terrain (show seconds). false: the fallback (the later of the sea-level and the listed sunrise).
-    public let isVisible: Bool
-}
-
-/// Tzet Melakha with what it was computed from (website getTzetMelakha's `{ time, minutes, degree, hazeDelay }`).
-public struct ROYTzetMelakha: Hashable, Sendable {
-    public let time: Date
-    public let minutes: Double?
-    public let degree: Double?
-    /// The haze delay applied (ms), when the single-degree result carries one.
-    public let hazeDelayMs: Double?
-}
-
-/// The day's base levels (website timeRange.current.base): heights in metres, and which event's base the hours use.
+/// The day's base levels: heights in metres, and which event's base the seasonal hours use.
 public struct ROYBaseLevelDay: Hashable, Sendable {
     public let sunriseBaseM: Double
     public let sunsetBaseM: Double
@@ -38,21 +24,46 @@ public struct ROYBaseLevelDay: Hashable, Sendable {
     public let hoursFrom: SolarEvent
 }
 
+/// The times of a day that depend on the weather, terrain and haze data, computed on the phone and sent to the watch (which
+/// has none of those data). The watch's calendar uses them in place of its own; every other zman follows from them.
+public struct ROYSyncedDay: Codable, Hashable, Sendable {
+    public var seaLevelSunrise, seaLevelSunset: Date?
+    /// The elevated sunrise and sunset (getSunrise / getSunset).
+    public var sunrise, sunset: Date?
+    /// The sunrise and sunset to show (getListedSunrise / getListedSunset).
+    public var listedSunrise, listedSunset: Date?
+    /// The sunrise and sunset the seasonal hours count from (the elevation setting's, or the base level's hours pair).
+    public var hoursSunrise, hoursSunset: Date?
+    /// The visible sunrise over the terrain; nil when there is none.
+    public var haNetz: Date?
+    /// The visible sunrise is traced through the day's weather (shown to the second).
+    public var haNetzWeatherBased: Bool
+    /// The 7.165 degree Tzeit, moved by the evening's haze.
+    public var tzeit7165WithHaze: Date?
+
+    public init(seaLevelSunrise: Date?, seaLevelSunset: Date?, sunrise: Date?, sunset: Date?, listedSunrise: Date?,
+                listedSunset: Date?, hoursSunrise: Date?, hoursSunset: Date?, haNetz: Date?, haNetzWeatherBased: Bool,
+                tzeit7165WithHaze: Date?) {
+        self.seaLevelSunrise = seaLevelSunrise; self.seaLevelSunset = seaLevelSunset
+        self.sunrise = sunrise; self.sunset = sunset
+        self.listedSunrise = listedSunrise; self.listedSunset = listedSunset
+        self.hoursSunrise = hoursSunrise; self.hoursSunset = hoursSunset
+        self.haNetz = haNetz; self.haNetzWeatherBased = haNetzWeatherBased; self.tzeit7165WithHaze = tzeit7165WithHaze
+    }
+}
+
 open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
     /// The data and settings (shared caches). Replace it when the settings or the data change.
     public private(set) var context: ROYZmanimContext
+    /// The phone's times for the current place, by date (the watch); nil = compute them here.
+    public var syncedDays: ((LocalDate) -> ROYSyncedDay?)?
 
-    /// The day's times (website timeRange.current), recomputed when the date or the place changes.
-    struct Day {
+    /// The day's sunrise and sunset pairs, recomputed when the date or the place changes.
+    private struct Day {
         var listedSunrise: Date?, listedSunset: Date?
-        var sunrise: Date?, sunset: Date?          // the hours' pair
+        var hoursSunrise: Date?, hoursSunset: Date?
         var base: ROYBaseLevelDay?
-        var hatzoth: Date?
-        var dawn: Date?, nightfall: Date?, tzethakokhavim: Date?
-        var graNs: Double?, mgaNs: Double?
     }
-    struct Equinox { var dawn, nightfall, stringentNightfall, tzetHakokhavim, milLength: Double }  // nanoseconds
-
     private var day: Day?
     private var dayKey: String?
 
@@ -67,7 +78,7 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
 
     /// For KosherSwift's copy(): a calendar on standard air until copyState gives it this one's context.
     public required init(geoLocation: GeoLocation) {
-        context = .standard(ROYZmanimSettings(inIsrael: false, fixedMil: true))
+        context = .standard(ROYZmanimSettings(inIsrael: false))
         super.init(geoLocation: geoLocation)
         configure()
     }
@@ -75,10 +86,6 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
     private func configure() {
         astronomicalCalculator = context.calculator(for: geoLocation)
         useElevation = context.resolvedUseElevation
-        useAstronomicalChatzos = true
-        useAstronomicalChatzosForOtherZmanim = false
-        candleLightingOffset = context.settings.candleLighting
-        if let m = context.settings.melakha.first?.minutes { ateretTorahSunsetOffset = m }
         day = nil; dayKey = nil
     }
 
@@ -93,114 +100,213 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
         configure()
     }
 
-    override open func copyState(to copy: AstronomicalCalendar) {
-        super.copyState(to: copy)
-        if let c = copy as? ROYZmanimCalendar {
-            let (offset, ateret) = (candleLightingOffset, ateretTorahSunsetOffset)
-            c.context = context
-            c.configure()
-            c.candleLightingOffset = offset
-            c.ateretTorahSunsetOffset = ateret
-        }
+    /// A copy with this calendar's data and synced times. (Overriding `copyState` instead doesn't work from outside
+    /// KosherSwift: its base declaration isn't open there, so `copy()` never calls an override made here.)
+    override open func copy() -> Self {
+        let c = super.copy()
+        c.context = context
+        c.syncedDays = syncedDays
+        c.configure()
+        return c
     }
 
-    // MARK: The app-facing state
+    // MARK: State for the app
 
-    /// The elevation setting in effect (the maintainers' rule; see ``ROYZmanimContext/resolvedUseElevation``).
+    /// The elevation setting in effect (see ``ROYZmanimContext/resolvedUseElevation``).
     public var resolvedUseElevation: Bool { context.resolvedUseElevation }
     /// The place has a base level (the horizon set carries base candidates).
     public var baseLevelAvailable: Bool { context.baseLevelAvailable }
-    /// The base level the current date's times use; nil = none (no base level, explicitly off, or none for the day's directions).
+    /// The base level the current date's times use; nil = none (no base level, elevation off, or none for the day's directions).
     public var baseLevelDayInfo: ROYBaseLevelDay? { current().base }
 
-    // MARK: Day state (ZemanimMathBase.setDate)
+    private var synced: ROYSyncedDay? { syncedDays?(localDate) }
 
-    private var settings: ROYZmanimSettings { context.settings }
+    // MARK: Sunrise and sunset
+
+    /// The elevated sunrise: over its own base level when the day has one, else KosherSwift's.
+    override open func getSunrise() -> Date? {
+        if let s = synced { return s.sunrise }
+        let d = current()
+        return d.base != nil ? d.listedSunrise : super.getSunrise()
+    }
+
+    /// The elevated sunset: over its own base level when the day has one, else KosherSwift's.
+    override open func getSunset() -> Date? {
+        if let s = synced { return s.sunset }
+        let d = current()
+        return d.base != nil ? d.listedSunset : super.getSunset()
+    }
+
+    override open func getSeaLevelSunrise() -> Date? {
+        if let s = synced { return s.seaLevelSunrise }
+        return super.getSeaLevelSunrise()
+    }
+
+    override open func getSeaLevelSunset() -> Date? {
+        if let s = synced { return s.seaLevelSunset }
+        return super.getSeaLevelSunset()
+    }
+
+    /// The sunrise the seasonal hours start from: the base level's hours pair, else by the elevation setting.
+    override open func getSunriseBasedOnElevationSetting() -> Date? {
+        if let s = synced { return s.hoursSunrise }
+        let d = current()
+        return d.base != nil ? d.hoursSunrise : super.getSunriseBasedOnElevationSetting()
+    }
+
+    /// The sunset the seasonal hours end at: the base level's hours pair, else by the elevation setting.
+    override open func getSunsetBasedOnElevationSetting() -> Date? {
+        if let s = synced { return s.hoursSunset }
+        let d = current()
+        return d.base != nil ? d.hoursSunset : super.getSunsetBasedOnElevationSetting()
+    }
+
+    /// The sunrise to show: over its base level when the day has one, else by the elevation setting.
+    open func getListedSunrise() -> Date? {
+        if let s = synced { return s.listedSunrise }
+        let d = current()
+        return d.base != nil ? d.listedSunrise : super.getSunriseBasedOnElevationSetting()
+    }
+
+    /// The sunset to show (and the one candle lighting and the fixed-minute times after sunset count from): over its base
+    /// level when the day has one, else by the elevation setting.
+    open func getListedSunset() -> Date? {
+        if let s = synced { return s.listedSunset }
+        let d = current()
+        return d.base != nil ? d.listedSunset : super.getSunsetBasedOnElevationSetting()
+    }
+
+    /// Candle lighting: candleLightingOffset minutes before the listed sunset.
+    override open func getCandleLighting() -> Date? {
+        getListedSunset()?.addingTimeInterval(-getCandleLightingOffset() * 60)
+    }
+
+    /// ateretTorahSunsetOffset minutes after the listed sunset.
+    override open func getTzaisAteretTorah() -> Date? {
+        getTzaisAteretTorah(minutes: getAteretTorahSunsetOffset())
+    }
+
+    /// `minutes` fixed minutes after the listed sunset.
+    override open func getTzaisAteretTorah(minutes: Double) -> Date? {
+        getListedSunset()?.addingTimeInterval(minutes * 60)
+    }
+
+    // MARK: Visible sunrise
+
+    private var visibleKey: String { "\(PlainDate(localDate).description)|\(placeKey)" }
+
+    /// The visible sunrise over the terrain horizon; nil without terrain data or when the Sun isn't seen to rise. Ray
+    /// traced once per date and place, then kept in the context.
+    open func getHaNetz() -> Date? {
+        if let s = synced { return s.haNetz }
+        guard let horizon = context.horizon else { return nil }
+        let date = localDate, geo = geoLocation, calc = self.calc
+        let ms = context.visibleSunrise(visibleKey) { calc.getVisibleSunrise(date, geo, horizon, VisibleOptions()) }
+        return ms.isFinite ? Date(timeIntervalSince1970: JS.round(ms) / 1000) : nil
+    }
+
+    /// The sunrise shown when there is no visible sunrise: the later of the sea-level and the listed sunrise.
+    open func getHaNetzFallback() -> Date? {
+        Self.later(getSeaLevelSunrise(), getListedSunrise())
+    }
+
+    /// The moment the whole disk of the Sun is seen above the terrain (Halacha Berura); without a terrain horizon, the
+    /// visible (or fallback) sunrise moved by the time the Sun takes to rise by its own diameter at sea level.
+    open func getSunriseFullDisk() -> Date? {
+        if synced == nil, let horizon = context.horizon {
+            let options = VisibleOptions(limbPoints: 24, stepSeconds: 10, inversionCorrection: false, limb: "full")
+            let ms = calc.getVisibleSunrise(localDate, geoLocation, horizon, options)
+            if ms.isFinite { return Date(timeIntervalSince1970: JS.round(ms) / 1000) }
+        }
+        let zenith = AstronomicalCalendar.GEOMETRIC_ZENITH - calc.getSolarRadius() + calc.getRefraction()
+        guard let netz = getHaNetz() ?? getHaNetzFallback(), let seaLevel = super.getSeaLevelSunrise(),
+              let diameter = getSunriseOffsetByDegrees(offsetZenith: zenith) else { return nil }
+        return netz.addingTimeInterval(diameter.timeIntervalSince(seaLevel))
+    }
+
+    /// Chatzot: halfway between the sunrise and sunset the seasonal hours count from, else the Sun's transit.
+    open func getChatzot() -> Date? {
+        getChatzos(begin: getSunriseBasedOnElevationSetting(), end: getSunsetBasedOnElevationSetting()) ?? getSunTransit()
+    }
+
+    /// Whether the visible sunrise is traced through the day's weather (then it is shown to the second).
+    public var isHaNetzWeatherBased: Bool {
+        if let s = synced { return s.haNetzWeatherBased }
+        return context.atmosphereProvider != nil
+    }
+
+    /// Whether the current date's visible sunrise is already computed (getHaNetz is then cheap).
+    public var hasVisibleSunrise: Bool { synced != nil || context.horizon == nil || context.hasVisibleSunrise(visibleKey) }
+
+    // MARK: Haze
+
+    /// How much later (negative: earlier) nightfall by the stars comes at the evening's haze than at the place's average, at
+    /// `degree` below the horizon; nil without haze data.
+    open func getHazeDelay(degree: Double) -> TimeInterval? {
+        guard let haze = context.haze else { return nil }
+        let geo = geoLocation, date = PlainDate(localDate), cap = context.settings.hazeMaxDelayMinutes
+        let entry = context.hazeDelay("\(visibleKey)|\(degree)") {
+            StarNightfall.hazeDelayEntry(haze, date, latitude: geo.getLatitude(), longitude: geo.getLongitude(),
+                                         elevationM: geo.getElevation(), degree: degree, maxDelayMinutes: cap)
+        }
+        return JS.round(entry.ms) / 1000
+    }
+
+    /// Tzeit when the Sun is `degree` below the horizon, moved by the haze delay. Where the Sun doesn't get that low before
+    /// solar midnight: 5.2 degrees (from a higher degree), else solar midnight.
+    open func getDegreeTzetWithHaze(degree: Double) -> Date? {
+        if degree == 7.165, let s = synced { return s.tzeit7165WithHaze }
+        let tzeit = getSunsetOffsetByDegrees(offsetZenith: AstronomicalCalendar.GEOMETRIC_ZENITH + degree)
+        let midnight = getSolarMidnight()
+        if tzeit == nil || (midnight != nil && tzeit! > midnight!) {
+            return degree > 5.2 ? getDegreeTzetWithHaze(degree: 5.2) : midnight
+        }
+        guard let delay = getHazeDelay(degree: degree) else { return tzeit }
+        return tzeit?.addingTimeInterval(delay)
+    }
+
+    /// The times the watch needs for the current date (see ``ROYSyncedDay``).
+    public func syncedDay() -> ROYSyncedDay {
+        ROYSyncedDay(seaLevelSunrise: getSeaLevelSunrise(), seaLevelSunset: getSeaLevelSunset(), sunrise: getSunrise(),
+                     sunset: getSunset(), listedSunrise: getListedSunrise(), listedSunset: getListedSunset(),
+                     hoursSunrise: getSunriseBasedOnElevationSetting(),
+                     hoursSunset: getSunsetBasedOnElevationSetting(), haNetz: getHaNetz(),
+                     haNetzWeatherBased: isHaNetzWeatherBased, tzeit7165WithHaze: getDegreeTzetWithHaze(degree: 7.165))
+    }
+
+    // MARK: The day's pairs
+
     private var calc: ROYSPACalculator { context.calculator(for: geoLocation) }
-
-    private var placeKey: String { "\(geoLocation.getLatitude())|\(geoLocation.getLongitude())|\(geoLocation.getElevation())|\(geoLocation.getTimeZone().identifier)" }
-    private var dateKey: String { PlainDate(localDate).description }
+    private var placeKey: String {
+        "\(geoLocation.getLatitude())|\(geoLocation.getLongitude())|\(geoLocation.getElevation())|\(geoLocation.getTimeZone().identifier)"
+    }
 
     private func current() -> Day {
-        // the context decides the elevation (the maintainers' rule), whatever the app sets on the property
+        // the context decides the elevation, whatever the app sets on the property
         if useElevation != context.resolvedUseElevation { useElevation = context.resolvedUseElevation }
-        let key = "\(dateKey)|\(placeKey)"
+        let key = "\(PlainDate(localDate).description)|\(placeKey)"
         if let d = day, dayKey == key { return d }
         if astronomicalCalculator !== calc { astronomicalCalculator = calc }
-        let d = computeDay()
+        var d = Day()
+        if let b = baseLevelDay() {
+            (d.listedSunrise, d.listedSunset) = b.listed
+            (d.hoursSunrise, d.hoursSunset) = b.hours
+            d.base = b.base
+        }
         day = d; dayKey = key
         return d
     }
 
-    /// durationOfEquinoxDegreeSeasonalHour: the seasonal-hour fraction the Sun takes to reach `degree` below the horizon at
-    /// sea level on March 17 of this year, as nanoseconds of a 60-minute hour (truncated, as the website does).
-    func equinoxHourNs(_ degree: Double, sunset: Bool) -> Double {
-        let year = localDate.year
-        let key = "\(placeKey)|\(year)|\(degree)|\(sunset)"
-        return context.equinoxHour(key) {
-            let cal = ZmanimCalendar(geoLocation: geoLocation)
-            cal.astronomicalCalculator = astronomicalCalculator
-            cal.useElevation = useElevation
-            cal.localDate = LocalDate(year: year, month: 3, day: 17)
-            let pct = cal.getPercentOfShaahZmanisFromDegrees(degrees: degree, sunset: sunset)
-            return (pct * 3_600_000_000_000).rounded(.towardZero)
-        }
-    }
-
-    var equinox: Equinox {
-        if settings.fixedMil {
-            return Equinox(dawn: 72 * 60e9, nightfall: 13.5 * 60e9, stringentNightfall: 20 * 60e9, tzetHakokhavim: 72 * 60e9, milLength: 18 * 60e9)
-        }
-        return Equinox(dawn: equinoxHourNs(16.04, sunset: false), nightfall: equinoxHourNs(3.7, sunset: true),
-                       stringentNightfall: equinoxHourNs(5.075, sunset: true), tzetHakokhavim: equinoxHourNs(16.04, sunset: true),
-                       milLength: equinoxHourNs(4.8, sunset: true))
-    }
-
-    private func computeDay() -> Day {
-        var c = Day()
-        if let b = baseLevelDay() {
-            (c.listedSunrise, c.listedSunset) = b.listed
-            (c.sunrise, c.sunset) = b.hours
-            c.base = b.base
-        } else {
-            c.sunrise = useElevation ? super.getSunrise() : super.getSeaLevelSunrise()
-            c.sunset = useElevation ? super.getSunset() : super.getSeaLevelSunset()
-            c.listedSunrise = c.sunrise
-            c.listedSunset = c.sunset
-        }
-        c.graNs = Self.ns(c.sunrise, c.sunset)
-        c.hatzoth = super.getSunTransit()
-        let eq = equinox
-        let seasonalDawn = Self.shifted(c.sunrise, c.graNs.map { -Self.seasonalNs(eq.dawn, $0) })
-        if settings.fixedMil {
-            c.dawn = seasonalDawn
-        } else if let off = super.getSunriseOffsetByDegrees(offsetZenith: 98.5) {
-            c.dawn = Self.earlier(seasonalDawn, off)
-        } else {
-            c.dawn = super.getSolarMidnight().map { $0.addingTimeInterval(-24 * 3600) }
-        }
-        c.nightfall = Self.shifted(c.sunset, c.graNs.map { Self.seasonalNs(eq.nightfall, $0) })
-        let seasonalTzet = Self.shifted(c.sunset, c.graNs.map { Self.seasonalNs(eq.tzetHakokhavim, $0) })
-        if settings.fixedMil {
-            c.tzethakokhavim = seasonalTzet
-        } else if let off = super.getSunsetOffsetByDegrees(offsetZenith: 98.5) {
-            c.tzethakokhavim = Self.later(seasonalTzet, off)
-        } else {
-            c.tzethakokhavim = super.getSolarMidnight()
-        }
-        c.mgaNs = Self.ns(c.dawn, c.tzethakokhavim)
-        return c
-    }
-
-    /// ROYZmanim.baseLevelDay: the listed pair over each event's own base, and the hours' pair at the lower Sun's angle at
-    /// both ends. nil = count as before (no horizon, no candidates for the day's directions, or the base level not used).
+    /// The listed pair over each event's own base, and the hours' pair at the lower Sun's angle at both ends. nil = no base
+    /// level (elevation off, no horizon, or no candidates for the day's sunrise or sunset direction).
     private func baseLevelDay() -> (listed: (Date?, Date?), hours: (Date?, Date?), base: ROYBaseLevelDay)? {
-        guard settings.elevationChoice != .userOff, let horizon = context.horizon else { return nil }
+        guard context.usesBaseLevel, let horizon = context.horizon else { return nil }
         let geo = geoLocation, calc = self.calc, date = localDate
+        let dateKey = PlainDate(localDate).description
         func levelOf(_ ev: ROYZmanimKit.SolarEvent) -> SetBaseLevel? {
             context.baseLevel("\(dateKey)|\(ev.rawValue)|\(geo.getLatitude())|\(geo.getLongitude())|\(geo.getElevation())") {
                 guard let t = ev == .sunrise ? super.getSeaLevelSunrise() : super.getSeaLevelSunset() else { return nil }
-                return calc.baseLevel(on: date, geoLocation: geo, horizon: horizon, event: ev, seaLevelEpochMs: Self.ms(t))
+                return calc.baseLevel(on: date, geoLocation: geo, horizon: horizon, event: ev, seaLevelEpochMs: t.timeIntervalSince1970 * 1000)
             }
         }
         guard let rise = levelOf(.sunrise), let set = levelOf(.sunset) else { return nil }
@@ -217,294 +323,16 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
         let bySet = (at(.sunrise, set.eyeM, set.baseM), listed.1)
         func length(_ d: (Date?, Date?)) -> Double {
             guard let a = d.0, let b = d.1 else { return -.infinity }
-            return Self.ms(b).rounded(.down) - Self.ms(a).rounded(.down)
+            return (b.timeIntervalSince1970 * 1000).rounded(.down) - (a.timeIntervalSince1970 * 1000).rounded(.down)
         }
         let fromSet = length(bySet) > length(byRise)
         return (listed, fromSet ? bySet : byRise,
                 ROYBaseLevelDay(sunriseBaseM: rise.baseM, sunsetBaseM: set.baseM, hoursFrom: fromSet ? .sunset : .sunrise))
     }
 
-    // MARK: Time arithmetic (ROYZmanim.js shiftedBy / seasonalNanoseconds / later / earlier)
-
-    static func ms(_ d: Date) -> Double { d.timeIntervalSince1970 * 1000 }
-    static func ns(_ a: Date?, _ b: Date?) -> Double? {
-        guard let a = a, let b = b else { return nil }
-        return ((b.timeIntervalSince1970 - a.timeIntervalSince1970) * 1e9).rounded()
-    }
-    static func shifted(_ d: Date?, _ ns: Double?) -> Date? {
-        guard let d = d, let ns = ns else { return nil }
-        return Date(timeIntervalSince1970: d.timeIntervalSince1970 + ns / 1e9)
-    }
-    /// fixedToSeasonal: `portionNs` of a 12-hour day, scaled to `fullDayNs`, truncated to whole nanoseconds.
-    static func seasonalNs(_ portionNs: Double, _ fullDayNs: Double) -> Double {
-        (fullDayNs * (portionNs / 43_200_000_000_000)).rounded(.towardZero)
-    }
-    static func later(_ a: Date?, _ b: Date?) -> Date? {
+    private static func later(_ a: Date?, _ b: Date?) -> Date? {
         guard let a = a else { return b }
         guard let b = b else { return a }
         return b > a ? b : a
     }
-    static func earlier(_ a: Date?, _ b: Date?) -> Date? {
-        guard let a = a else { return b }
-        guard let b = b else { return a }
-        return b < a ? b : a
-    }
-    static let hourNs = 3_600_000_000_000.0, minuteNs = 60_000_000_000.0
-
-    func seasonalAfter(_ start: Date?, _ portionNs: Double, fullDayNs: Double? = nil) -> Date? {
-        guard let full = fullDayNs ?? current().graNs else { return nil }
-        return Self.shifted(start, Self.seasonalNs(portionNs, full))
-    }
-    func seasonalBefore(_ end: Date?, _ portionNs: Double, fullDayNs: Double? = nil) -> Date? {
-        guard let full = fullDayNs ?? current().graNs else { return nil }
-        return Self.shifted(end, -Self.seasonalNs(portionNs, full))
-    }
-
-    // MARK: Visible sunrise and haze (ZemanimMathBase)
-
-    private var visibleKey: String { "\(dateKey)|\(placeKey)" }
-
-    /// The visible sunrise over the terrain on the current date, epoch ms (NaN without a horizon or when the Sun isn't
-    /// seen to rise). Ray traced once per date and place, then cached in the context.
-    open func getVisibleSunriseEpochMs() -> Double {
-        guard let horizon = context.horizon else { return .nan }
-        let date = localDate, geo = geoLocation, calc = self.calc, options = settings.visibleOptions ?? VisibleOptions()
-        return context.visibleSunrise(visibleKey) { calc.getVisibleSunrise(date, geo, horizon, options) }
-    }
-
-    /// Whether the current date's visible sunrise is already computed (getNetz is then cheap).
-    public var hasVisibleSunrise: Bool { context.horizon == nil || context.hasVisibleSunrise(visibleKey) }
-
-    /// How much later (negative: earlier) nightfall by the stars comes at the evening's haze than at the place's average
-    /// (website getHazeDelay), read at `degree` (default: the Tzet Melakha degree). nil when off or without data.
-    open func getHazeDelayMs(degree: Double? = nil) -> Double? {
-        hazeDelayEntry(degree ?? settings.hazeDegree).map { JS.round($0.ms) }
-    }
-
-    /// Whether getHazeDelayMs is the star model's own difference or a bound (website getHazeDelayStatus).
-    open func getHazeDelayStatus(degree: Double? = nil) -> StarNightfall.HazeDelayStatus? {
-        hazeDelayEntry(degree ?? settings.hazeDegree)?.status
-    }
-
-    private func hazeDelayEntry(_ degree: Double) -> StarNightfall.HazeDelay? {
-        guard let haze = context.haze, settings.hazeTzet else { return nil }
-        let geo = geoLocation, date = PlainDate(localDate), cap = settings.hazeMaxDelayMinutes
-        return context.hazeDelay("\(visibleKey)|\(degree)") {
-            StarNightfall.hazeDelayEntry(haze, date, latitude: geo.getLatitude(), longitude: geo.getLongitude(),
-                                         elevationM: geo.getElevation(), degree: degree, maxDelayMinutes: cap)
-        }
-    }
-
-    private func withHazeDelay(_ time: Date?, _ degree: Double) -> Date? {
-        guard let t = time, let d = getHazeDelayMs(degree: degree) else { return time }
-        return t.addingTimeInterval(d / 1000)
-    }
-
-    // MARK: The website's getters (ZemanFunctions)
-
-    /// Dawn, `minutes` seasonal (Ohr HaChaim) or the equinox `degree` (Amudeh Hora'ah) before sunrise (website customDawn).
-    open func customDawn(minutes: Double = 90, degree: Double = 19.8) -> Date? {
-        let c = current()
-        return settings.fixedMil ? seasonalBefore(c.sunrise, minutes * Self.minuteNs) : seasonalBefore(c.sunrise, equinoxHourNs(degree, sunset: false))
-    }
-
-    open func getAlotHashahar() -> Date? { current().dawn }
-
-    open func getMisheyakir(_ percentage: Double = 5.0 / 6.0) -> Date? {
-        let c = current()
-        guard let full = Self.ns(c.dawn, c.sunrise) else { return nil }
-        return Self.shifted(c.sunrise, -(full * percentage).rounded(.towardZero))
-    }
-
-    open func getEarlyMisheyakir() -> Date? { getMisheyakir(5.5 / 6) }
-
-    /// Netz: the visible sunrise over the terrain; without one, the later of the sea-level and the listed sunrise.
-    open func getNetz() -> ROYNetz? {
-        let ms = getVisibleSunriseEpochMs()
-        if ms.isFinite { return ROYNetz(time: Date(timeIntervalSince1970: JS.round(ms) / 1000), isVisible: true) }
-        guard let t = Self.later(super.getSeaLevelSunrise(), current().listedSunrise) else { return nil }
-        return ROYNetz(time: t, isVisible: false)
-    }
-
-    open func getSofZemanShemaMGA() -> Date? { let c = current(); return seasonalAfter(c.dawn, 3 * Self.hourNs, fullDayNs: c.mgaNs) }
-    open func getSofZemanShemaGRA() -> Date? { seasonalAfter(current().sunrise, 3 * Self.hourNs) }
-    open func getSofZemanBerakhothShema() -> Date? { seasonalAfter(current().sunrise, 4 * Self.hourNs) }
-    open func getSofZemanAhilathHametz() -> Date? { let c = current(); return seasonalAfter(c.dawn, 4 * Self.hourNs, fullDayNs: c.mgaNs) }
-    open func getSofZemanBiurHametz() -> Date? { let c = current(); return seasonalAfter(c.dawn, 5 * Self.hourNs, fullDayNs: c.mgaNs) }
-    /// Chatzot: the astronomical transit.
-    open func getHatzoth() -> Date? { current().hatzoth }
-
-    /// The later of half an hour and half a seasonal hour after chatzot.
-    open func getMinhaGedolah() -> Date? {
-        let h = current().hatzoth
-        return Self.later(h?.addingTimeInterval(30 * 60), seasonalAfter(h, 30 * Self.minuteNs))
-    }
-
-    open func getMinhaGedolahIkar() -> Date? { seasonalAfter(current().sunrise, 6.5 * Self.hourNs) }
-    open func getMinchaKetana() -> Date? { seasonalAfter(current().sunrise, 9.5 * Self.hourNs) }
-    open func getPlagHaminhaHalachaBrurah() -> Date? { seasonalBefore(current().sunset, 1.25 * Self.hourNs) }
-    open func getPlagHaminhaYalkutYosef() -> Date? { seasonalBefore(current().nightfall, 1.25 * Self.hourNs) }
-    open func getPlagHaminhaMaamarMordechi() -> Date? {
-        let c = current()
-        return seasonalBefore(c.nightfall, 1.25 * Self.hourNs, fullDayNs: Self.ns(c.dawn, c.nightfall))
-    }
-
-    /// The listed sunset: the elevated sunset over its own base (with a base level), else by the elevation setting.
-    open func getShkiya() -> Date? { current().listedSunset }
-    /// The elevated sunrise over its own base (with a base level), else the sunrise the hours start from.
-    open func getElevatedSunrise() -> Date? { current().listedSunrise }
-    open func getTzet() -> Date? { current().nightfall }
-
-    open func getTzetHumra() -> Date? {
-        let c = current()
-        return settings.fixedMil ? c.listedSunset?.addingTimeInterval(20 * 60) : seasonalAfter(c.sunset, equinox.stringentNightfall)
-    }
-
-    public enum MultiHandle: Sendable { case pretty, lenient, stringent }
-
-    /// Tzet Melakha (website getTzetMelakha): fixed minutes after the listed sunset (Ohr HaChaim), or the degree (Amudeh
-    /// Hora'ah) moved by the haze delay, with its fallbacks (5.2 degrees, then solar midnight); two entries: "PRETTY" (the
-    /// lower degree rounded up to 5 minutes, never past the other), LENIENT or STRINGENT.
-    open func getTzetMelakha(_ conf: [MelakhaTzet]? = nil, multiHandle: MultiHandle = .pretty) -> ROYTzetMelakha? {
-        let humra = conf ?? settings.melakha
-        let c = current()
-        func wrap(_ t: Date?) -> ROYTzetMelakha? { t.map { ROYTzetMelakha(time: $0, minutes: nil, degree: nil, hazeDelayMs: nil) } }
-        if humra.isEmpty { return wrap(getTzetHumra()) }
-        let midnight = super.getSolarMidnight()
-        func afterMidnight(_ t: Date) -> Bool { midnight.map { t > $0 } ?? false }
-        func degreeOffset(_ d: Double) -> Date? { super.getSunsetOffsetByDegrees(offsetZenith: AstronomicalCalendar.GEOMETRIC_ZENITH + d) }
-
-        if (settings.fixedMil && humra.contains { $0.minutes != nil }) || (!settings.fixedMil && humra.allSatisfy { $0.degree == nil }) {
-            let obj = humra.count == 1 ? humra[0] : humra.max { ($0.minutes ?? 0) < ($1.minutes ?? 0) }!
-            guard let m = obj.minutes else { return nil }
-            return c.listedSunset.map { ROYTzetMelakha(time: $0.addingTimeInterval(m * 60), minutes: m, degree: nil, hazeDelayMs: nil) }
-        }
-
-        if humra.count == 1 {
-            let obj = humra[0]
-            guard let degree = obj.degree else { return nil }
-            guard let offset = degreeOffset(degree), !afterMidnight(offset) else {
-                return degree > 5.2 ? getTzetMelakha([MelakhaTzet(minutes: nil, degree: 5.2)]) : wrap(midnight)
-            }
-            let delay = getHazeDelayMs(degree: degree)
-            return ROYTzetMelakha(time: delay.map { offset.addingTimeInterval($0 / 1000) } ?? offset, minutes: obj.minutes, degree: degree,
-                                  hazeDelayMs: delay)
-        }
-
-        switch multiHandle {
-        case .lenient, .stringent:
-            let stringentFixed = humra.max { ($0.minutes ?? 0) < ($1.minutes ?? 0) }!
-            let lenientDegree = humra.min { ($0.degree ?? .infinity) < ($1.degree ?? .infinity) }!
-            var degreeTzet: Date?
-            if let d = lenientDegree.degree, let off = degreeOffset(d), !afterMidnight(off) { degreeTzet = withHazeDelay(off, d) }
-            else { degreeTzet = midnight }
-            let fixed = c.listedSunset?.addingTimeInterval((stringentFixed.minutes ?? 0) * 60)
-            return wrap(multiHandle == .lenient ? Self.earlier(degreeTzet, fixed) : Self.later(degreeTzet, fixed))
-        case .pretty:
-            precondition(humra.count <= 2, "Too many humra objects provided for Tzet Melakha calculation, expected 1 or 2")
-            var times: [Date] = []
-            for obj in humra {
-                var used = obj.degree ?? .nan
-                var off = degreeOffset(used)
-                if off == nil || afterMidnight(off!) {
-                    used = 5.2
-                    off = degreeOffset(used)
-                    if off == nil || afterMidnight(off!) {
-                        if let m = midnight { times.append(m) }
-                        continue
-                    }
-                }
-                if let t = withHazeDelay(off, used) { times.append(t) }
-            }
-            var unique: [Date] = []
-            for t in times where !unique.contains(where: { Self.ms($0).rounded(.down) == Self.ms(t).rounded(.down) }) { unique.append(t) }
-            unique.sort()
-            guard let first = unique.first else { return nil }
-            if unique.count == 1 { return wrap(first) }
-            return wrap(min(roundedUpToFiveMinutes(first), unique[1]))
-        }
-    }
-
-    /// Temporal's .round({ second, 10, trunc }).round({ minute, 5, ceil }) on the wall clock of the place.
-    func roundedUpToFiveMinutes(_ t: Date) -> Date {
-        let tz = geoLocation.getTimeZone()
-        let offset = Double(tz.secondsFromGMT(for: t))
-        var local = t.timeIntervalSince1970 + offset
-        local = (local / 10).rounded(.down) * 10
-        local = (local / 300).rounded(.up) * 300
-        // back to an instant at the offset in effect then (Temporal's "compatible" disambiguation, outside DST changes)
-        let guess = local - offset
-        let offset2 = Double(tz.secondsFromGMT(for: Date(timeIntervalSince1970: guess)))
-        return Date(timeIntervalSince1970: local - offset2)
-    }
-
-    /// Rabbenu Tam: 72 seasonal minutes (Amudeh Hora'ah: not before 8.5 degrees), or the earlier of that and 72 fixed
-    /// minutes after the listed sunset (rtKulah).
-    open func getTzetRT() -> Date? {
-        let c = current()
-        let fixed = c.listedSunset?.addingTimeInterval(72 * 60)
-        return settings.rtKulah ? Self.earlier(c.tzethakokhavim, fixed) : c.tzethakokhavim
-    }
-
-    /// Full-disk sunrise (Halacha Berura): the whole disk above the terrain, else the netz moved by the solar diameter.
-    open func testSunriseHBWorking() -> Date? {
-        if let horizon = context.horizon {
-            var o = settings.visibleOptions ?? VisibleOptions()
-            o.limb = "full"
-            let ms = calc.getVisibleSunrise(localDate, geoLocation, horizon, o)
-            if ms.isFinite { return Date(timeIntervalSince1970: JS.round(ms) / 1000) }
-        }
-        let zenith = AstronomicalCalendar.GEOMETRIC_ZENITH - calc.getSolarRadius() + calc.getRefraction()
-        guard let sea = super.getSeaLevelSunrise(), let off = super.getSunriseOffsetByDegrees(offsetZenith: zenith),
-              let netz = getNetz()?.time else { return nil }
-        return netz.addingTimeInterval(off.timeIntervalSince(sea))
-    }
-
-    open func getAsiTzet() -> Date? { super.getSunsetOffsetByDegrees(offsetZenith: 18 + AstronomicalCalendar.GEOMETRIC_ZENITH) }
-    open func getSofZemanSeuda() -> Date? { seasonalAfter(current().sunrise, 9 * Self.hourNs) }
-    open func getSofZemanMelakha() -> Date? {
-        let s = current().sunset
-        return Self.earlier(s?.addingTimeInterval(-2.5 * 3600), seasonalBefore(s, 2.5 * Self.hourNs))
-    }
-
-    // MARK: KosherSwift seams: the getters the app uses follow the website
-
-    /// The sunrise the seasonal hours start from (the base level's hours pair, or by the elevation setting).
-    override open func getSunriseBasedOnElevationSetting() -> Date? { current().sunrise }
-    /// The sunset the seasonal hours end at. The sunset to show is ``getShkiya()`` (they differ only with a base level
-    /// whose hours are counted from the sunrise's base).
-    override open func getSunsetBasedOnElevationSetting() -> Date? { current().sunset }
-
-    /// The elevated sunrise: over its own base level when the day has one, else KosherSwift's (over a sea-level horizon).
-    override open func getSunrise() -> Date? { current().base != nil ? current().listedSunrise : super.getSunrise() }
-    /// The elevated sunset: over its own base level when the day has one, else KosherSwift's.
-    override open func getSunset() -> Date? { current().base != nil ? current().listedSunset : super.getSunset() }
-
-    /// Chatzot is the astronomical transit on the website, also when the app asks for the half-day form.
-    override open func getChatzosHayom() -> Date? { current().hatzoth }
-    /// Chatzot HaLayla: the website's solar midnight.
-    override open func getChatzosHalayla() -> Date? { super.getSolarMidnight() }
-
-    /// Website getMinhaGedolah: the later of 30 minutes and half a seasonal hour after the astronomical chatzot.
-    override open func getMinchaGedolaGRAGreaterThan30() -> Date? { getMinhaGedolah() }
-
-    /// Candle lighting: candleLightingOffset minutes before the listed sunset (website: no plag hamincha floor).
-    override open func getCandleLighting() -> Date? { current().listedSunset?.addingTimeInterval(-getCandleLightingOffset() * 60) }
-
-    /// Ateret Torah / fixed Tzet Shabbat: ateretTorahSunsetOffset minutes after the listed sunset.
-    override open func getTzaisAteretTorah() -> Date? { current().listedSunset?.addingTimeInterval(getAteretTorahSunsetOffset() * 60) }
-    override open func getTzaisAteretTorah(minutes: Double) -> Date? { current().listedSunset?.addingTimeInterval(minutes * 60) }
-
-    /// 72 fixed minutes after the listed sunset (Rabbenu Tam's fixed time).
-    override open func getTzais72Minutes() -> Date? { current().listedSunset?.addingTimeInterval(72 * 60) }
-
-    /// Amudeh Hora'ah Tzet Shabbat: the Tzet Melakha degree (7.165, or the settings') moved by the evening's haze, with the
-    /// website's fallbacks (5.2 degrees, then solar midnight) and no 20-minute floor.
-    override open func getTzaisShabbosAmudeiHoraah() -> Date? {
-        let degree = settings.melakha.compactMap { $0.degree }.first ?? 7.165
-        return getTzetMelakha([MelakhaTzet(minutes: nil, degree: degree)])?.time
-    }
-
-    /// The night before this morning's dawn without an 8.5-degree dawn: the website takes today's solar midnight less 24 hours.
-    override open func getPreviousSolarMidnight() -> Date? { super.getSolarMidnight().map { $0.addingTimeInterval(-24 * 3600) } }
 }

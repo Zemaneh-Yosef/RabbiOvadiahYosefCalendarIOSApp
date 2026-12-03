@@ -16,7 +16,7 @@ let defaults = UserDefaults.standard // user defaults do not get brought over fr
 var timezone: TimeZone = TimeZone.current.corrected()
 var userChosenDate: Date = Date()
 var nextUpcomingZman: ZmanListEntry? = nil
-var zmanimCalendar: ComprehensiveZmanimCalendar = ComprehensiveZmanimCalendar()
+var zmanimCalendar = ROYZmanimCalendar(geoLocation: GeoLocation())
 var jewishCalendar: JewishCalendar = JewishCalendar()
 
 /// Reports where the next zman's row is on screen, so the full-screen view can shrink into it.
@@ -734,7 +734,7 @@ func syncCalendarDates() {//with userChosenDate
     jewishCalendar.workingDate = userChosenDate
 }
 
-func getZmanimCalendarWithLocation(completion: @escaping (ComprehensiveZmanimCalendar) -> Void) {
+func getZmanimCalendarWithLocation(completion: @escaping (ROYZmanimCalendar) -> Void) {
     var locationName = ""
     var lat = 0.0
     var long = 0.0
@@ -828,7 +828,7 @@ func getZmanimCalendarWithLocation(completion: @escaping (ComprehensiveZmanimCal
 }
 
 /// Builds the calendar for a place, with the elevation saved for it (or the last known location's, if the name is unknown).
-private func watchCalendar(locationName: String, lat: Double, long: Double, timezone: TimeZone) -> ComprehensiveZmanimCalendar {
+private func watchCalendar(locationName: String, lat: Double, long: Double, timezone: TimeZone) -> ROYZmanimCalendar {
     var locationName = locationName
     var elevation = 0.0
     let hadNoName = locationName.isEmpty

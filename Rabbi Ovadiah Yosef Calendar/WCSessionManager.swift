@@ -125,10 +125,9 @@ class WCSessionManager: NSObject, WCSessionDelegate, ObservableObject {
 }
 
 /// Keeps the watch showing the phone's times (Android's WatchZmanimSync). The watch has no weather, terrain or haze data, so
-/// after each load the phone computes every weather-dependent time the watch's list shows (each ZmanimFactory row, under
-/// the key ZmanimFactory asks `ZmanimTimeSource` for) for its place, from yesterday to 30 days ahead, and sends the table
-/// with the settings (`WCSessionManager.sendSettings`, the application context). The watch shows these where the table
-/// covers its place and date (`SyncedZmanim`), and computes the rest itself.
+/// after each load the phone computes each day's sunrise and sunset pairs, visible sunrise and hazy Tzeit for its place
+/// (`ROYSyncedDay`), from yesterday to 30 days ahead, and sends the table with the settings (`WCSessionManager.sendSettings`,
+/// the application context). Where the table covers its place, the watch's calendar computes every zman from them.
 enum WatchZmanimSync {
     static let daysBefore = 1
     static let daysAfter = 30
@@ -156,25 +155,13 @@ enum WatchZmanimSync {
     static func buildTable(geoLocation: GeoLocation, defaults: UserDefaults) -> String? {
         let calendar = ROYZmanim.calendar(geoLocation: geoLocation, defaults: defaults)
         let today = calendar.localDate
-        var days: [String: Any] = [:]
+        var days: [String: ROYSyncedDay] = [:]
         for offset in -daysBefore...daysAfter {
             let date = today.plusDays(offset)
             calendar.localDate = date
-            let jewishCalendar = JewishCalendar(workingDate: calendar.workingDate, timezone: geoLocation.getTimeZone(),
-                                                inIsrael: defaults.bool(forKey: "inIsrael"), useModernHolidays: true)
-            let times = ZmanimTimeSource(recording: true)
-            // the rows the watch's list asks for (ContentView.updateZmanimList: the defaults, not the weekly view)
-            _ = ZmanimFactory.addZmanim(list: [], defaults: defaults, zmanimCalendar: calendar, jewishCalendar: jewishCalendar, timeSource: times)
-            days[date.description] = times.recorded ?? [:]
+            days[date.description] = calendar.syncedDay()
         }
-        let table: [String: Any] = [
-            "v": SyncedZmanim.version,
-            "lat": geoLocation.getLatitude(),
-            "lon": geoLocation.getLongitude(),
-            "tz": geoLocation.getTimeZone().identifier,
-            "days": days,
-        ]
-        guard let data = try? JSONSerialization.data(withJSONObject: table, options: [.sortedKeys]) else { return nil }
-        return String(data: data, encoding: .utf8)
+        return SyncedZmanim(v: SyncedZmanim.version, lat: geoLocation.getLatitude(), lon: geoLocation.getLongitude(),
+                            tz: geoLocation.getTimeZone().identifier, days: days).json()
     }
 }

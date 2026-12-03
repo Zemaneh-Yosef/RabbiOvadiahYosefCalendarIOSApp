@@ -221,7 +221,7 @@ struct Rabbi_Ovadiah_Yosef_Calendar_Widget_Previews: PreviewProvider {
         formatter.useGershGershayim = false
         let daf = formatter.formatDafYomiBavli(daf: JewishCalendar().getDafYomiBavli()!)
 
-        var cal = ComprehensiveZmanimCalendar()
+        var cal = ROYZmanimCalendar(geoLocation: GeoLocation())
         
         getZmanimCalendarWithLocation(loadData: false) { zmanimCalendar in
             cal = zmanimCalendar
@@ -293,7 +293,7 @@ func getHebrewDate(language: LanguageSetting, timezone: TimeZone = .current, for
 /// The calendar for the place the app is set to (ROYZmanim's weather-accurate calendar).
 /// - loadData: first load the place's newer weather / terrain / haze data, waiting at most a few seconds (timelines);
 ///   false: only what the app stored (snapshots, previews).
-public func getZmanimCalendarWithLocation(loadData: Bool = true, completion: @escaping (ComprehensiveZmanimCalendar) -> Void) {
+public func getZmanimCalendarWithLocation(loadData: Bool = true, completion: @escaping (ROYZmanimCalendar) -> Void) {
     let defaults = UserDefaults.getMyUserDefaults()
 
     var locationName = ""
@@ -387,7 +387,7 @@ public func getZmanimCalendarWithLocation(loadData: Bool = true, completion: @es
     finish()
 }
 
-func getNextUpcomingZman(forTime: Date, zmanimCalendar: ComprehensiveZmanimCalendar) -> ZmanListEntry {
+func getNextUpcomingZman(forTime: Date, zmanimCalendar: ROYZmanimCalendar) -> ZmanListEntry {
     let defaults = UserDefaults.getMyUserDefaults()
     var theZman: ZmanListEntry? = nil
     var zmanim = Array<ZmanListEntry>()
