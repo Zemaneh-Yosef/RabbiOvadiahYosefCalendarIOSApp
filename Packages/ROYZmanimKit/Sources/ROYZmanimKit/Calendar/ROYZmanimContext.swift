@@ -112,18 +112,14 @@ public final class ROYZmanimContext: @unchecked Sendable {
 
     /// The elevation rule: the user's explicit choice wins; unset = on with a base level, else on in Israel only.
     public var resolvedUseElevation: Bool {
-        switch settings.elevationChoice {
-        case .userOn: return true
-        case .userOff: return false
-        case .unset: return baseLevelAvailable || settings.inIsrael
-        }
+        settings.elevationChoice.resolved(baseLevelAvailable: baseLevelAvailable, inIsrael: settings.inIsrael)
     }
 
     // ── shared state ──
 
     /// One calculator per latitude (the Earth's radius depends on it).
     func calculator(for geo: GeoLocation) -> ROYSPACalculator {
-        let key = JSFormat.toFixed(geo.getLatitude(), 6)
+        let key = String(format: "%.6f", geo.getLatitude())
         traces.lock.lock(); defer { traces.lock.unlock() }
         if let c = traces.calculators[key] { return c }
         let c = ROYSPACalculator.forZemanim(geoLocation: geo, atmosphereProvider: atmosphereProvider,

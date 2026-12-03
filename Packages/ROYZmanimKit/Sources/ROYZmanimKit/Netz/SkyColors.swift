@@ -49,7 +49,7 @@ public enum SkyColors {
 
     static func mix(_ a: UInt32, _ b: UInt32, _ f: Double) -> SkyRGB {
         let x = SkyRGB(hex: a), y = SkyRGB(hex: b)
-        func ch(_ p: Int, _ q: Int) -> Int { Int(JS.round(Double(p) + Double(q - p) * f)) }
+        func ch(_ p: Int, _ q: Int) -> Int { Int((Double(p) + Double(q - p) * f).rounded()) }
         return SkyRGB(ch(x.r, y.r), ch(x.g, y.g), ch(x.b, y.b))
     }
 

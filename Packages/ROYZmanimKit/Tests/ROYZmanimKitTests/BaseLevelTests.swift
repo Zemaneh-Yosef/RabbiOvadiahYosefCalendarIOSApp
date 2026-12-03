@@ -30,7 +30,7 @@ final class BaseLevelTests: XCTestCase {
             let what = "\(r["set"].s) \(r["elevation"].d) \(r["air"].s) \(r["date"].s) \(ev)"
             let sea = ev == .sunrise ? calc.getSunrises(d, geo).seaLevel : calc.getSunsets(d, geo).seaLevel
             assertClose(sea, r["seaLevelMs"].d, 1, "epoch ms", what)
-            let az = calc.solarAzimuth(epochMs: JS.round(sea), geoLocation: geo)
+            let az = calc.solarAzimuth(epochMs: sea.rounded(), geoLocation: geo)
             assertClose(az, r["azimuth"].d, 1e-6, "base level deg", "\(what) azimuth")
             let b = calc.baseLevel(on: d, geoLocation: geo, horizon: sets[r["set"].s]!, event: ev, seaLevelEpochMs: sea)
             compare(b, r["base"], what)

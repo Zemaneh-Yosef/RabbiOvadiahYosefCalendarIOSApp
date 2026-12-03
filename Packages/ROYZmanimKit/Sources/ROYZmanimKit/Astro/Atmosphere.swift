@@ -348,7 +348,7 @@ public enum TerrainImageSearch: String, Sendable { case auto, scan, off }
 public func terrainElevation(_ atm: Medium, _ ho: Double, _ targetM: Double, _ distM: Double, _ R: Double,
                              _ floorM: Double = 0, _ images: TerrainImageSearch = .off) -> Double {
     let geo = geometricElevation(ho, targetM, distM, R)
-    let chord = JS.hypot(distM, (R + targetM) * cos(distM / R) - (R + ho))
+    let chord = hypot(distM, (R + targetM) * cos(distM / R) - (R + ho))
     let est = geo + terrestrialRefraction(atm, ho, targetM, chord)
     if !atm.supportsHeightAt { return est }
     let f: (Double) -> Double = { a in atm.heightAt(ho, a, R, distM, floorM)! - targetM }

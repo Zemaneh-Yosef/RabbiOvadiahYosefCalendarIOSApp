@@ -21,7 +21,7 @@ final class ServerPathAtmosphere: @unchecked Sendable {
         self.env = env
         latitude = lat
         longitude = lon
-        root = "\(env.serverURL)/v1/path-profiles?lat=\(JSFormat.toFixed(lat, 4))&lon=\(JSFormat.toFixed(lon, 4))" + (typical ? "&typical=1" : "")
+        root = "\(env.serverURL)/v1/path-profiles?lat=\(String(format: "%.4f", lat))&lon=\(String(format: "%.4f", lon))" + (typical ? "&typical=1" : "")
         self.sunsetAirCorrection = sunsetAirCorrection
         self.timeout = timeout
     }
@@ -29,7 +29,7 @@ final class ServerPathAtmosphere: @unchecked Sendable {
     /// `createServerPathAtmosphere`: loads `days` from yesterday (at the place's longitude) and returns. Never throws.
     static func create(_ env: DataEnvironment, _ lat: Double, _ lon: Double, days: Int = 31, typical: Bool = false, timeout: TimeInterval = 20) async -> ServerPathAtmosphere {
         let s = ServerPathAtmosphere(env: env, lat: lat, lon: lon, typical: typical, timeout: timeout)
-        let yesterday = JSFormat.utcDate(env.now() - 86_400_000 + lon / 15 * 3_600_000)
+        let yesterday = UTCCalendar.dateString(epochMs: env.now() - 86_400_000 + lon / 15 * 3_600_000)
         s.ranges.append((yesterday, days))
         await s.loadRange(yesterday, days)
         return s
@@ -66,7 +66,7 @@ final class ServerPathAtmosphere: @unchecked Sendable {
                 guard let profiles = try? profilesV.decode([PathProfile].self) else { continue }
                 let path = m.map { DataSunsetAir.correctPath(profiles, $0) } ?? profiles
                 if DataGuard.pathProblem(path) != nil { byKey["\(date)|\(event)"] = nil; continue }
-                byKey["\(date)|\(event)"] = Entry(path: path, key: "srv|\(tag)|\(JSFormat.string(latitude)),\(JSFormat.string(longitude))|\(date)|\(event)\(m.map { "|air-\($0)1" } ?? "")", source: source)
+                byKey["\(date)|\(event)"] = Entry(path: path, key: "srv|\(tag)|\(latitude.compactString),\(longitude.compactString)|\(date)|\(event)\(m.map { "|air-\($0)1" } ?? "")", source: source)
             }
             if let c = jcycle, !c.isEmpty { cycle = c }
             lastError = nil
@@ -165,7 +165,7 @@ enum JSONText {
                 while i < b.count, (b[i] >= 0x30 && b[i] <= 0x39) || b[i] == UInt8(ascii: "-") || b[i] == UInt8(ascii: "+")
                         || b[i] == UInt8(ascii: ".") || b[i] == UInt8(ascii: "e") || b[i] == UInt8(ascii: "E") { i += 1 }
                 guard let d = Double(String(decoding: b[start..<i], as: UTF8.self)) else { throw DataError.message("bad JSON number") }
-                return .scalar(JSFormat.string(d))
+                return .scalar(d.compactString)
             }
         }
 

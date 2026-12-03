@@ -23,7 +23,7 @@ public extension ROYSPACalculator {
     /// azimuth at the sea-level time (seaLevelEpochMs) picks the horizon set's entry. nil = count as before.
     func baseLevel(on date: LocalDate, geoLocation: GeoLocation, horizon: HorizonSet, event: SolarEvent, seaLevelEpochMs: Double) -> SetBaseLevel? {
         guard seaLevelEpochMs.isFinite else { return nil }
-        let az = solarAzimuth(epochMs: JS.round(seaLevelEpochMs), geoLocation: geoLocation)
+        let az = solarAzimuth(epochMs: seaLevelEpochMs.rounded(), geoLocation: geoLocation)
         return getBaseLevelFromSet(date, geoLocation, horizon, event, azimuthDeg: az)
     }
 }

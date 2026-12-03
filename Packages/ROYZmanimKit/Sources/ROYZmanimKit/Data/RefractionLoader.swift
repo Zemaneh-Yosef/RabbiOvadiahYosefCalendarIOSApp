@@ -140,7 +140,7 @@ public final class RefractionLoader: @unchecked Sendable {
 
     /// Yesterday at this longitude (the forecast and server ranges start yesterday).
     public func yesterday(at lon: Double) -> PlainDate {
-        let ms = JSFormat.round(env.now() + lon / 15 * 3_600_000)
+        let ms = (env.now() + lon / 15 * 3_600_000).rounded()
         return PlainDate(epochDay: Int((ms / 86_400_000).rounded(.down))).adding(days: -1)
     }
 
@@ -384,7 +384,7 @@ public final class RefractionLoader: @unchecked Sendable {
                     return (storedSet, env.now(), nil)
                 }
                 notes.add("terrain changed here: horizon downloaded again")
-                let v = "\(RefractionStore.terrainVersion).\(now.layers ?? "-").\(now.fine ?? "-").\(JSFormat.string(now.algo ?? 1)).\(now.base ?? "-")"
+                let v = "\(RefractionStore.terrainVersion).\(now.layers ?? "-").\(now.fine ?? "-").\((now.algo ?? 1).compactString).\(now.base ?? "-")"
                 let h = try await fetchHorizon(v)
                 return (h, checkedAt, nil)
             } catch {
@@ -464,7 +464,7 @@ public final class RefractionLoader: @unchecked Sendable {
                 serverPaths = paths
             }
             storeNormals(normals)
-            notes.add("forecast from storage (\(JSFormat.string(JSFormat.round((env.now() - fresh.fetchedAt) / 60000))) min old)")
+            notes.add("forecast from storage (\((((env.now() - fresh.fetchedAt) / 60000).rounded()).compactString) min old)")
             sources.forecast = "stored"
             sources.climatology = (serverPaths?.eventCount ?? 0) > 0
             return await finish(DataProviders.chain([SnapshotAtmosphereProvider(fresh.table), serverPaths?.provider,

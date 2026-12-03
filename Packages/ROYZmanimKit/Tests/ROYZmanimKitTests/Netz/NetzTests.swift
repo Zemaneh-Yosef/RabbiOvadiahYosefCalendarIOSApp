@@ -64,7 +64,7 @@ final class NetzTests: XCTestCase {
 
     func testPackedTiles() {
         for m in [-500.0, -12.25, 0, 0.25, 803.8, 8848.5, 15883.75] {
-            XCTAssertEqual(Double(TileMath.unpackHeight(TileMath.packHeight(m))), JS.round(m * 4) / 4, accuracy: 1e-9)
+            XCTAssertEqual(Double(TileMath.unpackHeight(TileMath.packHeight(m))), (m * 4).rounded() / 4, accuracy: 1e-9)
         }
         XCTAssertEqual(TileMath.packHeight(-600), 0)
         XCTAssertEqual(TileMath.packHeight(20000), 65535)
@@ -234,7 +234,7 @@ final class NetzTests: XCTestCase {
         XCTAssertEqual(v.width, 720)
         XCTAssertEqual(v.height, 2556 * 720 / 1179)
         XCTAssertEqual(v.headingDeg, 116.4)
-        XCTAssertEqual(v.centreAltDeg, JS.round(SkyColors.apparentAltitude(-0.83) * 20) / 20)
+        XCTAssertEqual(v.centreAltDeg, (SkyColors.apparentAltitude(-0.83) * 20).rounded() / 20)
         XCTAssertEqual(v.hFovDeg, max(5, 14 * 720 / Double(v.height)))
         XCTAssertNil(v.eyeM)
 

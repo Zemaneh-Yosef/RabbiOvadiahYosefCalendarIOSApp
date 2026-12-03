@@ -89,7 +89,7 @@ func buildColumn(_ prof: PathProfile, _ surfaceLayer: Bool, _ humidity: Bool, _ 
         pts = low + pts
     }
     let top = pts[pts.count - 1]
-    func eOf(_ q: Pt) -> Double { vap != nil && JS.finite(q.le) ? exp(q.le!) : 0 }
+    func eOf(_ q: Pt) -> Double { vap != nil && (q.le?.isFinite ?? false) ? exp(q.le!) : 0 }
     let above = Atmosphere(temperatureC: top.T - 273.15, pressureMb: exp(top.lp), heightM: top.z, vapourMb: eOf(top), latitudeDeg: latitudeDeg)
     let bottom = pts[0]
     let below = Atmosphere(temperatureC: bottom.T - 273.15, pressureMb: exp(bottom.lp), heightM: bottom.z, vapourMb: eOf(bottom), latitudeDeg: latitudeDeg)
@@ -141,11 +141,11 @@ public final class PathMedium: Medium {
         }.map { $0.element }
         ds = sorted.map { $0.distanceKm * 1000 }
         tabs = sorted.map { buildColumn($0, surfaceLayer, humidity, latitudeDeg) }
-        let moist = humidity && sorted.contains { $0.levels.contains { JS.finite($0.td) || JS.finite($0.rh) } }
+        let moist = humidity && sorted.contains { $0.levels.contains { (($0.td)?.isFinite ?? false) || (($0.rh)?.isFinite ?? false) } }
         water = sorted.map { surfaceLayer && $0.water == true }
         anyWater = water.contains(true)
         warmWater = surfaceLayer && sorted.contains { p in
-            p.water == true && JS.finite(p.skinC) && !p.levels.isEmpty && p.skinC! > p.levels[0].t
+            p.water == true && (p.skinC?.isFinite ?? false) && !p.levels.isEmpty && p.skinC! > p.levels[0].t
         }
         dLast = tabs.count == 1 ? -.infinity : ds[ds.count - 1]
         let base: String

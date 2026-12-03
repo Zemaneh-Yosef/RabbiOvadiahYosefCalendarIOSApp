@@ -203,7 +203,7 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
         guard let horizon = context.horizon else { return nil }
         let date = localDate, geo = geoLocation, calc = self.calc
         let ms = context.visibleSunrise(visibleKey) { calc.getVisibleSunrise(date, geo, horizon, VisibleOptions()) }
-        return ms.isFinite ? Date(timeIntervalSince1970: JS.round(ms) / 1000) : nil
+        return ms.isFinite ? Date(timeIntervalSince1970: ms.rounded() / 1000) : nil
     }
 
     /// The sunrise shown when there is no visible sunrise: the later of the sea-level and the listed sunrise.
@@ -217,7 +217,7 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
         if synced == nil, let horizon = context.horizon {
             let options = VisibleOptions(limbPoints: 24, stepSeconds: 10, inversionCorrection: false, limb: "full")
             let ms = calc.getVisibleSunrise(localDate, geoLocation, horizon, options)
-            if ms.isFinite { return Date(timeIntervalSince1970: JS.round(ms) / 1000) }
+            if ms.isFinite { return Date(timeIntervalSince1970: ms.rounded() / 1000) }
         }
         let zenith = AstronomicalCalendar.GEOMETRIC_ZENITH - calc.getSolarRadius() + calc.getRefraction()
         guard let netz = getHaNetz() ?? getHaNetzFallback(), let seaLevel = super.getSeaLevelSunrise(),
@@ -250,7 +250,7 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
             StarNightfall.hazeDelayEntry(haze, date, latitude: geo.getLatitude(), longitude: geo.getLongitude(),
                                          elevationM: geo.getElevation(), degree: degree, maxDelayMinutes: cap)
         }
-        return JS.round(entry.ms) / 1000
+        return entry.ms.rounded() / 1000
     }
 
     /// Tzeit when the Sun is `degree` below the horizon, moved by the haze delay. Where the Sun doesn't get that low before

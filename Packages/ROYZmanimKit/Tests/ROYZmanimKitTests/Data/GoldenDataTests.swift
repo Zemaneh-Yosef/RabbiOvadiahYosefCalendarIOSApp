@@ -79,7 +79,7 @@ final class GoldenDataTests: XCTestCase {
         while i < s.aod.count { sample[String(i)] = s.aod[i].map { .number($0) } ?? .null; i += stride }
         sample[String(s.aod.count - 1)] = s.aod.last!.map { .number($0) } ?? .null
         return .object(["lat": .number(s.lat), "lon": .number(s.lon), "t0": .number(s.t0), "step": .number(s.step), "count": .number(Double(s.aod.count)),
-                        "nonNull": .number(Double(n)), "sum": .number(Double(JSFormat.toFixed(sum, 6))!), "sample": .object(sample)])
+                        "nonNull": .number(Double(n)), "sum": .number(Double(String(format: "%.6f", sum))!), "sample": .object(sample)])
     }
 
     static func noteKey(_ n: String) -> String { String(n.split(separator: ":", maxSplits: 1).first ?? "") }

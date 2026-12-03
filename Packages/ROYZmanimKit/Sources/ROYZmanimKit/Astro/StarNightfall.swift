@@ -58,7 +58,7 @@ public enum StarNightfall {
 
     static func jdOf(_ ms: Double) -> Double { ms / 86400000 + 2440587.5 }
 
-    static func lst(_ sun: [Double], _ lonDeg: Double) -> Double { JS.mod(JS.mod(sun[3] + lonDeg, 360) + 360, 360) }
+    static func lst(_ sun: [Double], _ lonDeg: Double) -> Double { ((sun[3] + lonDeg).truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360) }
 
     static func sunHorizontal(_ jd: Double, _ latDeg: Double, _ lonDeg: Double) -> (Double, Double) {
         let sun = sunAt(jd)
@@ -70,7 +70,7 @@ public enum StarNightfall {
         let H = (lstDeg - raDeg) * DEG, d = decDeg * DEG, p = latDeg * DEG
         let sinAlt = sin(p) * sin(d) + cos(p) * cos(d) * cos(H)
         let az = atan2(-cos(d) * sin(H), sin(d) * cos(p) - cos(d) * sin(p) * cos(H))
-        return (asin(max(-1, min(1, sinAlt))) / DEG, JS.mod(JS.mod(az / DEG, 360) + 360, 360))
+        return (asin(max(-1, min(1, sinAlt))) / DEG, ((az / DEG).truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360))
     }
 
     // MARK: Apparent places of the stars
@@ -100,8 +100,8 @@ public enum StarNightfall {
             let d = (dec + pmDec * years / 3600) * DEG, a = (ra + pmRa * years / 3600 / cos(dec * DEG)) * DEG
             let u0 = apply(m, [cos(d) * cos(a), cos(d) * sin(a), sin(d)])
             let u = [u0[0] + v[0], u0[1] + v[1], u0[2] + v[2]]
-            let n = JS.hypot(u[0], u[1], u[2])
-            return [JS.mod(JS.mod(atan2(u[1], u[0]) / DEG, 360) + 360, 360), asin(u[2] / n) / DEG, mag]
+            let n = (u[0] * u[0] + u[1] * u[1] + u[2] * u[2]).squareRoot()
+            return [((atan2(u[1], u[0]) / DEG).truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360), asin(u[2] / n) / DEG, mag]
         }
     }
 
@@ -216,9 +216,9 @@ public enum StarNightfall {
         let cls = o.stars ?? .medium
         let gas = gasExtinction(o.elevationM ?? 0)
         return Params(k: gas + AOD_TO_K * max(0, o.aod),
-                      kSky: gas + AOD_TO_K * max(0, JS.finite(o.skyAod) ? o.skyAod! : o.aod),
+                      kSky: gas + AOD_TO_K * max(0, (o.skyAod?.isFinite ?? false) ? o.skyAod! : o.aod),
                       blp: max(0, o.blpCdM2 ?? 0), together: o.together ?? (cls == .small), nearDeg: o.nearDeg ?? 10,
-                      elevationM: max(0, o.elevationM ?? 0), marginMag: JS.finite(o.marginMag) ? o.marginMag! : 1.0, moon: o.moon)
+                      elevationM: max(0, o.elevationM ?? 0), marginMag: (o.marginMag?.isFinite ?? false) ? o.marginMag! : 1.0, moon: o.moon)
     }
 
     /// The stars of a class above 10 degrees at an instant, each with its limiting magnitude.

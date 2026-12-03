@@ -33,19 +33,19 @@ public enum TileMath {
         let n = Double(1 << z), t = Double(tile)
         let m = mercator(lat: lat, lon: lon)
         let px = m.x * n * t, py = m.y * n * t
-        let tx = Int(jsModFloor((px / t).rounded(.down), n))
+        let tx = Int(flooredMod((px / t).rounded(.down), n))
         let ty = max(0, min(Int(n) - 1, Int((py / t).rounded(.down))))
         let row = max(0, min(tile - 1, Int((py - Double(ty) * t).rounded(.down))))
         let col = max(0, min(tile - 1, Int((px - (px / t).rounded(.down) * t).rounded(.down))))
         return (TileKey(z, tx, ty), row * tile + col)
     }
 
-    static func jsModFloor(_ a: Double, _ b: Double) -> Double { a - (a / b).rounded(.down) * b }
+    static func flooredMod(_ a: Double, _ b: Double) -> Double { a - (a / b).rounded(.down) * b }
 
     // MARK: Packed tiles
 
     /// A height (m) in 16 bits: quarter metres above -500 m, unsigned (-500 m to 15,883 m).
-    public static func packHeight(_ m: Double) -> UInt16 { UInt16(max(0, min(65535, JS.round((m + 500) * 4)))) }
+    public static func packHeight(_ m: Double) -> UInt16 { UInt16(max(0, min(65535, ((m + 500) * 4).rounded()))) }
     @inline(__always) public static func unpackHeight(_ v: UInt16) -> Float { Float(v) * 0.25 - 500 }
 
     /// Terrarium heights (h = R*256 + G + B/256 - 32768) of decoded RGB(A) pixels, packed. `clampSea` lays AWS's sea bed

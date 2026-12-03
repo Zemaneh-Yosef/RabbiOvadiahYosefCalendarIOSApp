@@ -43,8 +43,8 @@ public enum NetzScene {
         let renderH = max(1, Int(Int64(screenHeight) * Int64(renderW) / Int64(max(1, screenWidth))))
         let aspect = Double(renderW) / Double(renderH)
         return PanoramaView(lat: vantage?.lat ?? lat, lon: vantage?.lon ?? lon, eyeM: vantage?.height,
-                            headingDeg: JS.round(rise.az * 10) / 10,
-                            centreAltDeg: JS.round(SkyColors.apparentAltitude(rise.alt) * 20) / 20,
+                            headingDeg: (rise.az * 10).rounded() / 10,
+                            centreAltDeg: (SkyColors.apparentAltitude(rise.alt) * 20).rounded() / 20,
                             horizonFraction: horizonFraction,
                             hFovDeg: max(minFovDeg, min(maxFovDeg, baseFovDeg * aspect)),
                             width: renderW, height: renderH,

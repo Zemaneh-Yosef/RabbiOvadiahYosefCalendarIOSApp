@@ -213,8 +213,8 @@ open class ROYSPACalculator: SPACalculator {
         locked {
             let sc = sun.coords(deltaTSettings, jd)
             let alpha = sc[0], delta = sc[1], nu = sc[3], radius = sc[4]
-            var h = JS.mod(nu + longitude - alpha, 360.0)
-            h = JS.mod(h + 360, 360)
+            var h = (nu + longitude - alpha).truncatingRemainder(dividingBy: 360.0)
+            h = (h + 360).truncatingRemainder(dividingBy: 360)
             let xi = 8.794 / (3600.0 * radius)
             let u = atan(0.99664719 * Self.tanD(latitude))
             let x = cos(u) + (elevationMeters / 6378140.0) * Self.cosD(latitude)
@@ -226,8 +226,8 @@ open class ROYSPACalculator: SPACalculator {
             let e0 = Self.asinD(Self.sinD(latitude) * Self.sinD(deltaPrime) + Self.cosD(latitude) * Self.cosD(deltaPrime) * Self.cosD(hPrime))
             let e = e0 + refractionCorrection(e0)
             let gamma = Self.toDeg(atan2(Self.sinD(hPrime), Self.cosD(hPrime) * Self.sinD(latitude) - Self.tanD(deltaPrime) * Self.cosD(latitude)))
-            var azimuth = JS.mod(gamma + 180.0, 360.0)
-            azimuth = JS.mod(azimuth + 360, 360)
+            var azimuth = (gamma + 180.0).truncatingRemainder(dividingBy: 360.0)
+            azimuth = (azimuth + 360).truncatingRemainder(dividingBy: 360)
             return [e0, e, azimuth]
         }
     }
@@ -285,7 +285,7 @@ open class ROYSPACalculator: SPACalculator {
         for _ in 0..<3 {
             let sc = sun.coords(deltaTSettings, julianDay + dayFraction)
             let alpha = sc[0], nu = sc[3]
-            let hourAngle = JS.mod(JS.mod(nu + lonEast - alpha - target, 360) + 540, 360) - 180
+            let hourAngle = ((nu + lonEast - alpha - target).truncatingRemainder(dividingBy: 360) + 540).truncatingRemainder(dividingBy: 360) - 180
             dayFraction -= hourAngle / 360.0
         }
         return dayFraction * 1440.0
@@ -436,7 +436,7 @@ open class ROYSPACalculator: SPACalculator {
         var riseSet = solveRiseSet(d, g, z, sunrise: sunrise)
         if riseSet.isNaN { return .nan }
         riseSet = riseSet / 60
-        return JS.mod(JS.mod(riseSet, 24) + 24, 24)
+        return (riseSet.truncatingRemainder(dividingBy: 24) + 24).truncatingRemainder(dividingBy: 24)
     }
 
     open override func getUTCSunrise(localDate: LocalDate, geoLocation: GeoLocation, zenith: Double, adjustForElevation: Bool) -> Double {
@@ -450,14 +450,14 @@ open class ROYSPACalculator: SPACalculator {
     open override func getUTCNoon(localDate: LocalDate, geoLocation: GeoLocation) -> Double {
         locked {
             let noon = solveNoonMidnight(Self.julianDay(localDate), -geoLocation.getLongitude(), noon: true) / 60
-            return JS.mod(JS.mod(noon, 24) + 24, 24)
+            return (noon.truncatingRemainder(dividingBy: 24) + 24).truncatingRemainder(dividingBy: 24)
         }
     }
 
     open override func getUTCMidnight(localDate: LocalDate, geoLocation: GeoLocation) -> Double {
         locked {
             let m = solveNoonMidnight(Self.julianDay(localDate), -geoLocation.getLongitude(), noon: false) / 60
-            return JS.mod(JS.mod(m, 24) + 24, 24)
+            return (m.truncatingRemainder(dividingBy: 24) + 24).truncatingRemainder(dividingBy: 24)
         }
     }
 
@@ -476,7 +476,7 @@ open class ROYSPACalculator: SPACalculator {
                 dateTime = solarNoonBase + offset - (sun.equationOfTime(deltaTSettings, jd) / 1440.0)
             }
             let timeUTC = dateTime * 24.0
-            return JS.mod(JS.mod(timeUTC, 24) + 24, 24)
+            return (timeUTC.truncatingRemainder(dividingBy: 24) + 24).truncatingRemainder(dividingBy: 24)
         }
     }
 
@@ -723,14 +723,14 @@ open class ROYSPACalculator: SPACalculator {
                 var top = -Double.infinity
                 for p in pts {
                     for e in p.horizon(ev)! {
-                        if let dk = e.distanceKm { top = jsMax(top, geometricElevation(p.height, e.heightM ?? .nan, dk * 1000, R)) }
+                        if let dk = e.distanceKm { top = nanPropagatingMax(top, geometricElevation(p.height, e.heightM ?? .nan, dk * 1000, R)) }
                     }
                 }
                 let dir = ev == .sunrise ? 1.0 : -1.0, jd0 = t / 86400000 + JD_UNIX_EPOCH
                 var span = (Double.infinity, -Double.infinity)
                 for k in 0...90 {
                     let (alt, az) = sunTrue(jd0 + dir * Double(k) * 2 / 1440, g)
-                    let a = k == 0 ? az : span.0 == .infinity ? az : az + 360 * JS.round((span.0 - az) / 360)
+                    let a = k == 0 ? az : span.0 == .infinity ? az : az + 360 * ((span.0 - az) / 360).rounded()
                     span.0 = min(span.0, a); span.1 = max(span.1, a)
                     if alt > top + 1 { break }
                 }
@@ -738,10 +738,10 @@ open class ROYSPACalculator: SPACalculator {
                     (p.wins?[ev.rawValue] ?? []).contains { win in
                         guard win.count >= 2 else { return false }
                         let lo = win[0], hi = win[1]
-                        let w = JS.mod(JS.mod(hi - lo, 360) + 360, 360) + 6
+                        let w = ((hi - lo).truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360) + 6
                         let from = lo - 3
-                        let inside: (Double) -> Bool = { a in JS.mod(JS.mod(a - from, 360) + 360, 360) <= w }
-                        return inside(span.0) || inside(span.1) || JS.mod(JS.mod(from - span.0, 360) + 360, 360) <= span.1 - span.0
+                        let inside: (Double) -> Bool = { a in ((a - from).truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360) <= w }
+                        return inside(span.0) || inside(span.1) || ((from - span.0).truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360) <= span.1 - span.0
                     }
                 }
                 if !near.isEmpty { pts = near }
@@ -769,8 +769,8 @@ open class ROYSPACalculator: SPACalculator {
     /// The refraction in the air the visible sunrise / sunset of a date is computed with, for an observer.
     public func getRefractionFor(_ date: LocalDate, _ g: GeoLocation, _ ev: SolarEvent, _ observer: ObserverHeight = ObserverHeight()) -> RefractionView {
         lock.lock(); defer { lock.unlock() }
-        let ho = JS.finite(observer.heightM) ? observer.heightM! : max(0, g.getElevation())
-        let floorM = ho < 0 ? min(JS.finite(observer.groundM) ? observer.groundM! : ho, ho) : 0
+        let ho = (observer.heightM?.isFinite ?? false) ? observer.heightM! : max(0, g.getElevation())
+        let floorM = ho < 0 ? min((observer.groundM?.isFinite ?? false) ? observer.groundM! : ho, ho) : 0
         let R = getEarthRadius() * 1000
         let provided = atmosphereFor(date, ev, g, ho)
         let atm = provided ?? atmosphereFromSpec(ho, nil)
@@ -785,7 +785,7 @@ open class ROYSPACalculator: SPACalculator {
             lk.lock(); defer { lk.unlock() }
             if a <= A[0] { return scale * tab[0] }
             if a >= A[N - 1] {
-                let k = JS.round(a * 100)
+                let k = (a * 100).rounded()
                 if let v = above.m[k] { return scale * v }
                 let v = atm.refraction(ho, k / 100, R, floorM)
                 above.m[k] = v
@@ -810,7 +810,7 @@ open class ROYSPACalculator: SPACalculator {
                 return terrainRays
                     ? terrainElevation(atm, ho, heightM, distM, R, floorM, images)
                     : geometricElevation(ho, heightM, distM, R) + terrestrialRefraction(atm, ho, heightM,
-                        JS.hypot(distM, (R + heightM) * cos(distM / R) - (R + ho)))
+                        hypot(distM, (R + heightM) * cos(distM / R) - (R + ho)))
             })
     }
 
@@ -821,7 +821,7 @@ open class ROYSPACalculator: SPACalculator {
                              _ observer: ObserverHeight = ObserverHeight()) -> BaseLevel? {
         lock.lock(); defer { lock.unlock() }
         if candidates.isEmpty { return nil }
-        let ho = JS.finite(observer.heightM) ? observer.heightM! : g.getElevation()
+        let ho = (observer.heightM?.isFinite ?? false) ? observer.heightM! : g.getElevation()
         let refr = getRefractionFor(date, g, ev, ObserverHeight(heightM: ho, groundM: observer.groundM))
         var best = -Double.infinity, at = Double.nan, atZ = Double.nan
         for c in candidates where c.count >= 2 {
@@ -859,11 +859,11 @@ open class ROYSPACalculator: SPACalculator {
             var gap = 1.0
             for q in p.horizon(ev) ?? [] {
                 if q.baseCandidates == nil { continue }
-                let gg = abs(JS.mod(JS.mod(q.azimuthDeg - azimuthDeg, 360) + 540, 360) - 180)
+                let gg = abs(((q.azimuthDeg - azimuthDeg).truncatingRemainder(dividingBy: 360) + 540).truncatingRemainder(dividingBy: 360) - 180)
                 if gg <= gap { gap = gg; e = q }
             }
             guard let found = e else { continue }
-            let km = JS.hypot((p.lat - lat) * 111.19, (p.lon - lon) * 111.19 * kx)
+            let km = hypot((p.lat - lat) * 111.19, (p.lon - lon) * 111.19 * kx)
             if km < nearest { nearest = km; entry = found; point = p }
         }
         guard let entry = entry, let point = point else { return nil }
@@ -876,10 +876,10 @@ open class ROYSPACalculator: SPACalculator {
     // MARK: Thresholds and the refraction table
 
     private func horizonThresholds(_ date: LocalDate, _ g: GeoLocation, _ profile: [HorizonPoint], _ ev: SolarEvent, _ observer: ObserverHeight) -> HorizonThresholds {
-        let ho = JS.finite(observer.heightM) ? observer.heightM! : max(0, g.getElevation())
+        let ho = (observer.heightM?.isFinite ?? false) ? observer.heightM! : max(0, g.getElevation())
         var floorM = 0.0
         if ho < 0 {
-            floorM = min(JS.finite(observer.groundM) ? observer.groundM! : ho, ho)
+            floorM = min((observer.groundM?.isFinite ?? false) ? observer.groundM! : ho, ho)
             for p in profile { if let h = p.heightM, h.isFinite { floorM = min(floorM, h) } }
         }
         let floors = profile.compactMap { $0.floorM }.filter { $0.isFinite }
@@ -908,21 +908,21 @@ open class ROYSPACalculator: SPACalculator {
             if let el = p.elevationDeg {
                 app = el
             } else {
-                let fl = JS.finite(p.floorM) ? p.floorM! : floorM
+                let fl = (p.floorM?.isFinite ?? false) ? p.floorM! : floorM
                 sea = seaAltOver(fl)
                 let elevation: (Double, Double) -> Double = { hm, dm in
                     self.terrainRays
                         ? terrainElevation(atm, ho, hm, dm, R, fl, self.terrainImages)
-                        : geometricElevation(ho, hm, dm, R) + terrestrialRefraction(atm, ho, hm, JS.hypot(dm, (R + hm) * cos(dm / R) - (R + ho)))
+                        : geometricElevation(ho, hm, dm, R) + terrestrialRefraction(atm, ho, hm, hypot(dm, (R + hm) * cos(dm / R) - (R + ho)))
                 }
                 app = elevation(p.heightM ?? .nan, (p.distanceKm ?? .nan) * 1000)
-                for alt in p.alternates ?? [] where alt.count >= 2 { app = jsMax(app, elevation(alt[1], alt[0] * 1000)) }
+                for alt in p.alternates ?? [] where alt.count >= 2 { app = nanPropagatingMax(app, elevation(alt[1], alt[0] * 1000)) }
             }
-            pts.append((JS.mod(JS.mod(p.azimuthDeg, 360) + 360, 360), jsMax(app, sea), idx))
+            pts.append(((p.azimuthDeg.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360), nanPropagatingMax(app, sea), idx))
         }
         pts.sort { $0.az != $1.az ? $0.az < $1.az : $0.i < $1.i }
         precondition(pts.count >= 2, "Horizon profile needs at least two points")
-        let maxApp = pts.map { $0.app }.reduce(-Double.infinity, jsMax)
+        let maxApp = pts.map { $0.app }.reduce(-Double.infinity, nanPropagatingMax)
         let table = refractionTable(atm, ho, R, seaAlt, maxApp, floorM)
         let A = table.a, tab = table.refr, N = tab.count
         func refrAt(_ a: Double) -> Double {
@@ -961,11 +961,11 @@ open class ROYSPACalculator: SPACalculator {
     }
 
     /// Math.max: NaN if either is NaN.
-    @inline(__always) func jsMax(_ a: Double, _ b: Double) -> Double { a.isNaN || b.isNaN ? .nan : max(a, b) }
+    @inline(__always) func nanPropagatingMax(_ a: Double, _ b: Double) -> Double { a.isNaN || b.isNaN ? .nan : max(a, b) }
 
     private func refractionTable(_ atm: Medium, _ ho: Double, _ R: Double, _ seaAlt: Double, _ maxApp: Double, _ floorM: Double) -> RefractionTable {
         let step = 0.1
-        let top = jsMax(maxApp, seaAlt) + 0.5
+        let top = nanPropagatingMax(maxApp, seaAlt) + 0.5
         let n = Int(ceil((top - seaAlt) / step)) + 1
         return refrTableCache.get("\(atm.key)|\(ho)|\(R)|\(n)|\(floorM)") {
             let at: (Double) -> Double = { a in atm.refraction(ho, a, R, floorM) }
@@ -1009,17 +1009,17 @@ open class ROYSPACalculator: SPACalculator {
         let az = th.azimuthDeg, thr = th.thresholdDeg, n = az.count
         let maxGap = options.maxGapDeg ?? 10
         func thresholdAt(_ a0: Double) -> Double {
-            let a = JS.mod(JS.mod(a0, 360) + 360, 360)
+            let a = (a0.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
             var lo: Int, hi: Int
             if a < az[0] || a >= az[n - 1] { lo = n - 1; hi = 0 }
             else {
                 lo = 0; hi = n - 1
                 while hi - lo > 1 { let m = (lo + hi) >> 1; if az[m] <= a { lo = m } else { hi = m } }
             }
-            let gap = JS.mod(JS.mod(az[hi] - az[lo], 360) + 360, 360)
-            if gap == 0 { return jsMax(thr[lo], thr[hi]) }
+            let gap = ((az[hi] - az[lo]).truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
+            if gap == 0 { return nanPropagatingMax(thr[lo], thr[hi]) }
             if gap > maxGap { return .nan }
-            let off = JS.mod(JS.mod(a - az[lo], 360) + 360, 360)
+            let off = ((a - az[lo]).truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
             return thr[lo] + (thr[hi] - thr[lo]) * off / gap
         }
         var outside = false
@@ -1104,7 +1104,7 @@ open class ROYSPACalculator: SPACalculator {
     private func nightHours(_ date: LocalDate, _ g: GeoLocation) -> Double {
         let rise = getUTCSunrise(localDate: date, geoLocation: g, zenith: 90, adjustForElevation: false)
         let set = getUTCSunset(localDate: LocalDate(epochDay: date.epochDay - 1), geoLocation: g, zenith: 90, adjustForElevation: false)
-        return JS.mod(JS.mod(rise - set, 24) + 24, 24)
+        return ((rise - set).truncatingRemainder(dividingBy: 24) + 24).truncatingRemainder(dividingBy: 24)
     }
 
     private func horizonAtSun(_ g: GeoLocation, _ th: HorizonThresholds, _ jd: Double) -> Double {

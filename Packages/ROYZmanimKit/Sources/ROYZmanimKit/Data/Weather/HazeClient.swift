@@ -14,7 +14,7 @@ enum HazeClient {
         vals.map { v in
             guard let v = v else { return nil }
             guard DataGuard.plausibleAod(v) != nil else { return nil }
-            return Double(JSFormat.toFixed(v, 3))!
+            return Double(String(format: "%.3f", v))!
         }
     }
 
@@ -28,7 +28,7 @@ enum HazeClient {
     static func normals(_ env: DataEnvironment, _ lat: Double, _ lon: Double) async throws -> Normals {
         let today = PlainDate(epochDay: Int((env.now() / 86_400_000).rounded(.down)))
         let end = PlainDate(year: today.year, month: today.month, day: 1).adding(days: -1).description
-        let url = "\(aqURL)?latitude=\(JSFormat.toFixed(lat, 4))&longitude=\(JSFormat.toFixed(lon, 4))"
+        let url = "\(aqURL)?latitude=\(String(format: "%.4f", lat))&longitude=\(String(format: "%.4f", lon))"
             + "&hourly=aerosol_optical_depth&start_date=\(historyStart)&end_date=\(end)&timeformat=unixtime&timezone=GMT"
         let j = try await env.openMeteoJSON(url, retries: 1)
         let cell: [Double]? = { if let a = j["latitude"]?.number, let b = j["longitude"]?.number { return [a, b] }; return nil }()
@@ -37,7 +37,7 @@ enum HazeClient {
 
     /// CAMS's forecast haze, hourly, yesterday to 7 days ahead.
     static func forecast(_ env: DataEnvironment, _ lat: Double, _ lon: Double, days: Int = 7) async throws -> HazeSeries {
-        let url = "\(aqURL)?latitude=\(JSFormat.toFixed(lat, 4))&longitude=\(JSFormat.toFixed(lon, 4))"
+        let url = "\(aqURL)?latitude=\(String(format: "%.4f", lat))&longitude=\(String(format: "%.4f", lon))"
             + "&hourly=aerosol_optical_depth&past_days=1&forecast_days=\(min(7, max(1, days)))&timeformat=unixtime&timezone=GMT"
         return try seriesOf(try await env.openMeteoJSON(url, retries: 1), lat, lon)
     }
@@ -45,9 +45,9 @@ enum HazeClient {
     /// NOAA's GEFS-Aerosols forecast (the fallback): the latest run's 3-hourly values at the nearest 0.25 deg point,
     /// interpolated onto an hourly grid.
     static func gefsForecast(_ env: DataEnvironment, _ latitude: Double, _ longitude: Double, retries: Int = 1) async throws -> HazeSeries {
-        let lat = JSFormat.round(latitude * 4) / 4
-        let lon = jsMod(jsMod(JSFormat.round(longitude * 4) / 4, 360) + 360, 360)
-        let url = "\(gefsURL)?AOTK_entireatmosphere%5B0:1:last%5D%5B(\(JSFormat.string(lat)))%5D%5B(\(JSFormat.string(lon)))%5D"
+        let lat = (latitude * 4).rounded() / 4
+        let lon = (((longitude * 4).rounded() / 4).truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
+        let url = "\(gefsURL)?AOTK_entireatmosphere%5B0:1:last%5D%5B(\(lat.compactString))%5D%5B(\(lon.compactString))%5D"
         var attempt = 0
         var j: JSONValue
         while true {
@@ -68,7 +68,7 @@ enum HazeClient {
             throw DataError.message("GEFS-Aerosols returned no data")
         }
         var pts: [(Double, Double?)] = rows.compactMap { r in
-            guard let ts = r[it]?.string, let t = JSFormat.parseInstant(ts) else { return nil }
+            guard let ts = r[it]?.string, let t = UTCCalendar.parseInstant(ts) else { return nil }
             return (t / 1000, r[iv]?.number)
         }
         pts = pts.enumerated().sorted { $0.element.0 < $1.element.0 || ($0.element.0 == $1.element.0 && $0.offset < $1.offset) }.map { $0.element }

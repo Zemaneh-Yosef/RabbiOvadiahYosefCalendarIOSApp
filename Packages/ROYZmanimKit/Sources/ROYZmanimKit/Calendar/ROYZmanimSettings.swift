@@ -11,6 +11,16 @@ public enum ElevationChoice: String, Codable, Sendable, Hashable {
     case userOff
     /// No choice made: on where the place has a base level, else on in Israel and off outside it.
     case unset
+
+    /// The elevation setting in effect: the user's choice when they made one; else on with a base level, else on only in
+    /// Israel. The one place this rule lives (the calendars and the app's stored setting use it).
+    public func resolved(baseLevelAvailable: Bool, inIsrael: Bool) -> Bool {
+        switch self {
+        case .userOn: return true
+        case .userOff: return false
+        case .unset: return baseLevelAvailable || inIsrael
+        }
+    }
 }
 
 public struct ROYZmanimSettings: Codable, Sendable, Hashable {

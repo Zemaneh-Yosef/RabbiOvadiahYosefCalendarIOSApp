@@ -192,14 +192,14 @@ public enum AtmosphereGuard {
             guard i > 0, i + 1 < ok.count else { out.append(x); continue }
             let a = ok[i - 1], b = ok[i + 1]
             let da = x.value - a.value, db = x.value - b.value
-            let lone = abs(da) > spike && abs(db) > spike && jsSign(da) == jsSign(db) && abs(a.value - b.value) < spike / 3
+            let lone = abs(da) > spike && abs(db) > spike && signum(da) == signum(db) && abs(a.value - b.value) < spike / 3
             if lone { report("\(source): a lone \(kind.rawValue) spike (\(fmt(a.value)), \(fmt(x.value)), \(fmt(b.value)))") }
             else { out.append(x) }
         }
         return out
     }
 
-    static func jsSign(_ x: Double) -> Double { x > 0 ? 1 : x < 0 ? -1 : x }
+    static func signum(_ x: Double) -> Double { x > 0 ? 1 : x < 0 ? -1 : x }
 
     static let EARTH_M = 6371000.0, KM_PER_DEG = 111.195
 
@@ -224,8 +224,8 @@ public enum AtmosphereGuard {
                     return "observer at \(fmt(p.lat)), \(fmt(p.lon)), outside its area"
                 }
             } else {
-                let dy = p.lat - lat, dx = (JS.mod(JS.mod(p.lon - lon, 360) + 540, 360) - 180) * cos(lat * Double.pi / 180)
-                if JS.hypot(dx, dy) > placeDeg { return "observer at \(fmt(p.lat)), \(fmt(p.lon)), more than \(fmt(Limits.horizonPlaceKm)) km from \(fmt(lat)), \(fmt(lon))" }
+                let dy = p.lat - lat, dx = (((p.lon - lon).truncatingRemainder(dividingBy: 360) + 540).truncatingRemainder(dividingBy: 360) - 180) * cos(lat * Double.pi / 180)
+                if hypot(dx, dy) > placeDeg { return "observer at \(fmt(p.lat)), \(fmt(p.lon)), more than \(fmt(Limits.horizonPlaceKm)) km from \(fmt(lat)), \(fmt(lon))" }
             }
             let ground = p.ground
             if !within(ground, Limits.groundM) { return "ground \(fmt(ground)) m at \(fmt(p.lat)), \(fmt(p.lon))" }
@@ -289,7 +289,7 @@ public final class ClimateEnvelopeStore: @unchecked Sendable {
     public static func cellId(_ lat: Double, _ lon: Double) -> String {
         let south = -90 + RES * min(180 / RES - 1, floor((lat + 90) / RES))
         let n = 360 / RES
-        let west = -180 + RES * JS.mod(JS.mod(floor((lon + 180) / RES), n) + n, n)
+        let west = -180 + RES * ((floor((lon + 180) / RES)).truncatingRemainder(dividingBy: n) + n).truncatingRemainder(dividingBy: n)
         return "\(AtmosphereGuard.fmt(south)),\(AtmosphereGuard.fmt(west))"
     }
 
