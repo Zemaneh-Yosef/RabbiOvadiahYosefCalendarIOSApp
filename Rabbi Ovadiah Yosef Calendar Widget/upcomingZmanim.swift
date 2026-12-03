@@ -8,6 +8,7 @@
 import WidgetKit
 import SwiftUI
 import KosherSwift
+import ROYZmanimKit
 
 struct UpcomingZmanimProvider: IntentTimelineProvider {
     func placeholder(in context: Context) -> UpcomingZmanimEntry {
@@ -23,7 +24,7 @@ struct UpcomingZmanimProvider: IntentTimelineProvider {
     }
 
     func getSnapshot(for configuration: ConfigurationIntent, in context: Context, completion: @escaping (UpcomingZmanimEntry) -> ()) {
-        getZmanimCalendarWithLocation() { zmanimCalendar in
+        getZmanimCalendarWithLocation(loadData: false) { zmanimCalendar in
             completion(UpcomingZmanimEntry(
                 date: Date(),
                 zmanimInHebrew: false,
@@ -51,7 +52,9 @@ struct UpcomingZmanimProvider: IntentTimelineProvider {
             
             entries.append(entry)
             
-            let timeline = Timeline(entries: entries, policy: .after(upcomingZmanim.first?.zman ?? Date().addingTimeInterval(3600)))
+            // again at the next zman, or when newer weather data is due, whichever comes first
+            let dataRefresh = ROYZmanim.timelineRefreshDate(geoLocation: zmanimCalendar.geoLocation)
+            let timeline = Timeline(entries: entries, policy: .after(min(upcomingZmanim.first?.zman ?? Date().addingTimeInterval(3600), dataRefresh)))
             completeAfterNotificationsAreSet(by: deadline) {
                 completion(timeline)
             }

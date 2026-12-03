@@ -8,6 +8,7 @@
 import UIKit
 import CoreLocation
 import KosherSwift
+import ROYZmanimKit
 import SnackBar
 @preconcurrency import WebKit
 
@@ -128,8 +129,7 @@ class SiddurViewController: UIViewController, CLLocationManagerDelegate, WKNavig
             back.isHidden = true
         }
         var listOfTexts = Array<HighlightString>()
-        let zmanimCalendar = ComprehensiveZmanimCalendar(location: GlobalStruct.geoLocation)
-        zmanimCalendar.astronomicalCalculator = SPACalculator()
+        let zmanimCalendar = ROYZmanim.calendar(geoLocation: GlobalStruct.geoLocation, defaults: UserDefaults.getMyUserDefaults())
         var dropDownTitle: String = ""
         let forNextDay = GlobalStruct.chosenPrayer.contains("+1")
         if forNextDay {

@@ -9,6 +9,7 @@ import WidgetKit
 import SwiftUI
 import Intents
 import KosherSwift
+import ROYZmanimKit
 
 struct Provider: IntentTimelineProvider {
     
@@ -33,8 +34,7 @@ struct Provider: IntentTimelineProvider {
         formatter.hebrewFormat = true
         formatter.useGershGershayim = false
 
-        getZmanimCalendarWithLocation() { zmanimCalendar in
-            zmanimCalendar.astronomicalCalculator = SPACalculator()
+        getZmanimCalendarWithLocation(loadData: false) { zmanimCalendar in // a snapshot must be quick: the stored data
             let timezone = zmanimCalendar.geoLocation.timeZone
             let daf = formatter.formatDafYomiBavli(daf: getJewishCalendar(timezone: timezone).getDafYomiBavli()!)
             let upcomingZman = getNextUpcomingZman(forTime: Date(), zmanimCalendar: zmanimCalendar)
@@ -67,7 +67,6 @@ struct Provider: IntentTimelineProvider {
         formatter.useGershGershayim = false
 
         getZmanimCalendarWithLocation() { zmanimCalendar in
-            zmanimCalendar.astronomicalCalculator = SPACalculator()
             let timezone = zmanimCalendar.geoLocation.timeZone
             let daf = formatter.formatDafYomiBavli(daf: getJewishCalendar(timezone: timezone).getDafYomiBavli()!)
             let upcomingZman = getNextUpcomingZman(forTime: Date(), zmanimCalendar: zmanimCalendar)
@@ -91,7 +90,9 @@ struct Provider: IntentTimelineProvider {
             var calendar = Calendar(identifier: .gregorian)
             calendar.timeZone = timezone
             let nextMidnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: Date())) ?? Date().addingTimeInterval(3600)
-            let timeline = Timeline(entries: entries, policy: .after(min(upcomingZman.zman ?? nextMidnight, nextMidnight)))
+            // again at the next zman, midnight, or when newer weather data is due, whichever comes first
+            let dataRefresh = ROYZmanim.timelineRefreshDate(geoLocation: zmanimCalendar.geoLocation)
+            let timeline = Timeline(entries: entries, policy: .after(min(upcomingZman.zman ?? nextMidnight, nextMidnight, dataRefresh)))
             completeAfterNotificationsAreSet(by: deadline) {
                 completion(timeline)
             }
@@ -222,9 +223,8 @@ struct Rabbi_Ovadiah_Yosef_Calendar_Widget_Previews: PreviewProvider {
 
         var cal = ComprehensiveZmanimCalendar()
         
-        getZmanimCalendarWithLocation() { zmanimCalendar in
+        getZmanimCalendarWithLocation(loadData: false) { zmanimCalendar in
             cal = zmanimCalendar
-            cal.astronomicalCalculator = SPACalculator()
         }
         
         let upcomingZman = getNextUpcomingZman(forTime: Date(), zmanimCalendar: cal)
@@ -290,7 +290,10 @@ func getHebrewDate(language: LanguageSetting, timezone: TimeZone = .current, for
             String(jewishCalendar.getJewishYear())]
 }
 
-public func getZmanimCalendarWithLocation(completion: @escaping (ComprehensiveZmanimCalendar) -> Void) {
+/// The calendar for the place the app is set to (ROYZmanim's weather-accurate calendar).
+/// - loadData: first load the place's newer weather / terrain / haze data, waiting at most a few seconds (timelines);
+///   false: only what the app stored (snapshots, previews).
+public func getZmanimCalendarWithLocation(loadData: Bool = true, completion: @escaping (ComprehensiveZmanimCalendar) -> Void) {
     let defaults = UserDefaults.getMyUserDefaults()
 
     var locationName = ""
@@ -311,10 +314,14 @@ public func getZmanimCalendarWithLocation(completion: @escaping (ComprehensiveZm
         } else {//we have never been here before, get the elevation from online
             elevation = 0//undo any previous values
         }
-        let zmanimCalendar = ComprehensiveZmanimCalendar(location: GeoLocation(locationName: locationName, latitude: lat, longitude: long, elevation: elevation, timeZone: timezone.corrected()))
-        zmanimCalendar.useElevation = defaults.bool(forKey: "useElevation")
-        zmanimCalendar.astronomicalCalculator = SPACalculator()
-        completion(zmanimCalendar)
+        let geoLocation = GeoLocation(locationName: locationName, latitude: lat, longitude: long, elevation: elevation, timeZone: timezone.corrected())
+        if loadData {
+            ROYZmanim.calendarAfterLoading(geoLocation: geoLocation, defaults: defaults, timeout: 12) { zmanimCalendar in
+                completion(zmanimCalendar)
+            }
+        } else {
+            completion(ROYZmanim.calendar(geoLocation: geoLocation, defaults: defaults))
+        }
     }
     
     if defaults.bool(forKey: "useAdvanced") {

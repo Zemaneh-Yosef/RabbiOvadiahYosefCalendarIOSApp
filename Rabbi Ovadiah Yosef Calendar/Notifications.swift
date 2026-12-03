@@ -7,6 +7,7 @@
 
 import Foundation
 import KosherSwift
+import ROYZmanimKit
 import UserNotifications
 import UIKit
 import CoreLocation
@@ -707,7 +708,6 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
     }
 
     private func setNotificationsOnWorkQueue() {
-        zmanimCalendar.astronomicalCalculator = SPACalculator()
         if defaults.bool(forKey: "useAdvanced") {
             setLocation(defaultsLN: "advancedLN", defaultsLat: "advancedLat", defaultsLong: "advancedLong", defaultsTimezone: "advancedTimezone")
         } else if defaults.bool(forKey: "useLocation1") {
@@ -747,8 +747,8 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
         if waitingForElevation {
             return
         }
-        zmanimCalendar.geoLocation = GeoLocation(locationName: locationName, latitude: lat, longitude: long, elevation: elevation, timeZone: timezone)
-        zmanimCalendar.useElevation = defaults.bool(forKey: "useElevation")
+        // the weather-accurate calendar (ROYZmanim): the data the app loaded (in memory or stored), no network
+        zmanimCalendar = ROYZmanim.calendar(geoLocation: GeoLocation(locationName: locationName, latitude: lat, longitude: long, elevation: elevation, timeZone: timezone), defaults: defaults)
         scheduleSunriseNotifications()// always call this first as it removes all previously set notifications
         scheduleSunsetNotifications()
         scheduleZmanimNotifications()
@@ -827,8 +827,8 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
         if !locationName.isEmpty {
             self.locationName = locationName
         }
-        zmanimCalendar.useElevation = defaults.bool(forKey: "useElevation")
-        zmanimCalendar.geoLocation = GeoLocation(locationName: self.locationName, latitude: lat, longitude: long, elevation: elevation, timeZone: timezone)
+        // the weather-accurate calendar (ROYZmanim): the data the app loaded (in memory or stored), no network
+        zmanimCalendar = ROYZmanim.calendar(geoLocation: GeoLocation(locationName: self.locationName, latitude: lat, longitude: long, elevation: elevation, timeZone: timezone), defaults: defaults)
         jewishCalendar = JewishCalendar(workingDate: Date(), timezone: timezone)
         jewishCalendar.inIsrael = defaults.bool(forKey: "inIsrael")
         jewishCalendar.useModernHolidays = true

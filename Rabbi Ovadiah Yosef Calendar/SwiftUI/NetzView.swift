@@ -8,6 +8,7 @@
 import SwiftUI
 import Combine
 import KosherSwift
+import ROYZmanimKit
 
 class NetzViewModel: ObservableObject {
     @Published var countdownText: String = "Calculating...".localized()
@@ -19,16 +20,16 @@ class NetzViewModel: ObservableObject {
     }
 
     func getNextNetzAndStartCountdown() {
-        let zmanimCalendar = ComprehensiveZmanimCalendar(location: GlobalStruct.geoLocation)
-        zmanimCalendar.astronomicalCalculator = SPACalculator()
+        let zmanimCalendar = ROYZmanim.calendar(geoLocation: GlobalStruct.geoLocation, defaults: defaults)
         
-        // The visible sunrise when there is one (see VisibleSunriseSource), else the sea-level sunrise
-        var netz = VisibleSunrise.time(for: zmanimCalendar, defaults: defaults) ?? zmanimCalendar.getSeaLevelSunrise()
+        // The visible sunrise when there is one (see VisibleSunriseSource), else the website's fallback (the later of the
+        // sea-level and the listed sunrise), as the zmanim list shows it
+        var netz = VisibleSunrise.time(for: zmanimCalendar, defaults: defaults) ?? zmanimCalendar.getNetz()?.time
         
         // If the time is in the past, adjust to the next day
         if netz?.timeIntervalSinceNow ?? 0 < 0 {
-            zmanimCalendar.workingDate = Calendar.current.date(byAdding: .day, value: 1, to: zmanimCalendar.workingDate)!
-            netz = VisibleSunrise.time(for: zmanimCalendar, defaults: defaults) ?? zmanimCalendar.getSeaLevelSunrise()
+            zmanimCalendar.localDate = zmanimCalendar.localDate.plusDays(1)
+            netz = VisibleSunrise.time(for: zmanimCalendar, defaults: defaults) ?? zmanimCalendar.getNetz()?.time
         }
         
         startCountdown(netz: netz ?? Date())
@@ -65,9 +66,8 @@ class NetzViewModel: ObservableObject {
     }
 
     func setTimerForSunset() {
-        let zmanimCalendar = ComprehensiveZmanimCalendar(location: GlobalStruct.geoLocation)
-        zmanimCalendar.astronomicalCalculator = SPACalculator()
-        let sunset = zmanimCalendar.getSunsetBasedOnElevationSetting()
+        let zmanimCalendar = ROYZmanim.calendar(geoLocation: GlobalStruct.geoLocation, defaults: defaults)
+        let sunset = zmanimCalendar.getShkiya()
         guard let sunsetTimeLeft = sunset?.timeIntervalSinceNow, sunsetTimeLeft > 0 else {
             getNextNetzAndStartCountdown()
             return

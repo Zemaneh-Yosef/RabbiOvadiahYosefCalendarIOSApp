@@ -7,6 +7,7 @@
 
 import SwiftUI
 import KosherSwift
+import ROYZmanimKit
 import SwiftyJSON
 
 struct LimudimView: View {
@@ -53,8 +54,7 @@ struct LimudimView: View {
     }
     
     func isAfterSunset() -> Bool {
-        let zmanim = ComprehensiveZmanimCalendar(location: GlobalStruct.geoLocation)
-        zmanim.astronomicalCalculator = SPACalculator()
+        let zmanim = ROYZmanim.calendar(geoLocation: GlobalStruct.geoLocation, defaults: UserDefaults.getMyUserDefaults())
         zmanim.workingDate = userChosenDate
         return Date() > zmanim.getSunset() ?? Date()
     }
