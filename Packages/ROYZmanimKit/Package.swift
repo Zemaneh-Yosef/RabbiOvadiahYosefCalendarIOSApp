@@ -7,7 +7,7 @@ let package = Package(
     platforms: [.iOS(.v15), .watchOS(.v8), .macOS(.v12)],
     products: [.library(name: "ROYZmanimKit", targets: ["ROYZmanimKit"])],
     dependencies: [
-        .package(url: "https://github.com/dentaljosh/KosherSwift.git", branch: "open-seams"),
+        .package(url: "https://github.com/Elyahu41/KosherSwift", from: "3.1.4"),
     ],
     targets: [
         .target(name: "ROYZmanimKit", dependencies: ["KosherSwift"], resources: [.process("Resources")]),

@@ -1222,10 +1222,10 @@
 		};
 		CE7EEB5A2CAA641500FFCD0A /* XCRemoteSwiftPackageReference "KosherSwift" */ = {
 			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/dentaljosh/KosherSwift.git";
+			repositoryURL = "https://github.com/Elyahu41/KosherSwift";
 			requirement = {
-				branch = "open-seams";
-				kind = branch;
+				kind = upToNextMajorVersion;
+				minimumVersion = 3.1.4;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
