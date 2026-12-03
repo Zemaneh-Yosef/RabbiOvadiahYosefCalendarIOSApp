@@ -16,6 +16,9 @@ public final class ROYZmanimContext: @unchecked Sendable {
     /// Evening haze and light pollution (haze delay of Tzet Melakha); nil = none.
     public let haze: HazeData?
     public let settings: ROYZmanimSettings
+    /// What the visible sunrise depends on, stable across launches (``VisibleSunriseStore``): the forecast's download time,
+    /// the normals, the horizon's contents and the refraction settings. nil = not stored (data of unknown origin).
+    let fingerprint: String?
 
     /// What depends only on the data and the refraction physics: kept by ``with(settings:)`` when that is unchanged.
     final class Traces: @unchecked Sendable {
@@ -28,12 +31,16 @@ public final class ROYZmanimContext: @unchecked Sendable {
     private let lock = NSLock()
     private var hazeDelays: [String: StarNightfall.HazeDelay] = [:]
 
-    /// The data as loaded; a data switch that is off in `settings` drops that data.
-    public init(settings: ROYZmanimSettings, atmosphereProvider: AtmosphereProvider? = nil, horizon: HorizonSet? = nil, haze: HazeData? = nil) {
+    /// The data as loaded; a data switch that is off in `settings` drops that data. `weatherStamp`: what identifies the
+    /// weather data across launches (the forecast's download time, the normals), so the visible sunrises computed from
+    /// them can be stored; nil = they are not stored (unless there is no weather: standard air is always the same).
+    public init(settings: ROYZmanimSettings, atmosphereProvider: AtmosphereProvider? = nil, horizon: HorizonSet? = nil, haze: HazeData? = nil,
+                weatherStamp: String? = nil) {
         self.settings = settings
         self.atmosphereProvider = settings.weather ? atmosphereProvider : nil
         self.horizon = settings.terrain ? horizon : nil
         self.haze = settings.haze ? haze : nil
+        fingerprint = Self.fingerprint(settings, provider: self.atmosphereProvider, weatherStamp: weatherStamp, horizon: self.horizon)
         traces = Traces()
     }
 
@@ -42,17 +49,43 @@ public final class ROYZmanimContext: @unchecked Sendable {
         atmosphereProvider = settings.weather ? other.atmosphereProvider : nil
         horizon = settings.terrain ? other.horizon : nil
         haze = settings.haze ? other.haze : nil
+        fingerprint = Self.fingerprint(settings, provider: atmosphereProvider,
+                                       weatherStamp: other.fingerprint.flatMap { $0.split(separator: "#").first.map(String.init) },
+                                       horizon: horizon)
         self.traces = traces
     }
 
     /// From a load (RefractionLoader.load).
     public convenience init(settings: ROYZmanimSettings, data: RefractionData) {
-        self.init(settings: settings, atmosphereProvider: data.provider, horizon: data.horizon, haze: data.haze)
+        self.init(settings: settings, atmosphereProvider: data.provider, horizon: data.horizon, haze: data.haze,
+                  weatherStamp: Self.weatherStamp(forecastFetchedAt: data.forecastFetchedAt, normals: data.normals != nil))
     }
 
     /// From what is stored (RefractionLoader.readCached), without network.
     public convenience init(settings: ROYZmanimSettings, cached: CachedRefraction?) {
-        self.init(settings: settings, atmosphereProvider: cached?.provider, horizon: cached?.horizon, haze: cached?.haze)
+        self.init(settings: settings, atmosphereProvider: cached?.provider, horizon: cached?.horizon, haze: cached?.haze,
+                  weatherStamp: Self.weatherStamp(forecastFetchedAt: cached?.forecast?.fetchedAt, normals: cached?.normals != nil))
+    }
+
+    static func weatherStamp(forecastFetchedAt: Double?, normals: Bool) -> String {
+        "\(forecastFetchedAt.map { String(Int64($0)) } ?? "none")|\(normals)"
+    }
+
+    /// The weather stamp, "#", then the horizon's contents and the refraction settings (Android's RefractionSupport.fingerprint).
+    static func fingerprint(_ settings: ROYZmanimSettings, provider: AtmosphereProvider?, weatherStamp: String?, horizon: HorizonSet?) -> String? {
+        let weather: String
+        if provider == nil { weather = "standard" } else if let w = weatherStamp { weather = w } else { return nil }
+        var h: UInt64 = 17
+        func mix(_ v: Double) { h = h &* 31 &+ v.bitPattern }
+        for p in horizon?.points ?? [] {
+            mix(p.lat); mix(p.lon); mix(p.height)
+            for ev in [SolarEvent.sunrise, .sunset] {
+                guard let profile = p.horizon(ev) else { mix(-1); continue }
+                mix(Double(profile.count))
+                for q in profile { mix(q.azimuthDeg); mix(q.distanceKm ?? .nan); mix(q.heightM ?? .nan); mix(q.elevationDeg ?? .nan) }
+            }
+        }
+        return "\(weather)#\(String(h, radix: 16))|\(settings.humidity)|\(settings.seaSurfaceLayer)"
     }
 
     /// No data at all: standard air.
@@ -108,8 +141,19 @@ public final class ROYZmanimContext: @unchecked Sendable {
         return v
     }
 
+    /// A visible sunrise (epoch ms) from memory, else the store (computed in an earlier launch from the same data), else made
+    /// and stored.
     func visibleSunrise(_ key: String, _ make: () -> Double) -> Double {
-        Self.cached(traces.lock, { traces.visible[key] }, { traces.visible[key] = $0 }, make)
+        Self.cached(traces.lock, { traces.visible[key] ?? stored(key) }, { traces.visible[key] = $0 }) {
+            let ms = make()
+            if let f = fingerprint { VisibleSunriseStore.shared?.put(key, fingerprint: f, ms: ms) }
+            return ms
+        }
+    }
+
+    private func stored(_ key: String) -> Double? {
+        guard let f = fingerprint else { return nil }
+        return VisibleSunriseStore.shared?.get(key, fingerprint: f)
     }
     func baseLevel(_ key: String, _ make: () -> SetBaseLevel?) -> SetBaseLevel? {
         Self.cached(traces.lock, { traces.baseLevels[key] }, { traces.baseLevels[key] = $0 }, make)
@@ -117,5 +161,11 @@ public final class ROYZmanimContext: @unchecked Sendable {
     func hazeDelay(_ key: String, _ make: () -> StarNightfall.HazeDelay) -> StarNightfall.HazeDelay {
         Self.cached(lock, { hazeDelays[key] }, { hazeDelays[key] = $0 }, make)
     }
-    func hasVisibleSunrise(_ key: String) -> Bool { traces.lock.lock(); defer { traces.lock.unlock() }; return traces.visible[key] != nil }
+    func hasVisibleSunrise(_ key: String) -> Bool {
+        traces.lock.lock(); defer { traces.lock.unlock() }
+        if traces.visible[key] != nil { return true }
+        guard let ms = stored(key) else { return false }
+        traces.visible[key] = ms
+        return true
+    }
 }

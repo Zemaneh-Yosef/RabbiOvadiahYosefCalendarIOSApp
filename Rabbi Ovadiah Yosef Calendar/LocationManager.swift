@@ -59,7 +59,30 @@ class LocationManager: NSObject, CLLocationManagerDelegate {
         requestID += 1 // cancels this request's timeout
         let callbacks = waiting
         waiting = []
-        callbacks.forEach { $0(location) }
+        let steadyLocation = location.map(Self.steady)
+        callbacks.forEach { $0(steadyLocation) }
+    }
+
+    /// A new fix this close (in meters) to the last one is the same place: GPS wanders by a few to tens of meters between fixes.
+    static let samePlaceDistance: CLLocationDistance = 50
+
+    /// The position to use for a new fix (the Android app's LocationResolver.steady): the last one when the new one is within
+    /// `samePlaceDistance` of it, otherwise the new one, which becomes the last. So opening the app again in the same place
+    /// gives the same coordinates: the zmanim don't move by fractions of a second each time, and the visible sunrise computed
+    /// and stored for the exact place is found again instead of computed again.
+    static func steady(_ location: CLLocation) -> CLLocation {
+        let defaults = UserDefaults.getMyUserDefaults()
+        if defaults.object(forKey: "steadyFixLat") != nil && defaults.object(forKey: "steadyFixLong") != nil {
+            let last = CLLocation(latitude: defaults.double(forKey: "steadyFixLat"), longitude: defaults.double(forKey: "steadyFixLong"))
+            if last.distance(from: location) < samePlaceDistance {
+                return CLLocation(coordinate: last.coordinate, altitude: location.altitude, horizontalAccuracy: location.horizontalAccuracy,
+                                  verticalAccuracy: location.verticalAccuracy, course: location.course, speed: location.speed,
+                                  timestamp: location.timestamp)
+            }
+        }
+        defaults.set(location.coordinate.latitude, forKey: "steadyFixLat")
+        defaults.set(location.coordinate.longitude, forKey: "steadyFixLong")
+        return location
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {

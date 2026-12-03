@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import ROYZmanimKit
 
 
 enum GeoError : Int{
@@ -202,5 +203,43 @@ class LSGeoLookup: NSObject, URLSessionDelegate{
             }
         }).resume()
         
+    }
+}
+
+// MARK: - The ground elevation of a place
+
+extension LSGeoLookup {
+    /// The ground height (m above sea level) at a point, as the Android app finds it: the refraction server's terrain tiles
+    /// (the heights its horizons use), else the AWS Terrain Tiles; GeoNames' average of three elevation sets only when neither
+    /// answers. Calls back once on `queue`, with nil when every source failed (nothing should be saved then, so a later
+    /// lookup tries again).
+    static func groundElevation(latitude: Double, longitude: Double, queue: DispatchQueue = .main, completion: @escaping (Double?) -> Void) {
+        Task.detached(priority: .utility) {
+            let tiles = TerrainTiles(cacheDirectory: ROYZmanim.cacheDirectory, decodeImagery: nil)
+            if let ground = await tiles.groundHeight(lat: latitude, lon: longitude), ground.isFinite {
+                let meters = max(0, (ground * 100).rounded() / 100)
+                queue.async { completion(meters) }
+                return
+            }
+            geoNamesAverage(latitude: latitude, longitude: longitude) { average in queue.async { completion(average) } }
+        }
+    }
+
+    /// GeoNames' gtopo30, SRTM3 and ASTER GDEM elevations, averaged over those that answered with a height above 0.
+    private static func geoNamesAverage(latitude: Double, longitude: Double, completion: @escaping (Double?) -> Void) {
+        let lookup = LSGeoLookup(withUserID: "Elyahu41")
+        let group = DispatchGroup()
+        let lock = NSLock()
+        var heights: [Int] = []
+        let add: (NSNumber?) -> Void = { value in
+            if let value, value.intValue > 0 { lock.lock(); heights.append(value.intValue); lock.unlock() }
+            group.leave()
+        }
+        group.enter(); lookup.findElevationGtopo30(latitude: latitude, longitude: longitude, completion: add)
+        group.enter(); lookup.findElevationSRTM3(latitude: latitude, longitude: longitude, completion: add)
+        group.enter(); lookup.findElevationAstergdem(latitude: latitude, longitude: longitude, completion: add)
+        group.notify(queue: .global(qos: .utility)) {
+            completion(heights.isEmpty ? nil : Double(heights.reduce(0, +)) / Double(heights.count))
+        }
     }
 }

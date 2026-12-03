@@ -74,6 +74,8 @@ enum ROYZmanim {
     /// The provider of this process (thread-safe).
     static let provider: ROYZmanimProvider = {
         let provider = ROYZmanimProvider(cacheDirectory: ROYZmanim.cacheDirectory)
+        // the visible sunrises computed, kept for the next launch and the widgets (the Android app's visible-sunrises.json)
+        VisibleSunriseStore.shared = VisibleSunriseStore(directory: ROYZmanim.cacheDirectory)
         RefractionStatus.shared.addListener { _ in // the provider's status (its default)
             DispatchQueue.main.async {
                 NotificationCenter.default.post(name: ROYZmanim.statusDidChange, object: nil)
