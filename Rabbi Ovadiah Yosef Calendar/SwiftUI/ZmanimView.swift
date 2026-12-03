@@ -699,9 +699,8 @@ struct ZmanimView: View {
         WidgetCenter.shared.reloadAllTimelines()
         NotificationManager.instance.initializeLocationObjectsAndSetNotifications()
         let locationName = self.locationName
-        let jewishYear = jewishCalendar.getJewishYear()
         WatchZmanimSync.refresh(geoLocation: zmanimCalendar.geoLocation, defaults: defaults) {
-            sessionManager.sendSettings(locationName: locationName, jewishYear: jewishYear)
+            sessionManager.sendSettings(locationName: locationName)
         }
     }
 
@@ -880,7 +879,7 @@ struct ZmanimView: View {
                     forceUpdate += 1
                     NotificationManager.instance.requestAuthorization()
                     NotificationManager.instance.initializeLocationObjectsAndSetNotifications()
-                    sessionManager.sendSettings(locationName: self.locationName, jewishYear: jewishCalendar.getJewishYear())
+                    sessionManager.sendSettings(locationName: self.locationName)
                 }
             } else {
                 print("location is nil. Try again later if we do not have a location name")
@@ -986,7 +985,7 @@ struct ZmanimView: View {
             self.syncCalendarDates()
             self.setNextUpcomingZman()
             self.updateZmanimList()
-            self.sessionManager.sendSettings(locationName: self.locationName, jewishYear: self.jewishCalendar.getJewishYear())
+            self.sessionManager.sendSettings(locationName: self.locationName)
         }
     }
     
@@ -1039,7 +1038,7 @@ struct ZmanimView: View {
         updateZmanimList()
         NotificationManager.instance.requestAuthorization()
         NotificationManager.instance.initializeLocationObjectsAndSetNotifications()
-        sessionManager.sendSettings(locationName: locationName, jewishYear: jewishCalendar.getJewishYear())
+        sessionManager.sendSettings(locationName: locationName)
     }
     
     func syncOldDefaults() {

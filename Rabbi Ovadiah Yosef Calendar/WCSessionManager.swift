@@ -32,9 +32,9 @@ class WCSessionManager: NSObject, WCSessionDelegate, ObservableObject {
 
     /// Sends the settings the watch needs. The application context keeps only the latest copy and is delivered whenever the
     /// watch app next runs, even if it was closed; a message is also sent so a watch app that is open now updates right away.
-    func sendSettings(locationName: String, jewishYear: Int) {
+    func sendSettings(locationName: String) {
         guard WCSession.isSupported() else { return }
-        let settings = WCSessionManager.watchSettings(locationName: locationName, jewishYear: jewishYear)
+        let settings = WCSessionManager.watchSettings(locationName: locationName)
         guard WCSession.default.activationState == .activated else {
             pendingSettings = settings
             return
@@ -58,7 +58,7 @@ class WCSessionManager: NSObject, WCSessionDelegate, ObservableObject {
 
     /// Every setting the watch reads (its own screen plus the shared ZmanimFactory, ZmanimTimeNames, ZmanimDataSettings and Extensions code).
     /// Number settings that have no value on the phone are left out, so the watch also uses its defaults for them.
-    static func watchSettings(locationName: String, jewishYear: Int) -> [String: Any] {
+    static func watchSettings(locationName: String) -> [String: Any] {
         let defaults = UserDefaults.getMyUserDefaults()
         var settings: [String: Any] = [:]
         let boolKeys = ["useElevation", "showSeconds", "inIsrael", "LuachAmudeiHoraah", "isZmanimInHebrew", "isZmanimEnglishTranslated",
