@@ -7,7 +7,9 @@
 
 import SwiftUI
 import KosherSwift
+import ROYZmanimKit
 import WatchConnectivity
+import WidgetKit
 import SunCalc
 import CoreLocation
 import ActivityKit
@@ -57,6 +59,17 @@ struct ZmanimView: View {
     @State var isFirstTimeForShabbatBanner = true
     @State private var zmanInfoRequest: ZmanInfoRequest? = nil
     @State private var pendingZmanInfoAction: ZmanEntryInfoView.Action? = nil
+    /// The weather / terrain / haze data (ROYZmanim): what the list header says while it loads, and whether with a spinner.
+    @State private var dataStatus: String? = nil
+    @State private var dataStatusIsLoading = false
+    /// The shown day's visible sunrise is being computed with newly loaded data.
+    @State private var calculatingVisibleSunrise = false
+    /// The load running now (place and settings), so the same load isn't started twice.
+    @State private var dataLoadKey: String? = nil
+    /// The data the list, the widgets, the notifications and the watch were last refreshed for.
+    @State private var lastLoadedContext: ObjectIdentifier? = nil
+    /// The last failed load the user was told about (epoch ms), so each failure is told once.
+    @State private var lastFailureShown: Double? = nil
     let hebrewDays = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"]
     let englishDaysFull = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
     let englishDays = ["Sun", "Mon", "Tues", "Wed", "Thu", "Fri", "Sat"]
@@ -597,12 +610,120 @@ struct ZmanimView: View {
 //        return false
 //    }
     
-    func recreateZmanimCalendar() {
-        zmanimCalendar.geoLocation = GeoLocation(locationName: locationName, latitude: lat, longitude: long, elevation: elevation, timeZone: timezone.corrected())
-        zmanimCalendar.astronomicalCalculator = SPACalculator()
-        zmanimCalendar.useElevation = GlobalStruct.useElevation
-        zmanimCalendar.useAstronomicalChatzos = false
-        GlobalStruct.geoLocation = zmanimCalendar.geoLocation
+    /// A new calendar for the place and the current settings (ROYZmanim: the data in memory or stored, no network), on the
+    /// date shown, then loads newer data in the background (loadZmanimData) unless `loadData` is false.
+    func recreateZmanimCalendar(loadData: Bool = true) {
+        let geoLocation = GeoLocation(locationName: locationName, latitude: lat, longitude: long, elevation: elevation, timeZone: timezone.corrected())
+        let calendar = ROYZmanim.calendar(geoLocation: geoLocation, defaults: defaults)
+        calendar.localDate = zmanimCalendar.localDate // keep the date shown
+        zmanimCalendar = calendar
+        GlobalStruct.geoLocation = geoLocation
+        ROYZmanim.currentGeoLocation = geoLocation
+        // the calendar decides elevation (the user's choice, else the base level, else Israel); show what it decided
+        GlobalStruct.useElevation = calendar.resolvedUseElevation
+        useElevation = GlobalStruct.useElevation
+        if loadData {
+            loadZmanimData()
+        }
+    }
+
+    /// The key of a load: the place and every setting the data depend on.
+    private func loadKey(for geoLocation: GeoLocation) -> String {
+        "\(geoLocation.getLatitude()),\(geoLocation.getLongitude())|\(ROYZmanim.settings(defaults: defaults).hashValue)"
+    }
+
+    /// Loads the place's weather, terrain and haze data in the background (the stored data while current, else the network),
+    /// then computes the shown day's visible sunrise, redraws the list and refreshes the widgets, the notifications and the
+    /// watch, and computes the next week ahead. Cheap when the data in memory is current.
+    func loadZmanimData(force: Bool = false) {
+        guard lat != 0 || long != 0 else { return } // no place yet
+        let geoLocation = zmanimCalendar.geoLocation
+        let key = loadKey(for: geoLocation)
+        if !force && dataLoadKey == key {
+            return // already loading this
+        }
+        dataLoadKey = key
+        let defaults = self.defaults
+        let shownDate = zmanimCalendar.workingDate
+        Task { @MainActor in
+            await ROYZmanim.load(geoLocation: geoLocation, defaults: defaults, force: force)
+            // the shown day's visible sunrise, off the main thread (tens of milliseconds of ray tracing)
+            if !ROYZmanim.calendar(geoLocation: geoLocation, date: shownDate, defaults: defaults).hasVisibleSunrise {
+                calculatingVisibleSunrise = true
+                refreshDataStatus()
+                await ROYZmanim.prefetch(geoLocation: geoLocation, from: shownDate, days: 1, defaults: defaults)
+                calculatingVisibleSunrise = false
+            }
+            if dataLoadKey == key {
+                dataLoadKey = nil
+            }
+            guard key == loadKey(for: zmanimCalendar.geoLocation) else {
+                refreshDataStatus()
+                return // the place or the settings changed meanwhile: that load shows its own
+            }
+            zmanimDataDidLoad()
+            await ROYZmanim.prefetch(geoLocation: geoLocation, days: 7, defaults: defaults) // the week ahead (widgets, notifications)
+        }
+    }
+
+    /// After a load: when the data are new, the elevation default (it may depend on the base level that just loaded), the
+    /// list, the widgets, the notifications and the watch follow them.
+    private func zmanimDataDidLoad() {
+        let calendar = ROYZmanim.calendar(geoLocation: zmanimCalendar.geoLocation, defaults: defaults)
+        let context = ObjectIdentifier(calendar.context)
+        if let failedAt = ROYZmanim.lastFailure(geoLocation: zmanimCalendar.geoLocation), failedAt != lastFailureShown,
+           Date().timeIntervalSince1970 * 1000 - failedAt < 60_000, !shabbatMode {
+            // once: the download failed, and the times shown are from the saved data (Android's refraction_update_failed)
+            lastFailureShown = failedAt
+            dataStatus = ROYZmanim.updateFailedText
+            dataStatusIsLoading = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
+                if dataStatus == ROYZmanim.updateFailedText && !dataStatusIsLoading {
+                    dataStatus = nil
+                    refreshDataStatus()
+                }
+            }
+        } else {
+            refreshDataStatus()
+        }
+        guard context != lastLoadedContext else { return }
+        lastLoadedContext = context
+        let usedElevation = defaults.bool(forKey: ElevationSetting.effectiveKey)
+        if defaults.applyUseElevationDefault() != usedElevation {
+            resolveElevation() // the elevation default changed (a base level was found): look up or drop the height
+        }
+        recreateZmanimCalendar(loadData: false)
+        syncCalendarDates()
+        setNextUpcomingZman()
+        updateZmanimList()
+        WidgetCenter.shared.reloadAllTimelines()
+        NotificationManager.instance.initializeLocationObjectsAndSetNotifications()
+        let locationName = self.locationName
+        let jewishYear = jewishCalendar.getJewishYear()
+        WatchZmanimSync.refresh(geoLocation: zmanimCalendar.geoLocation, defaults: defaults) {
+            sessionManager.sendSettings(locationName: locationName, jewishYear: jewishYear)
+        }
+    }
+
+    /// The list header's status line from the data's state: downloading, computing the visible sunrise, or nothing.
+    func refreshDataStatus() {
+        guard (lat != 0 || long != 0) && !shabbatMode else {
+            dataStatus = nil
+            dataStatusIsLoading = false
+            return
+        }
+        if let text = ROYZmanim.statusText(geoLocation: zmanimCalendar.geoLocation, defaults: defaults) {
+            dataStatus = text
+            dataStatusIsLoading = true
+        } else if calculatingVisibleSunrise {
+            dataStatus = ROYZmanim.calculatingSunriseText
+            dataStatusIsLoading = true
+        } else if dataStatus == ROYZmanim.updateFailedText && !dataStatusIsLoading {
+            return // the failure message stays up for its few seconds
+        } else {
+            dataStatus = nil
+            dataStatusIsLoading = false
+        }
     }
     
     func setNextUpcomingZman() {
@@ -1950,6 +2071,23 @@ struct ZmanimView: View {
                                     showLocationInfoAlert.toggle()
                                 }
                             
+                            if let dataStatus {// the weather / terrain / haze data loading (Android's refraction status banner)
+                                HStack(spacing: 6) {
+                                    if dataStatusIsLoading {
+                                        ProgressView()
+                                            .controlSize(.small)
+                                    }
+                                    Text(dataStatus)
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                        .multilineTextAlignment(.center)
+                                        .lineLimit(2)
+                                        .minimumScaleFactor(0.8)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .center)
+                                .transition(.opacity)
+                            }
+                            
                             VStack {// Dates and weekday
                                 Text(getWeekdayAsString())
                                     .lineLimit(1)
@@ -2630,6 +2768,15 @@ struct ZmanimView: View {
                     .environment(\.isEnabled, true)
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: ROYZmanim.statusDidChange)) { _ in
+            refreshDataStatus()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ROYZmanim.dataSettingsDidChange)) { _ in
+            // a weather / terrain / haze switch or the elevation setting changed in Settings
+            recreateZmanimCalendar()
+            setNextUpcomingZman()
+            updateZmanimList()
+        }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("elevation"))) { notification in
             if let value = notification.object as? String,
                let doubleValue = Double(value) {
@@ -2734,6 +2881,7 @@ struct ZmanimView: View {
             switch newPhase {
             case .active:
                 refreshIfUserWasAway() // coming back to the app, like Android's onResume
+                loadZmanimData() // newer weather may be out (nothing happens while the data in memory is current)
                 if #available(iOS 16.2, *) {
                     ZmanEntryInfoView.endPassedLiveActivities()
                 }

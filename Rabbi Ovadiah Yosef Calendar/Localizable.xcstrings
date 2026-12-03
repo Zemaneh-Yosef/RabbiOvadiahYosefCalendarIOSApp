@@ -194,6 +194,17 @@
         }
       }
     },
+    "A base level was found for this place." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "נמצא מפלס בסיס למקום זה."
+          }
+        }
+      }
+    },
     "Aerosol (haze) data, via Open-Meteo" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -237,6 +248,17 @@
         }
       }
     },
+    "Calculating Visible Sunrise…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מחשב זריחה נראית…"
+          }
+        }
+      }
+    },
     "Climate of the air where there is no forecast" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -275,6 +297,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "חישוב הנץ הנראה מעל פני השטח שמסביב (שרת השבירה של ROYZmanim). כבוי: הנץ במישור."
+          }
+        }
+      }
+    },
+    "Couldn't finish updating the times. Showing them from the saved data." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לא ניתן היה לסיים לעדכן את הזמנים. מוצגים זמנים לפי הנתונים השמורים."
           }
         }
       }
@@ -438,6 +471,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "הזזת זמן צאת השבת לפי מעלות (לוח עמודי הוראה) לפי האובך של הערב: מאוחר יותר בערבים עם אובך, מוקדם יותר בערבים צלולים, עד 15 דקות לכל היותר. נתוני האובך מ-Open-Meteo.com."
+          }
+        }
+      }
+    },
+    "No base level was found for this place (yet)." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לא נמצא (עדיין) מפלס בסיס למקום זה."
           }
         }
       }
@@ -640,6 +684,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "זמני מזג האוויר, פני השטח והאובך מחושבים מהמקורות הבאים. תודה לכל אחד מהם."
+          }
+        }
+      }
+    },
+    "Updating the times with the latest weather…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מעדכן את הזמנים לפי מזג האוויר העדכני…"
           }
         }
       }
