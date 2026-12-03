@@ -262,6 +262,43 @@ final class NetzTests: XCTestCase {
         XCTAssertLessThan(disc.radiusY, disc.radius)
         XCTAssertNil(NetzScene.sunDisc(at: at - 3600, in: pano, vantage: nil, air: nil))
     }
+
+    func testCalendarsAirLowersTheDiscByWhatThePictureLeavesOut() async throws {
+        let geo = GeoLocation(locationName: "Jerusalem", latitude: 31.778, longitude: 35.235, elevation: 754,
+                              timeZone: TimeZone(identifier: "Asia/Jerusalem")!)
+        let set = Fixtures.horizon("horizon-jerusalem-point.json")
+        let context = ROYZmanimContext(settings: ROYZmanimSettings(inIsrael: true, fixedMil: true), horizon: set)
+        let plain = PlainDate(string: "2026-12-03")!
+        let vantage = try XCTUnwrap(NetzScene.vantage(set, sunriseAzDeg: 116))
+        let air = NetzScene.air(context: context, geoLocation: geo, vantage: vantage, date: plain.localDate, aroundAzDeg: 116)
+
+        // the table follows the calculator's own air
+        let spot = GeoLocation(locationName: "", latitude: vantage.lat, longitude: vantage.lon, elevation: vantage.height, timeZone: geo.getTimeZone())
+        let view = context.calculator(for: geo).getRefractionFor(plain.localDate, spot, .sunrise,
+                                                                 ObserverHeight(heightM: vantage.height, groundM: vantage.ground))
+        for t in [-1.2, -0.31, 0, 0.42, 3.333, 9.9] {
+            XCTAssertEqual(try XCTUnwrap(air.apparent(t)), view.apparentOf(t), accuracy: 2e-4, "apparent at \(t)")
+        }
+        XCTAssertNil(air.apparent(12))
+        let entry = try XCTUnwrap(SunriseVantage.entry(vantage, .sunrise, azDeg: 116))
+        XCTAssertEqual(try XCTUnwrap(air.elevation(of: entry)), view.elevationOf(entry.heightM!, entry.distanceKm! * 1000), accuracy: 1e-12)
+        XCTAssertNil(air.elevation(of: try XCTUnwrap(SunriseVantage.entry(vantage, .sunrise, azDeg: 70))), "only around the sunrise")
+
+        // the disc: seen in that air, lowered by the ridge's elevation in it less its drawn (standard-air) angle
+        let ms = StarNightfall.morningSunAt(plain, vantage.lat, vantage.lon, 1.2)
+        let at = Date(timeIntervalSince1970: ms / 1000)
+        let sun = NetzScene.sun(at: at, lat: vantage.lat, lon: vantage.lon)
+        let pv = PanoramaView(lat: vantage.lat, lon: vantage.lon, eyeM: vantage.height, headingDeg: sun.az, centreAltDeg: 0,
+                              horizonFraction: 0.82, hFovDeg: 4, width: 40, height: 120)
+        let pano = try await XCTUnwrapAsync(await PanoramaRenderer.render(SyntheticTiles(lat: vantage.lat, lon: vantage.lon) { _ in 700 }, pv))
+        let disc = try XCTUnwrap(NetzScene.sunDisc(at: at, in: pano, vantage: vantage, air: air))
+        let e = try XCTUnwrap(SunriseVantage.entryAny(vantage, azDeg: sun.az))
+        let offset = air.elevation(of: e)! - SunriseVantage.elevationAngle(observerM: vantage.height, heightM: e.heightM!, distM: e.distanceKm! * 1000)
+        let r = SkyColors.sunRadiusDeg
+        let centre = (air.apparent(sun.alt + r)! + air.apparent(sun.alt - r)!) / 2 - offset
+        XCTAssertEqual(disc.y, try XCTUnwrap(pv.project(azDeg: sun.az, altDeg: centre)).y, accuracy: 1e-6)
+        XCTAssertLessThan(abs(offset), 0.2, "the calendar's air and standard air differ by little over a ridge 1 km out")
+    }
 }
 
 /// XCTUnwrap for an async-produced optional.
