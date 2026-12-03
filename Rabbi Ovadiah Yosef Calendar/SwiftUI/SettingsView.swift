@@ -40,6 +40,8 @@ struct SettingsView: View {
     // The effective elevation setting; the user's own choice is kept apart from it (see ElevationSetting)
     @AppStorage(ElevationSetting.effectiveKey, store: defaults) private var useElevation: Bool = false
     @State private var hasElevationChoice = defaults.useElevationUserChoice != nil
+    /// Whether the place shown has a base level (from the weather / terrain data loaded; see ElevationSetting).
+    @State private var baseLevelAvailable = ElevationSetting.isBaseLevelAvailable()
 
     @State private var showSecondsAlert = false
     @State private var showHaskamotAlert = false
@@ -61,7 +63,7 @@ struct SettingsView: View {
                     Label("Weather", systemImage: "cloud.sun")
                 }
                 .onChange(of: useRefractionData) { _ in
-                    NotificationManager.instance.initializeLocationObjectsAndSetNotifications() // the switches move the zmanim the notifications use
+                    dataSwitchChanged()
                 }
             } header: {
                 Text("Weather, Terrain & Haze").textCase(nil)
@@ -73,7 +75,7 @@ struct SettingsView: View {
                     Label("Terrain (visible sunrise)", systemImage: "sunrise")
                 }
                 .onChange(of: useTerrainData) { _ in
-                    NotificationManager.instance.initializeLocationObjectsAndSetNotifications() // the switches move the zmanim the notifications use
+                    dataSwitchChanged()
                 }
             } footer: {
                 Text("Compute the visible sunrise over the terrain around you (the ROYZmanim refraction server). Off: the sea-level sunrise.")
@@ -83,7 +85,7 @@ struct SettingsView: View {
                     Label("Haze for Shabbat Ends", systemImage: "sun.haze")
                 }
                 .onChange(of: useHazeTzet) { _ in
-                    NotificationManager.instance.initializeLocationObjectsAndSetNotifications() // the switches move the zmanim the notifications use
+                    dataSwitchChanged()
                 }
             } footer: {
                 Text("Move the time Shabbat ends by degrees (Luach Amudei Horaah) by the haze of the evening: later on hazy evenings, earlier on clear ones, by at most 15 minutes. Haze data by Open-Meteo.com.")
@@ -105,6 +107,11 @@ struct SettingsView: View {
                 Text("By default, elevation is on wherever the base level (the height of the land the horizon lies on) can be loaded; otherwise it is on in Israel and off outside it. Your own choice is always kept, even in Israel.")
                     + Text(" ")
                     + (hasElevationChoice ? Text("You chose this setting.") : Text("Now following the default."))
+                    + Text(" ")
+                    + (baseLevelAvailable ? Text("A base level was found for this place.") : Text("No base level was found for this place (yet)."))
+            }
+            .onAppear {
+                baseLevelAvailable = ElevationSetting.isBaseLevelAvailable()
             }
             Section {
                 NavigationLink {
@@ -245,7 +252,17 @@ struct SettingsView: View {
         hasElevationChoice = Self.defaults.useElevationUserChoice != nil
         useElevation = Self.defaults.bool(forKey: ElevationSetting.effectiveKey)
         GlobalStruct.useElevation = useElevation
+        baseLevelAvailable = ElevationSetting.isBaseLevelAvailable()
         NotificationManager.instance.initializeLocationObjectsAndSetNotifications()
+        ROYZmanim.dataSettingsChanged() // the zmanim screen makes a new calendar with the new setting
+    }
+
+    /// After the user turns weather, terrain or haze on or off: the zmanim screen loads the data now in use (or drops it) and
+    /// then refreshes the list, the widgets, the notifications and the watch.
+    private func dataSwitchChanged() {
+        NotificationManager.instance.initializeLocationObjectsAndSetNotifications() // the switches move the zmanim the notifications use
+        ROYZmanim.dataSettingsChanged()
+        baseLevelAvailable = ElevationSetting.isBaseLevelAvailable()
     }
 
     private func sendEmail() {
