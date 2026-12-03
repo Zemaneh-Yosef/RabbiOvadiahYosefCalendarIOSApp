@@ -7,7 +7,9 @@
 
 import SwiftUI
 import KosherSwift
+import ROYZmanimKit
 import WatchConnectivity
+import WidgetKit
 import SunCalc
 import CoreLocation
 import ActivityKit
@@ -33,7 +35,6 @@ struct ZmanimView: View {
     @State var timerForShabbatMode: Publishers.Autoconnect<Timer.TimerPublisher> = .init(upstream: .init(interval: .greatestFiniteMagnitude, runLoop: .current, mode: .default))
     @State var timerForNextZman: Timer?
     var shouldAddMisheyakirZman = false
-    @State var askedToUpdateTablesAlready = false
     @StateObject private var sessionManager = WCSessionManager.shared
     @State var useSimpleList = false
     @State var useWeeklyView = false
@@ -49,8 +50,6 @@ struct ZmanimView: View {
     @State var showLocationServicesDisabledAlert = false
     @State var showInIsraelAlert = false
     @State var showOutOfIsraelAlert = false
-    @State var showTablesNeedToBeUpdatedAlert = false
-    @State var showChaitablesErrorAlert = false
     @State var showAppUpdateAlert = false
     @State var appStoreURL: String? = nil
     @State var showShareSheet = false
@@ -60,6 +59,17 @@ struct ZmanimView: View {
     @State var isFirstTimeForShabbatBanner = true
     @State private var zmanInfoRequest: ZmanInfoRequest? = nil
     @State private var pendingZmanInfoAction: ZmanEntryInfoView.Action? = nil
+    /// The weather / terrain / haze data (ROYZmanim): what the list header says while it loads, and whether with a spinner.
+    @State private var dataStatus: String? = nil
+    @State private var dataStatusIsLoading = false
+    /// The shown day's visible sunrise is being computed with newly loaded data.
+    @State private var calculatingVisibleSunrise = false
+    /// The load running now (place and settings), so the same load isn't started twice.
+    @State private var dataLoadKey: String? = nil
+    /// The data the list, the widgets, the notifications and the watch were last refreshed for.
+    @State private var lastLoadedContext: ObjectIdentifier? = nil
+    /// The last failed load the user was told about (epoch ms), so each failure is told once.
+    @State private var lastFailureShown: Double? = nil
     let hebrewDays = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"]
     let englishDaysFull = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
     let englishDays = ["Sun", "Mon", "Tues", "Wed", "Thu", "Fri", "Sat"]
@@ -600,12 +610,119 @@ struct ZmanimView: View {
 //        return false
 //    }
     
-    func recreateZmanimCalendar() {
-        zmanimCalendar.geoLocation = GeoLocation(locationName: locationName, latitude: lat, longitude: long, elevation: elevation, timeZone: timezone.corrected())
-        zmanimCalendar.astronomicalCalculator = SPACalculator()
-        zmanimCalendar.useElevation = GlobalStruct.useElevation
-        zmanimCalendar.useAstronomicalChatzos = false
-        GlobalStruct.geoLocation = zmanimCalendar.geoLocation
+    /// A new calendar for the place and the current settings (ROYZmanim: the data in memory or stored, no network), on the
+    /// date shown, then loads newer data in the background (loadZmanimData) unless `loadData` is false.
+    func recreateZmanimCalendar(loadData: Bool = true) {
+        let geoLocation = GeoLocation(locationName: locationName, latitude: lat, longitude: long, elevation: elevation, timeZone: timezone.corrected())
+        let calendar = ROYZmanim.calendar(geoLocation: geoLocation, defaults: defaults)
+        calendar.localDate = zmanimCalendar.localDate // keep the date shown
+        zmanimCalendar = calendar
+        GlobalStruct.geoLocation = geoLocation
+        ROYZmanim.currentGeoLocation = geoLocation
+        // the calendar decides elevation (the user's choice, else the base level, else Israel); show what it decided
+        GlobalStruct.useElevation = calendar.resolvedUseElevation
+        useElevation = GlobalStruct.useElevation
+        if loadData {
+            loadZmanimData()
+        }
+    }
+
+    /// The key of a load: the place and every setting the data depend on.
+    private func loadKey(for geoLocation: GeoLocation) -> String {
+        "\(geoLocation.getLatitude()),\(geoLocation.getLongitude())|\(ROYZmanim.settings(defaults: defaults).hashValue)"
+    }
+
+    /// Loads the place's weather, terrain and haze data in the background (the stored data while current, else the network),
+    /// then computes the shown day's visible sunrise, redraws the list and refreshes the widgets, the notifications and the
+    /// watch, and computes the next week ahead. Cheap when the data in memory is current.
+    func loadZmanimData(force: Bool = false) {
+        guard lat != 0 || long != 0 else { return } // no place yet
+        let geoLocation = zmanimCalendar.geoLocation
+        let key = loadKey(for: geoLocation)
+        if !force && dataLoadKey == key {
+            return // already loading this
+        }
+        dataLoadKey = key
+        let defaults = self.defaults
+        let shownDate = zmanimCalendar.workingDate
+        Task { @MainActor in
+            await ROYZmanim.load(geoLocation: geoLocation, defaults: defaults, force: force)
+            // the shown day's visible sunrise, off the main thread (tens of milliseconds of ray tracing)
+            if !ROYZmanim.calendar(geoLocation: geoLocation, date: shownDate, defaults: defaults).hasVisibleSunrise {
+                calculatingVisibleSunrise = true
+                refreshDataStatus()
+                await ROYZmanim.prefetch(geoLocation: geoLocation, from: shownDate, days: 1, defaults: defaults)
+                calculatingVisibleSunrise = false
+            }
+            if dataLoadKey == key {
+                dataLoadKey = nil
+            }
+            guard key == loadKey(for: zmanimCalendar.geoLocation) else {
+                refreshDataStatus()
+                return // the place or the settings changed meanwhile: that load shows its own
+            }
+            zmanimDataDidLoad()
+            await ROYZmanim.prefetch(geoLocation: geoLocation, days: 7, defaults: defaults) // the week ahead (widgets, notifications)
+        }
+    }
+
+    /// After a load: when the data are new, the elevation default (it may depend on the base level that just loaded), the
+    /// list, the widgets, the notifications and the watch follow them.
+    private func zmanimDataDidLoad() {
+        let calendar = ROYZmanim.calendar(geoLocation: zmanimCalendar.geoLocation, defaults: defaults)
+        let context = ObjectIdentifier(calendar.context)
+        if let failedAt = ROYZmanim.lastFailure(geoLocation: zmanimCalendar.geoLocation), failedAt != lastFailureShown,
+           Date().timeIntervalSince1970 * 1000 - failedAt < 60_000, !shabbatMode {
+            // once: the download failed, and the times shown are from the saved data (Android's refraction_update_failed)
+            lastFailureShown = failedAt
+            dataStatus = ROYZmanim.updateFailedText
+            dataStatusIsLoading = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
+                if dataStatus == ROYZmanim.updateFailedText && !dataStatusIsLoading {
+                    dataStatus = nil
+                    refreshDataStatus()
+                }
+            }
+        } else {
+            refreshDataStatus()
+        }
+        guard context != lastLoadedContext else { return }
+        lastLoadedContext = context
+        let usedElevation = defaults.bool(forKey: ElevationSetting.effectiveKey)
+        if defaults.applyUseElevationDefault() != usedElevation {
+            resolveElevation() // the elevation default changed (a base level was found): look up or drop the height
+        }
+        recreateZmanimCalendar(loadData: false)
+        syncCalendarDates()
+        setNextUpcomingZman()
+        updateZmanimList()
+        WidgetCenter.shared.reloadAllTimelines()
+        NotificationManager.instance.initializeLocationObjectsAndSetNotifications()
+        let locationName = self.locationName
+        WatchZmanimSync.refresh(geoLocation: zmanimCalendar.geoLocation, defaults: defaults) {
+            sessionManager.sendSettings(locationName: locationName)
+        }
+    }
+
+    /// The list header's status line from the data's state: downloading, computing the visible sunrise, or nothing.
+    func refreshDataStatus() {
+        guard (lat != 0 || long != 0) && !shabbatMode else {
+            dataStatus = nil
+            dataStatusIsLoading = false
+            return
+        }
+        if let text = ROYZmanim.statusText(geoLocation: zmanimCalendar.geoLocation, defaults: defaults) {
+            dataStatus = text
+            dataStatusIsLoading = true
+        } else if calculatingVisibleSunrise {
+            dataStatus = ROYZmanim.calculatingSunriseText
+            dataStatusIsLoading = true
+        } else if dataStatus == ROYZmanim.updateFailedText && !dataStatusIsLoading {
+            return // the failure message stays up for its few seconds
+        } else {
+            dataStatus = nil
+            dataStatusIsLoading = false
+        }
     }
     
     func setNextUpcomingZman() {
@@ -762,7 +879,7 @@ struct ZmanimView: View {
                     forceUpdate += 1
                     NotificationManager.instance.requestAuthorization()
                     NotificationManager.instance.initializeLocationObjectsAndSetNotifications()
-                    sessionManager.sendSettings(locationName: self.locationName, jewishYear: jewishCalendar.getJewishYear())
+                    sessionManager.sendSettings(locationName: self.locationName)
                 }
             } else {
                 print("location is nil. Try again later if we do not have a location name")
@@ -868,7 +985,7 @@ struct ZmanimView: View {
             self.syncCalendarDates()
             self.setNextUpcomingZman()
             self.updateZmanimList()
-            self.sessionManager.sendSettings(locationName: self.locationName, jewishYear: self.jewishCalendar.getJewishYear())
+            self.sessionManager.sendSettings(locationName: self.locationName)
         }
     }
     
@@ -921,7 +1038,7 @@ struct ZmanimView: View {
         updateZmanimList()
         NotificationManager.instance.requestAuthorization()
         NotificationManager.instance.initializeLocationObjectsAndSetNotifications()
-        sessionManager.sendSettings(locationName: locationName, jewishYear: jewishCalendar.getJewishYear())
+        sessionManager.sendSettings(locationName: locationName)
     }
     
     func syncOldDefaults() {
@@ -1056,22 +1173,6 @@ struct ZmanimView: View {
         }
     }
     
-    func checkIfTablesNeedToBeUpdated() {
-        if defaults.object(forKey: "chaitablesLink" + locationName) == nil || askedToUpdateTablesAlready {
-            return
-        }
-        let chaitables = ChaiTables(locationName: locationName, jewishCalendar: jewishCalendar, defaults: defaults)
-        if chaitables.getVisibleSurise(forDate: userChosenDate) == nil && chaitables.useVisibleSunrise {
-            if chaitables.chaitableVisibleSunrise == "" {
-                showTablesNeedToBeUpdatedAlert = true
-                askedToUpdateTablesAlready = true
-            } else {// There is an issue, because there is something in the string that is not formatting properly
-                print(chaitables.chaitableVisibleSunrise)
-                showChaitablesErrorAlert = true
-            }
-        }
-    }
-    
     func ZmanimMenu() -> some View {
         Menu {
             Button(action: {
@@ -1121,7 +1222,7 @@ struct ZmanimView: View {
 //            }
             Button(action: {
                 useElevation.toggle()
-                defaults.set(useElevation, forKey: "useElevation")
+                defaults.setUseElevationByUser(useElevation)
                 GlobalStruct.useElevation = useElevation
                 resolveElevation()
                 recreateZmanimCalendar()
@@ -1181,20 +1282,6 @@ struct ZmanimView: View {
         let result = view.overlay {
             ZStack {
                 ZStack { }
-                    .alert("Visible Sunrise Data Error", isPresented: $showChaitablesErrorAlert) {
-                        Button("Do not use visible sunrise for this location") {
-                            // Despite its name, this setting means "use visible sunrise" (see ChaiTables and AdvancedSetupView), so false turns it off.
-                            // TODO: remove this alert along with ChaiTables when visible sunrise moves to the new source.
-                            defaults.set(false, forKey: "useMishorSunrise".appending(GlobalStruct.geoLocation.locationName))
-                            updateZmanimList()
-                        }
-                        Button("Dismiss".localized(), role: .cancel) {}
-                    } message: {
-                        Text("An error occurred while trying to read the data that was retrieved from chaitables.com for \(locationName) in the year \(jewishCalendar.getJewishYear()). A table was expected but this was found instead:\n\n"
-                            .appending(ChaiTables(locationName: locationName, jewishCalendar: jewishCalendar, defaults: defaults).chaitableVisibleSunrise
-                                .appending("\n\nPlease try to download the table again, or choose to not use visible sunrise for this location.")))
-                    }
-                ZStack { }
                     .alert("Location Issues".localized(), isPresented: $showLocationServicesDisabledAlert) {
                         Button("Search For A Place".localized()) {
                             GetUserLocationView.loneView = true
@@ -1206,31 +1293,15 @@ struct ZmanimView: View {
                         Text("The application is having issues requesting your device's location. Location Services might be disabled or parental controls may be restricting the application. If you would like to use a zipcode/address instead, choose the \"Search For A Place\" option.".localized())
                     }
                 ZStack { }
-                    .alert("Chaitables out of date".localized(), isPresented: $showTablesNeedToBeUpdatedAlert) {
-                        Button("Yes".localized()) {
-                            let oldLink = self.defaults.string(forKey: "chaitablesLink" + self.locationName)
-                            let hebrewYear = String(self.jewishCalendar.getJewishYear())
-                            let pattern = "&cgi_yrheb=\\d{4}"
-                            let newLink = oldLink?.replacingOccurrences(of: pattern, with: "&cgi_yrheb=" + hebrewYear, options: .regularExpression)
-                            let scraper = ChaiTablesScraper(link: newLink ?? "", locationName: self.locationName, jewishYear: self.jewishCalendar.getJewishYear(), defaults: self.defaults)
-                            scraper.scrape {
-                                self.updateZmanimList()
-                            }
-                        }
-                        Button("No".localized()) {}
-                    } message: {
-                        Text("The current hebrew year is out of scope for the visible sunrise times that were downloaded from Chaitables. Would you like to download the tables for this hebrew year?".localized())
-                    }
-                ZStack { }
                     .alert("Are you in Israel now?".localized(), isPresented: $showInIsraelAlert) {
                         Button("Yes".localized()) {
                             self.defaults.set(true, forKey: "inIsrael")
                             self.defaults.set(false, forKey: "LuachAmudeiHoraah")
-                            self.defaults.set(true, forKey: "useElevation")
+                            let useElevation = self.defaults.applyUseElevationDefault(inIsrael: true) // a choice the user made themselves is kept
                             self.jewishCalendar.inIsrael = true
                             GlobalStruct.jewishCalendar.inIsrael = self.jewishCalendar.inIsrael
-                            GlobalStruct.useElevation = true
-                            self.useElevation = true
+                            GlobalStruct.useElevation = useElevation
+                            self.useElevation = useElevation
                             self.resolveElevation()
                             self.recreateZmanimCalendar()
                             self.updateZmanimList()
@@ -1249,9 +1320,9 @@ struct ZmanimView: View {
                             self.jewishCalendar.inIsrael = false
                             GlobalStruct.jewishCalendar.inIsrael = false
                             self.defaults.set(true, forKey: "LuachAmudeiHoraah")
-                            self.defaults.set(false, forKey: "useElevation")
-                            GlobalStruct.useElevation = false
-                            self.useElevation = false
+                            let useElevation = self.defaults.applyUseElevationDefault(inIsrael: false) // a choice the user made themselves is kept
+                            GlobalStruct.useElevation = useElevation
+                            self.useElevation = useElevation
                             self.resolveElevation()
                             self.recreateZmanimCalendar()
                             self.updateZmanimList()
@@ -1309,7 +1380,6 @@ struct ZmanimView: View {
                                     }
                                     syncCalendarDates()
                                     updateZmanimList()
-                                    checkIfTablesNeedToBeUpdated()
                                 }
                             HStack {
                                 Button {
@@ -1345,7 +1415,6 @@ struct ZmanimView: View {
                                     }
                                     syncCalendarDates()
                                     updateZmanimList()
-                                    checkIfTablesNeedToBeUpdated()
                                 }
                             HStack {
                                 Button {
@@ -1969,8 +2038,6 @@ struct ZmanimView: View {
         guard let action = pendingZmanInfoAction else { return }
         pendingZmanInfoAction = nil
         switch action {
-        case .setupVisibleSunrise:
-            nextView = .setupVisibleSunrise
         case .setupElevation:
             nextView = .setupElevation
         case .showFullText(let prayer):
@@ -2002,6 +2069,23 @@ struct ZmanimView: View {
                                 .onTapGesture {
                                     showLocationInfoAlert.toggle()
                                 }
+                            
+                            if let dataStatus {// the weather / terrain / haze data loading (Android's refraction status banner)
+                                HStack(spacing: 6) {
+                                    if dataStatusIsLoading {
+                                        ProgressView()
+                                            .controlSize(.small)
+                                    }
+                                    Text(dataStatus)
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                        .multilineTextAlignment(.center)
+                                        .lineLimit(2)
+                                        .minimumScaleFactor(0.8)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .center)
+                                .transition(.opacity)
+                            }
                             
                             VStack {// Dates and weekday
                                 Text(getWeekdayAsString())
@@ -2608,7 +2692,6 @@ struct ZmanimView: View {
         GlobalStruct.userChosenDate = userChosenDate
         syncCalendarDates()
         updateZmanimList()
-        checkIfTablesNeedToBeUpdated()
         scrollToTop.toggle()
     }
     
@@ -2684,6 +2767,15 @@ struct ZmanimView: View {
                     .environment(\.isEnabled, true)
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: ROYZmanim.statusDidChange)) { _ in
+            refreshDataStatus()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ROYZmanim.dataSettingsDidChange)) { _ in
+            // a weather / terrain / haze switch or the elevation setting changed in Settings
+            recreateZmanimCalendar()
+            setNextUpcomingZman()
+            updateZmanimList()
+        }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("elevation"))) { notification in
             if let value = notification.object as? String,
                let doubleValue = Double(value) {
@@ -2707,6 +2799,8 @@ struct ZmanimView: View {
                 }
                 defaults.set(true, forKey: "massUpdateCheck")// do not check again
             }
+            defaults.removeChaiTablesLeftovers() // visible sunrise no longer comes from downloaded ChaiTables
+            defaults.migrateUseElevationUserChoiceIfNeeded() // after massUpdateCheck, which also wrote the default
             GlobalStruct.useElevation = defaults.bool(forKey: "useElevation")
             useElevation = GlobalStruct.useElevation
             CheckUpdate.shared.showUpdate(withConfirmation: true, isForSwiftUI: true) { needsUpdate, appURL in
@@ -2776,7 +2870,6 @@ struct ZmanimView: View {
             }
             defaults.set(locationName, forKey: "lastKnownLocation")
             checkIfUserIsInIsrael()
-            checkIfTablesNeedToBeUpdated()
             createBackgroundThreadForNextUpcomingZman()
             refreshIfUserWasAway()
         }
@@ -2787,6 +2880,7 @@ struct ZmanimView: View {
             switch newPhase {
             case .active:
                 refreshIfUserWasAway() // coming back to the app, like Android's onResume
+                loadZmanimData() // newer weather may be out (nothing happens while the data in memory is current)
                 if #available(iOS 16.2, *) {
                     ZmanEntryInfoView.endPassedLiveActivities()
                 }
@@ -2815,8 +2909,6 @@ struct ZmanimView: View {
                     GetUserLocationView().applyToolbarHidden()
                 case .settings:
                     SettingsView().applyToolbarHidden()
-                case .setupVisibleSunrise:
-                    ChaitablesSetup().applyToolbarHidden()
                 case .siddur:
                     UIKitSiddurControllerView().applyToolbarHidden() // Temp
                 default:
@@ -2842,7 +2934,6 @@ extension View {
 }
 
 public enum NextView {
-    case setupVisibleSunrise
     case netz
     case molad
     case jerDirection

@@ -7,45 +7,52 @@
 
 import Foundation
 import KosherSwift
+import ROYZmanimKit
 
 class ZmanimFactory {
     
-    public static func addZmanim(list:Array<ZmanListEntry>, defaults: UserDefaults, zmanimCalendar: ComprehensiveZmanimCalendar, jewishCalendar: JewishCalendar, add66Misheyakir: Bool = false, isForWeeklyZmanim: Bool = false) -> Array<ZmanListEntry> {
+    /// The day's zmanim rows. With a ROYZmanimCalendar (ROYZmanim.calendar) the rows follow the website (the maintainers'
+    /// choice), except Tzeit L'Chumra / fast ends (20 seasonal minutes in Ohr HaChaim mode) and Rabbeinu Tam, which stay the
+    /// app's own; with any other calendar, the app's earlier calculations.
+    /// - timeSource: where each weather-dependent time comes from (default: computed here, or on the watch the phone's
+    ///   synced table for this place and date); the phone passes a recording one to build the watch's table.
+    public static func addZmanim(list:Array<ZmanListEntry>, defaults: UserDefaults, zmanimCalendar: ComprehensiveZmanimCalendar, jewishCalendar: JewishCalendar, add66Misheyakir: Bool = false, isForWeeklyZmanim: Bool = false, timeSource: ZmanimTimeSource? = nil) -> Array<ZmanListEntry> {
         let useAHZmanim = defaults.bool(forKey: "LuachAmudeiHoraah")
+        let times = timeSource ?? ZmanimTimeSource.forList(zmanimCalendar, defaults: defaults)
+        let isROYCalendar = zmanimCalendar is ROYZmanimCalendar
         var temp = list
         let zmanimNames = ZmanimTimeNames(defaults: defaults)
+        let alot = times.time("alot") { useAHZmanim ? zmanimCalendar.getAlosAmudeiHoraah() : zmanimCalendar.getAlos72Zmanis() }
         if jewishCalendar.isRegularTaanis() && jewishCalendar.getYomTovIndex() != JewishCalendar.TISHA_BEAV {
             temp.append(ZmanListEntry(title: zmanimNames.getTaanitString() + zmanimNames.getStartsString(),
-                                      zman: useAHZmanim ? zmanimCalendar.getAlosAmudeiHoraah() : zmanimCalendar.getAlos72Zmanis(),
+                                      zman: alot,
                                       type: .fastStartsNonTishaBavZman,
                                       secondTreatment: .roundEarlier))
         }
         temp.append(ZmanListEntry(title: zmanimNames.getAlotString(),
                                   desc: "Alot Hashachar",
-                                  zman: useAHZmanim ? zmanimCalendar.getAlosAmudeiHoraah() : zmanimCalendar.getAlos72Zmanis(),
+                                  zman: alot,
                                   type: .alotHashacharZman,
                                   secondTreatment: .roundEarlier))
         temp.append(ZmanListEntry(title: zmanimNames.getTalitTefilinString(),
                                   desc: "Talit And Tefilin",
-                                  zman: useAHZmanim ? zmanimCalendar.getMisheyakir60AmudeiHoraah() : zmanimCalendar.getMisheyakir60MinutesZmanis(),
+                                  zman: times.time("misheyakir60") { useAHZmanim ? zmanimCalendar.getMisheyakir60AmudeiHoraah() : zmanimCalendar.getMisheyakir60MinutesZmanis() },
                                   type: .misheyakir60Zman,
                                   secondTreatment: .roundLater))
         if add66Misheyakir {
             temp.append(ZmanListEntry(title: zmanimNames.getTalitTefilinString().appending(" (66)"),
-                                      zman: useAHZmanim ? zmanimCalendar.getMisheyakir66AmudeiHoraah() : zmanimCalendar.getMisheyakir66MinutesZmanis(),
+                                      zman: times.time("misheyakir66") { useAHZmanim ? zmanimCalendar.getMisheyakir66AmudeiHoraah() : zmanimCalendar.getMisheyakir66MinutesZmanis() },
                                       type: .misheyakir66Zman,
                                       secondTreatment: .roundLater))
         }
         if defaults.bool(forKey: "ShowElevatedSunrise") {
             temp.append(ZmanListEntry(title: "\(zmanimNames.getHaNetzString()) \(zmanimNames.getElevatedString())",
-                                      zman: zmanimCalendar.getSunrise(),
+                                      zman: times.time("elevatedSunrise") { zmanimCalendar.getSunrise() },
                                       type: .hanetzZman,
                                       secondTreatment: .roundLater))
         }
-        let chaitables = ChaiTables(locationName: zmanimCalendar.geoLocation.locationName,
-                                    jewishCalendar: jewishCalendar,
-                                    defaults: defaults)
-        let visibleSurise = chaitables.getVisibleSurise(forDate: zmanimCalendar.workingDate)
+        // the sunrise seen over the terrain (ROYZmanimCalendar.getNetz), when there is one; see ZmanimDataSettings.swift
+        let visibleSurise = times.time("visibleNetz") { VisibleSunrise.time(for: zmanimCalendar, defaults: defaults) }
         if visibleSurise != nil {
             temp.append(ZmanListEntry(title: zmanimNames.getHaNetzString(),
                                       desc: "Sunrise",
@@ -54,84 +61,92 @@ class ZmanimFactory {
                                       secondTreatment: .alwaysDisplay,
                                       isVisibleSunriseZman: true))
         } else {
+            // without one: the website's fallback (the later of the sea-level and the listed sunrise), labelled mishor as before
             temp.append(ZmanListEntry(title: "\(zmanimNames.getHaNetzString()) (\(zmanimNames.getMishorString()))",
                                       desc: "Sunrise",
-                                      zman: zmanimCalendar.getSeaLevelSunrise(),
+                                      zman: times.time("netz") {
+                                          if let calendar = zmanimCalendar as? ROYZmanimCalendar {
+                                              return calendar.getNetz()?.time
+                                          }
+                                          return zmanimCalendar.getSeaLevelSunrise()
+                                      },
                                       type: .hanetzZman,
                                       secondTreatment: .roundLater))
         }
         if visibleSurise != nil && defaults.bool(forKey: "alwaysShowMishorSunrise") {
             temp.append(ZmanListEntry(title: "\(zmanimNames.getHaNetzString()) (\(zmanimNames.getMishorString()))",
-                                      zman: zmanimCalendar.getSeaLevelSunrise(),
+                                      zman: times.time("seaLevelSunrise") { zmanimCalendar.getSeaLevelSunrise() },
                                       type: .hanetzZman,
                                       secondTreatment: .roundLater))
         }
         temp.append(ZmanListEntry(title: zmanimNames.getShmaMgaString(),
                                   desc: "Sof Zman Shma MGA", 
-                                  zman: useAHZmanim ? zmanimCalendar.getSofZmanShmaMGA72MinutesZmanisAmudeiHoraah() : zmanimCalendar.getSofZmanShmaMGA72MinutesZmanis(),
+                                  zman: times.time("shmaMGA") { useAHZmanim ? zmanimCalendar.getSofZmanShmaMGA72MinutesZmanisAmudeiHoraah() : zmanimCalendar.getSofZmanShmaMGA72MinutesZmanis() },
                                   type: .sofZmanShmaMGAZman,
                                   secondTreatment: .roundEarlier))
         if (jewishCalendar.isBirkasHachamah()) {
             temp.append(ZmanListEntry(title: zmanimNames.getBirkatHachamaString(),
-                                      zman: zmanimCalendar.getSofZmanShmaGRA(),
+                                      zman: times.time("shmaGRA") { zmanimCalendar.getSofZmanShmaGRA() },
                                       type: .birkatHachmahZman,
                                       isNoteworthyZman: true,
                                       secondTreatment: .roundEarlier))
         }
         temp.append(ZmanListEntry(title: zmanimNames.getShmaGraString(),
                                   desc: "Sof Zman Shma GRA",
-                                  zman: zmanimCalendar.getSofZmanShmaGRA(),
+                                  zman: times.time("shmaGRA") { zmanimCalendar.getSofZmanShmaGRA() },
                                   type: .sofZmanShmaGRAZman,
                                   secondTreatment: .roundEarlier))
         if jewishCalendar.getYomTovIndex() == JewishCalendar.EREV_PESACH {
             temp.append(ZmanListEntry(title: zmanimNames.getAchilatChametzString(),
                                       desc: "Achilat Chametz",
-                                      zman: useAHZmanim ? zmanimCalendar.getSofZmanAchilatChametzAmudeiHoraah() : zmanimCalendar.getSofZmanTfilaMGA72MinutesZmanis(),
+                                      zman: times.time("achilatChametz") { useAHZmanim ? zmanimCalendar.getSofZmanAchilatChametzAmudeiHoraah() : zmanimCalendar.getSofZmanTfilaMGA72MinutesZmanis() },
                                       type: .sofZmanAchilatChametzZman,
                                       isNoteworthyZman: true,
                                       secondTreatment: .roundEarlier))
             temp.append(ZmanListEntry(title: zmanimNames.getBrachotShmaString(),
                                       desc: "Sof Zman Tefila",
-                                      zman: zmanimCalendar.getSofZmanTfilaGRA(),
+                                      zman: times.time("brachotShma") { zmanimCalendar.getSofZmanTfilaGRA() },
                                       type: .sofZmanBerachotShmaZman,
                                       secondTreatment: .roundEarlier))
             temp.append(ZmanListEntry(title: zmanimNames.getBiurChametzString(),
                                       desc: "Biur Chametz",
-                                      zman: useAHZmanim ? zmanimCalendar.getSofZmanBiurChametzMGAAmudeiHoraah() : zmanimCalendar.getSofZmanBiurChametzMGA72MinutesZmanis(),
+                                      zman: times.time("biurChametz") { useAHZmanim ? zmanimCalendar.getSofZmanBiurChametzMGAAmudeiHoraah() : zmanimCalendar.getSofZmanBiurChametzMGA72MinutesZmanis() },
                                       type: .sofZmanBiurChametzZman,
                                       isNoteworthyZman: true,
                                       secondTreatment: .roundEarlier))
         } else {
             temp.append(ZmanListEntry(title: zmanimNames.getBrachotShmaString(),
                                       desc: "Sof Zman Tefila",
-                                      zman: zmanimCalendar.getSofZmanTfilaGRA(),
+                                      zman: times.time("brachotShma") { zmanimCalendar.getSofZmanTfilaGRA() },
                                       type: .sofZmanBerachotShmaZman,
                                       secondTreatment: .roundEarlier))
         }
-        zmanimCalendar.useAstronomicalChatzos = false
+        if !isROYCalendar {
+            zmanimCalendar.useAstronomicalChatzos = false // a ROYZmanimCalendar keeps the website's astronomical chatzot
+        }
         temp.append(ZmanListEntry(title: zmanimNames.getChatzotString(),
                                   desc: "Chatzot",
-                                  zman: zmanimCalendar.getChatzot(),
+                                  zman: times.time("chatzot") { zmanimCalendar.getChatzot() },
                                   type: .chatzotZman,
                                   secondTreatment: .roundEarlier))
         temp.append(ZmanListEntry(title: zmanimNames.getMinchaGedolaString(),
                                   desc: "Mincha Gedolah",
-                                  zman: zmanimCalendar.getMinchaGedolaGreaterThan30(),
+                                  zman: times.time("minchaGedola") { zmanimCalendar.getMinchaGedolaGreaterThan30() },
                                   type: .minchaGedolahZman,
                                   secondTreatment: .roundLater))
         temp.append(ZmanListEntry(title: zmanimNames.getMinchaKetanaString(),
                                   desc: "Mincha Ketana",
-                                  zman: zmanimCalendar.getMinchaKetanaGRA(),
+                                  zman: times.time("minchaKetana") { zmanimCalendar.getMinchaKetanaGRA() },
                                   type: .minchaKetanaZman,
                                   secondTreatment: .roundLater))
         temp.append(ZmanListEntry(title: "\(zmanimNames.getPlagHaminchaString()) (\(zmanimNames.getHalachaBerurahString()))",
                                   desc: "Plag HaMincha Halacha Berurah",
-                                  zman: zmanimCalendar.getPlagHaminchaGRA(),
+                                  zman: times.time("plagHB") { zmanimCalendar.getPlagHaminchaGRA() },
                                   type: .plagHaminchaHBZman,
                                   secondTreatment: .roundLater))
         temp.append(ZmanListEntry(title: "\(zmanimNames.getPlagHaminchaString()) (\(zmanimNames.getYalkutYosefString()))",
                                   desc: "Plag HaMincha Yalkut Yosef",
-                                  zman: useAHZmanim ? zmanimCalendar.getPlagHaminchaYalkutYosefAmudeiHoraah() : zmanimCalendar.getPlagHaminchaYalkutYosef(),
+                                  zman: times.time("plagYY") { useAHZmanim ? zmanimCalendar.getPlagHaminchaYalkutYosefAmudeiHoraah() : zmanimCalendar.getPlagHaminchaYalkutYosef() },
                                   type: .plagHaminchaYYZman,
                                   secondTreatment: .roundLater))
         if (jewishCalendar.hasCandleLighting() && !jewishCalendar.isAssurBemelacha()) || jewishCalendar.getDayOfWeek() == 6 {
@@ -139,7 +154,7 @@ class ZmanimFactory {
             zmanimCalendar.candleLightingOffset = Double(offset)
             temp.append(ZmanListEntry(title: "\(zmanimNames.getCandleLightingString()) (\(offset))",
                                       desc: "Candle Lighting",
-                                      zman: zmanimCalendar.getCandleLighting(),
+                                      zman: times.time("candleLighting") { zmanimCalendar.getCandleLightingBasedOnSettings() },
                                       type: .candlelightingZman,
                                       isNoteworthyZman: true,
                                       secondTreatment: .roundEarlier))
@@ -151,6 +166,7 @@ class ZmanimFactory {
                 if !jewishCalendar.isTomorrowShabbosOrYomTov() {// only add if shabbat/chag actually ends
                     if defaults.bool(forKey: "showRegularWhenShabbatChagEnds") {
                         temp = addShabbatEndsZman(list: temp,
+                                                  times: times,
                                                   zmanimCalendar: zmanimCalendar,
                                                   jewishCalendar: jewishCalendar,
                                                   zmanimNames: zmanimNames,
@@ -161,6 +177,7 @@ class ZmanimFactory {
                     }
                     if defaults.bool(forKey: "showRTWhenShabbatChagEnds") {
                         temp = addRTZman(list: temp,
+                                         times: times,
                                          zmanimCalendar: zmanimCalendar,
                                          jewishCalendar: jewishCalendar,
                                          zmanimNames: zmanimNames,
@@ -173,30 +190,34 @@ class ZmanimFactory {
                 zmanimCalendar.workingDate = jewishCalendar.workingDate//go back
             }
         }
+        let sunset = times.time("sunset") { zmanimCalendar.getShkiyaOrSunsetBasedOnElevationSetting() }
         if jewishCalendar.tomorrow().isTishaBav() {
             temp.append(ZmanListEntry(title: zmanimNames.getTaanitString() + zmanimNames.getStartsString(),
-                                      zman: zmanimCalendar.getSunsetBasedOnElevationSetting(),
+                                      zman: sunset,
                                       type: .fastStartsTishaBavZman,
                                       secondTreatment: .roundEarlier))
         }
         temp.append(ZmanListEntry(title: zmanimNames.getSunsetString(),
                                   desc: "Sunset",
-                                  zman: zmanimCalendar.getSunsetBasedOnElevationSetting(),
+                                  zman: sunset,
                                   type: .sunsetZman,
                                   secondTreatment: .roundEarlier))
         temp.append(ZmanListEntry(title: zmanimNames.getTzaitHacochavimString(),
                                   desc: "Tzeit Hacochavim",
-                                  zman: useAHZmanim ? zmanimCalendar.getTzaisAmudeiHoraah() : zmanimCalendar.getTzais13Point5MinutesZmanis(),
+                                  zman: times.time("tzeit") { useAHZmanim ? zmanimCalendar.getTzaisAmudeiHoraah() : zmanimCalendar.getTzais13Point5MinutesZmanis() },
                                   type: .tzetHakokhavimZman,
                                   secondTreatment: .roundLater))
+        // the app's own (not the website's): 20 seasonal minutes in Ohr HaChaim mode
+        let tzeitLChumra = times.time("tzeitLChumra") { useAHZmanim ? zmanimCalendar.getTzaisAmudeiHoraahLChumra() : zmanimCalendar.getTzeit20MinutesZmanit() }
         temp.append(ZmanListEntry(title: "\(zmanimNames.getTzaitHacochavimString()) \(zmanimNames.getLChumraString())",
                                   desc: "Tzeit Hacochavim (Stringent)",
-                                  zman: useAHZmanim ? zmanimCalendar.getTzaisAmudeiHoraahLChumra() : zmanimCalendar.getTzeit20MinutesZmanit(),
+                                  zman: tzeitLChumra,
                                   type: .tzetHakokhavimLChumraZman,
                                   secondTreatment: .roundLater))
         if (jewishCalendar.hasCandleLighting() && jewishCalendar.isAssurBemelacha()) && jewishCalendar.getDayOfWeek() != 6 {
             if jewishCalendar.getDayOfWeek() == 7 {
                 temp = addShabbatEndsZman(list: temp,
+                                          times: times,
                                           zmanimCalendar: zmanimCalendar,
                                           jewishCalendar: jewishCalendar,
                                           zmanimNames: zmanimNames,
@@ -206,7 +227,7 @@ class ZmanimFactory {
                                           isForTommorow: false)
             } else {// just yom tov
                 temp.append(ZmanListEntry(title: zmanimNames.getCandleLightingString(),
-                                          zman: useAHZmanim ? zmanimCalendar.getTzaisAmudeiHoraahLChumra() : zmanimCalendar.getTzeit20MinutesZmanit(),
+                                          zman: tzeitLChumra,
                                           type: .candlelightingZman,
                                           isNoteworthyZman: true,
                                           secondTreatment: .roundLater))
@@ -215,13 +236,14 @@ class ZmanimFactory {
         if jewishCalendar.isRegularTaanis() {
             temp.append(ZmanListEntry(title: zmanimNames.getTzaitString() + zmanimNames.getTaanitString() + zmanimNames.getEndsString(),
                                       desc: "Fast Ends",
-                                      zman: useAHZmanim ? zmanimCalendar.getTzaisAmudeiHoraahLChumra() : zmanimCalendar.getTzeit20MinutesZmanit(),
+                                      zman: tzeitLChumra,
                                       type: .fastEndsZman,
                                       isNoteworthyZman: true,
                                       secondTreatment: .roundLater))
         }
         if jewishCalendar.isAssurBemelacha() && !jewishCalendar.hasCandleLighting() {
             temp = addShabbatEndsZman(list: temp,
+                                      times: times,
                                       zmanimCalendar: zmanimCalendar,
                                       jewishCalendar: jewishCalendar,
                                       zmanimNames: zmanimNames,
@@ -230,6 +252,7 @@ class ZmanimFactory {
                                       isForCandLighting: false,
                                       isForTommorow: false)
             temp = addRTZman(list: temp,
+                             times: times,
                              zmanimCalendar: zmanimCalendar,
                              jewishCalendar: jewishCalendar,
                              zmanimNames: zmanimNames,
@@ -247,6 +270,7 @@ class ZmanimFactory {
             }
         } else if jewishCalendar.getDayOfWeek() == 7 {// always add RT for shabbat
             temp = addRTZman(list: temp,
+                             times: times,
                              zmanimCalendar: zmanimCalendar,
                              jewishCalendar: jewishCalendar,
                              zmanimNames: zmanimNames,
@@ -256,6 +280,7 @@ class ZmanimFactory {
         } else if defaults.bool(forKey: "alwaysShowRT") {
             if !(jewishCalendar.isAssurBemelacha() && !jewishCalendar.hasCandleLighting()) {
                 temp = addRTZman(list: temp,
+                                 times: times,
                                  zmanimCalendar: zmanimCalendar,
                                  jewishCalendar: jewishCalendar,
                                  zmanimNames: zmanimNames,
@@ -266,7 +291,7 @@ class ZmanimFactory {
         }
         temp.append(ZmanListEntry(title: zmanimNames.getChatzotLaylaString(),
                                   desc: "Chatzot Layla",
-                                  zman:zmanimCalendar.getSolarMidnightIfSunTransitNil(),
+                                  zman: times.time("chatzotLayla") { zmanimCalendar.getSolarMidnightIfSunTransitNil() },
                                   type: .chatzotLaylaZman,
                                   secondTreatment: .roundLater))
         return temp
@@ -287,22 +312,25 @@ class ZmanimFactory {
         return inIsrael && offset == 40 ? 30 : offset
     }
     
-    private static func addShabbatEndsZman(list: Array<ZmanListEntry>, zmanimCalendar: ComprehensiveZmanimCalendar, jewishCalendar: JewishCalendar, zmanimNames: ZmanimTimeNames, defaults: UserDefaults, useAHZmanim: Bool, isForCandLighting: Bool, isForTommorow: Bool) -> Array<ZmanListEntry> {
+    /// Shabbat / Chag ends. getTzeitShabbatAmudeiHoraah is the website's (haze-moved) on a ROYZmanimCalendar (Extensions.swift).
+    private static func addShabbatEndsZman(list: Array<ZmanListEntry>, times: ZmanimTimeSource, zmanimCalendar: ComprehensiveZmanimCalendar, jewishCalendar: JewishCalendar, zmanimNames: ZmanimTimeNames, defaults: UserDefaults, useAHZmanim: Bool, isForCandLighting: Bool, isForTommorow: Bool) -> Array<ZmanListEntry> {
         var temp = list
         zmanimCalendar.ateretTorahSunsetOffset = Double(shabbatOffset(defaults: defaults))
-        var endShabbat = ZmanListEntry(title: zmanimNames.getTzaitString() + getShabbatAndOrChag(defaults: defaults, jewishCalendar: jewishCalendar) + zmanimNames.getEndsString(),
-                                       zman: useAHZmanim ? zmanimCalendar.getTzeitShabbatAmudeiHoraah() : zmanimCalendar.getTzaisAteretTorah(),
-                                       type: isForCandLighting ? .candlelightingZman : .shabbatChagEndsZman)
-        
-        if defaults.bool(forKey: "overrideAHEndShabbatTime") {// if user wants to override
-            if defaults.integer(forKey: "endOfShabbatOpinion") == 1 || defaults.object(forKey: "endOfShabbatOpinion") == nil {
-                endShabbat.zman = zmanimCalendar.getTzaisAteretTorah()
-            } else if defaults.integer(forKey: "endOfShabbatOpinion") == 2 {
-                endShabbat.zman = zmanimCalendar.getTzeitShabbatAmudeiHoraah()
-            } else {
-                endShabbat.zman = zmanimCalendar.getTzeitShabbatAmudeiHoraahLesserThan40()
+        let zman = times.time(isForTommorow ? "shabbatEndsTomorrow" : "shabbatEnds") { () -> Date? in
+            if defaults.bool(forKey: "overrideAHEndShabbatTime") {// if user wants to override
+                if defaults.integer(forKey: "endOfShabbatOpinion") == 1 || defaults.object(forKey: "endOfShabbatOpinion") == nil {
+                    return zmanimCalendar.getTzaisAteretTorah()
+                } else if defaults.integer(forKey: "endOfShabbatOpinion") == 2 {
+                    return zmanimCalendar.getTzeitShabbatAmudeiHoraah()
+                } else {
+                    return zmanimCalendar.getTzeitShabbatAmudeiHoraahLesserThan40()
+                }
             }
+            return useAHZmanim ? zmanimCalendar.getTzeitShabbatAmudeiHoraah() : zmanimCalendar.getTzaisAteretTorah()
         }
+        var endShabbat = ZmanListEntry(title: zmanimNames.getTzaitString() + getShabbatAndOrChag(defaults: defaults, jewishCalendar: jewishCalendar) + zmanimNames.getEndsString(),
+                                       zman: zman,
+                                       type: isForCandLighting ? .candlelightingZman : .shabbatChagEndsZman)
         if isForTommorow {
             endShabbat.title += zmanimNames.getMacharString()
         }
@@ -316,15 +344,19 @@ class ZmanimFactory {
         return temp
     }
     
-    private static func addRTZman(list: Array<ZmanListEntry>, zmanimCalendar: ComprehensiveZmanimCalendar, jewishCalendar: JewishCalendar, zmanimNames: ZmanimTimeNames, defaults: UserDefaults, useAHZmanim: Bool, isForTommorow: Bool) -> Array<ZmanListEntry> {
+    /// Rabbeinu Tam: the app's own (72 seasonal minutes in Ohr HaChaim mode), not the website's.
+    private static func addRTZman(list: Array<ZmanListEntry>, times: ZmanimTimeSource, zmanimCalendar: ComprehensiveZmanimCalendar, jewishCalendar: JewishCalendar, zmanimNames: ZmanimTimeNames, defaults: UserDefaults, useAHZmanim: Bool, isForTommorow: Bool) -> Array<ZmanListEntry> {
         var temp = list
+        let suffix = isForTommorow ? "Tomorrow" : ""
         var rt = ZmanListEntry(title: zmanimNames.getRTString(),
-                               zman: useAHZmanim ? zmanimCalendar.getTzais72ZmanisAmudeiHoraahLkulah() : zmanimCalendar.getTzais72Zmanis(),
+                               zman: times.time("rt" + suffix) {
+                                   if defaults.bool(forKey: "overrideRTZman") {
+                                       return zmanimCalendar.getTzais72Zmanis()
+                                   }
+                                   return useAHZmanim ? zmanimCalendar.getTzais72ZmanisAmudeiHoraahLkulah() : zmanimCalendar.getTzais72Zmanis()
+                               },
                                type: .rabbenuTamZman)
-        if defaults.bool(forKey: "overrideRTZman") {
-            rt.zman = zmanimCalendar.getTzais72Zmanis()
-        }
-        rt.title += zmanimNames.getRTType(isFixed: rt.zman == zmanimCalendar.getTzais72Minutes())
+        rt.title += zmanimNames.getRTType(isFixed: rt.zman == times.time("rtFixed" + suffix) { zmanimCalendar.getTzais72Minutes() })
         if isForTommorow {
             rt.title += zmanimNames.getMacharString()
         }

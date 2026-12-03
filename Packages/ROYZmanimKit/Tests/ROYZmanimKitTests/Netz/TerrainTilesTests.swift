@@ -1,0 +1,178 @@
+import XCTest
+@testable import ROYZmanimKit
+
+/// The tile fetcher's rules (the Android app's TerrainTiles, commit d54c282): the server's tiles under the horizon's terrain
+/// version, AWS for what the server will never have (remembered) or hasn't built yet (this render only, marked incomplete),
+/// imagery from EOX, everything cached on disk.
+final class TerrainTilesTests: XCTestCase {
+    /// Answers by URL; records what was asked.
+    final class FakeTransport: HTTPTransport, @unchecked Sendable {
+        private let lock = NSLock()
+        private(set) var asked: [String] = []
+        let answer: @Sendable (String) throws -> HTTPResponse
+        init(_ answer: @escaping @Sendable (String) throws -> HTTPResponse) { self.answer = answer }
+        func get(_ url: String, headers: [String: String], timeout: TimeInterval) async throws -> HTTPResponse {
+            record(url)
+            return try answer(url)
+        }
+        private func record(_ url: String) { lock.lock(); asked.append(url); lock.unlock() }
+        func count(_ part: String) -> Int { lock.lock(); defer { lock.unlock() }; return asked.filter { $0.contains(part) }.count }
+    }
+
+    var dir: URL!
+
+    override func setUpWithError() throws {
+        dir = FileManager.default.temporaryDirectory.appendingPathComponent("netz-tiles-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws { try? FileManager.default.removeItem(at: dir) }
+
+    let k = TileKey(12, 2449, 1666)
+    let server = "https://example.test/selfhost"
+
+    func tiles(_ t: FakeTransport, key: String? = "abc_def", imagery: ImageryDecoder? = nil) -> TerrainTiles {
+        TerrainTiles(cacheDirectory: dir, serverURL: server, terrainKey: key, transport: t, decodeImagery: imagery)
+    }
+
+    static func ok(_ m: Double) -> HTTPResponse { HTTPResponse(status: 200, body: terrariumPNG(m)) }
+    static func notFound(pending: Bool) -> HTTPResponse {
+        HTTPResponse(status: 404, body: Data((pending ? #"{"error":"not built","pending":true}"# : #"{"error":"no data"}"#).utf8))
+    }
+
+    func testServerTileIsVersionedAndCached() async throws {
+        let t = FakeTransport { url in url.contains("/v1/terrain-tiles/") ? Self.ok(812.25) : Self.ok(-5) }
+        let h = try await XCTUnwrapAsync(await tiles(t).heights(k))
+        XCTAssertEqual(TileMath.unpackHeight(h[0]), 812.25)
+        XCTAssertEqual(t.asked, ["\(server)/v1/terrain-tiles/12/2449/1666.png?v=abc_def"])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: dir.appendingPathComponent("netz-tiles/dem-server/v-abc_def/12/2449/1666.png").path))
+
+        // offline next time: from the disk
+        let offline = FakeTransport { _ in throw DataError.offline }
+        let again = try await XCTUnwrapAsync(await tiles(offline).heights(k))
+        XCTAssertEqual(TileMath.unpackHeight(again[0]), 812.25)
+        XCTAssertEqual(offline.asked, [])
+        // unversioned (no horizon): the latest tiles, asked for without ?v=
+        let latest = FakeTransport { _ in Self.ok(1) }
+        _ = await tiles(latest, key: nil).heights(k)
+        XCTAssertEqual(latest.asked, ["\(server)/v1/terrain-tiles/12/2449/1666.png"])
+    }
+
+    func testPendingTileComesFromAwsThisTimeOnly() async throws {
+        let t = FakeTransport { url in url.contains("/v1/terrain-tiles/") ? Self.notFound(pending: true) : Self.ok(-5) }
+        let source = tiles(t)
+        let f = try await XCTUnwrapAsync(await source.prefetch(heights: [k], imagery: []))
+        XCTAssertEqual(TileMath.unpackHeight(f.heights[k]![0]), 0, "AWS's sea bed laid at sea level")
+        XCTAssertFalse(f.complete, "worth redrawing once the server has it")
+        XCTAssertEqual(t.count("s3.amazonaws.com/elevation-tiles-prod/terrarium/12/2449/1666.png"), 1)
+        // asked again next time
+        let next = FakeTransport { _ in Self.ok(700) }
+        let h = try await XCTUnwrapAsync(await tiles(next).heights(k))
+        XCTAssertEqual(TileMath.unpackHeight(h[0]), 700)
+        XCTAssertEqual(next.count("/v1/terrain-tiles/"), 1)
+    }
+
+    func testTileTheServerWillNeverHaveIsRemembered() async throws {
+        let t = FakeTransport { url in url.contains("/v1/terrain-tiles/") ? Self.notFound(pending: false) : Self.ok(42) }
+        let f = try await XCTUnwrapAsync(await tiles(t).prefetch(heights: [k], imagery: []))
+        XCTAssertTrue(f.complete, "the server's answer, not a stand-in")
+        XCTAssertEqual(TileMath.unpackHeight(f.heights[k]![0]), 42)
+        // not asked again (for a week): AWS's cached copy
+        let next = FakeTransport { _ in Self.ok(1) }
+        let h = try await XCTUnwrapAsync(await tiles(next).heights(k))
+        XCTAssertEqual(TileMath.unpackHeight(h[0]), 42)
+        XCTAssertEqual(next.asked, [])
+    }
+
+    func testUnreachableServerIsSkippedAfterThreeFailures() async throws {
+        let keys = (0..<8).map { TileKey(12, 2449 + $0, 1666) }
+        let t = FakeTransport { url in
+            if url.contains("/v1/terrain-tiles/") { throw DataError.offline }
+            return Self.ok(3)
+        }
+        let source = tiles(t)
+        for key in keys { _ = await source.heights(key) }
+        XCTAssertEqual(t.count("/v1/terrain-tiles/"), 3)
+        XCTAssertEqual(t.count("amazonaws"), 8)
+        let f = try await XCTUnwrapAsync(await source.prefetch(heights: keys, imagery: []))
+        XCTAssertFalse(f.complete)
+    }
+
+    func testZoomsTheServerDoesNotServeComeFromAws() async throws {
+        let t = FakeTransport { _ in Self.ok(5) }
+        _ = await tiles(t).heights(TileKey(7, 76, 52))
+        XCTAssertEqual(t.asked, ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/7/76/52.png"])
+    }
+
+    func testOtherTerrainVersionsAreDropped() async throws {
+        let old = dir.appendingPathComponent("netz-tiles/dem-server/v-old/12/1/1.png")
+        let latest = dir.appendingPathComponent("netz-tiles/dem-server/latest/12/1/1.png")
+        for f in [old, latest] {
+            try FileManager.default.createDirectory(at: f.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Self.terrariumPNG(1).write(to: f)
+        }
+        _ = await tiles(FakeTransport { _ in Self.ok(2) }).heights(k)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: old.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: latest.path))
+    }
+
+    func testImageryUrlAndDecoding() async throws {
+        let t = FakeTransport { _ in HTTPResponse(status: 200, body: Data([0xFF, 0xD8])) }
+        let decoder: ImageryDecoder = { _ in [UInt32](repeating: 0xFF336699, count: 65536) }
+        let source = tiles(t, imagery: decoder)
+        let p = try await XCTUnwrapAsync(await source.imagery(TileKey(13, 4898, 3332)))
+        XCTAssertEqual(TileMath.unpackColour(p[0]), TileMath.unpackColour(TileMath.packColours([0xFF336699])[0]))
+        XCTAssertEqual(t.asked, ["https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/13/3332/4898.jpg"])
+        let tooFine = await source.imagery(TileKey(14, 1, 1))
+        XCTAssertNil(tooFine, "no imagery finer than zoom 13")
+        let undecoded = await tiles(t).imagery(TileKey(13, 1, 1))
+        XCTAssertNil(undecoded, "no decoder, no imagery")
+    }
+
+    func testGroundHeightReadsItsPixel() async throws {
+        let t = FakeTransport { _ in Self.ok(754.5) }
+        let g = await tiles(t).groundHeight(lat: 31.778, lon: 35.235)
+        XCTAssertEqual(g, 754.5)
+        XCTAssertEqual(t.asked, ["\(server)/v1/terrain-tiles/14/9795/6665.png?v=abc_def"])
+    }
+
+    // MARK: A Terrarium PNG of one height (RGB, stored deflate blocks)
+
+    static func terrariumPNG(_ m: Double) -> Data {
+        let v = m + 32768
+        let r = UInt8(Int(v / 256)), g = UInt8(Int(v) % 256), b = UInt8(Int(((v - v.rounded(.down)) * 256).rounded(.down)))
+        var raw: [UInt8] = []
+        for _ in 0..<256 { raw.append(0); for _ in 0..<256 { raw += [r, g, b] } }
+        return png(width: 256, height: 256, colourType: 2, raw: raw)
+    }
+
+    static func png(width: Int, height: Int, colourType: UInt8, raw: [UInt8]) -> Data {
+        func be32(_ x: UInt32) -> [UInt8] { [UInt8(x >> 24), UInt8(x >> 16 & 0xFF), UInt8(x >> 8 & 0xFF), UInt8(x & 0xFF)] }
+        func chunk(_ type: String, _ body: [UInt8]) -> [UInt8] {
+            let t = Array(type.utf8)
+            return be32(UInt32(body.count)) + t + body + be32(crc32(t + body))
+        }
+        var z: [UInt8] = [0x78, 0x01]
+        var i = 0
+        repeat {
+            let n = min(65535, raw.count - i)
+            let last: UInt8 = i + n >= raw.count ? 1 : 0
+            z += [last, UInt8(n & 0xFF), UInt8(n >> 8), UInt8(~n & 0xFF), UInt8((~n >> 8) & 0xFF)] + raw[i..<(i + n)]
+            i += n
+        } while i < raw.count
+        var a: UInt32 = 1, b: UInt32 = 0
+        for x in raw { a = (a + UInt32(x)) % 65521; b = (b + a) % 65521 }
+        z += be32(b << 16 | a)
+        let ihdr = be32(UInt32(width)) + be32(UInt32(height)) + [8, colourType, 0, 0, 0]
+        return Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] + chunk("IHDR", ihdr) + chunk("IDAT", z) + chunk("IEND", []))
+    }
+
+    static func crc32(_ bytes: [UInt8]) -> UInt32 {
+        var c: UInt32 = 0xFFFF_FFFF
+        for b in bytes {
+            c ^= UInt32(b)
+            for _ in 0..<8 { c = c & 1 != 0 ? 0xEDB8_8320 ^ (c >> 1) : c >> 1 }
+        }
+        return ~c
+    }
+}

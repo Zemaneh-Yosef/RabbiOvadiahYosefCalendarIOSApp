@@ -1,0 +1,284 @@
+// TerrainTiles.swift — the terrain (Terrarium DEM) and satellite (Sentinel-2 cloudless) tiles a panorama is drawn from,
+// with a cache on disk so a second visit works offline (the Android app's classes/netz/TerrainTiles.kt, commit d54c282).
+//
+// Heights come from the refraction server's /v1/terrain-tiles (the heights its horizons are computed from), asked for and
+// kept under the terrain version of the horizon being drawn, else from the AWS Terrain Tiles; imagery from EOX's
+// Sentinel-2 cloudless mosaic. Decoded tiles are packed in 16 bits (128 KB each): a render holds a few hundred at once.
+
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+#if canImport(ImageIO) && canImport(CoreGraphics)
+import CoreGraphics
+import ImageIO
+#endif
+
+/// The tiles a render asked for (missing ones are absent). `complete`: every height in the server's zooms came from the
+/// server (none from AWS because the server was slow or unreachable), so the picture needs no redraw.
+public struct FetchedTiles: Sendable {
+    public var heights: [TileKey: [UInt16]]
+    public var imagery: [TileKey: [UInt16]]
+    public var complete: Bool
+    public init(heights: [TileKey: [UInt16]], imagery: [TileKey: [UInt16]], complete: Bool = true) {
+        self.heights = heights; self.imagery = imagery; self.complete = complete
+    }
+}
+
+/// Where a panorama's tiles come from (TerrainTiles; tests give their own).
+public protocol PanoramaTileSource: Sendable {
+    /// The tiles, packed (TileMath); nil when cancelled.
+    func prefetch(heights: [TileKey], imagery: [TileKey]) async -> FetchedTiles?
+}
+
+/// Decodes an imagery tile (JPEG) to 256 x 256 opaque 0xAARRGGBB pixels, rows north to south; nil when it can't.
+public typealias ImageryDecoder = @Sendable (Data) -> [UInt32]?
+
+public final class TerrainTiles: PanoramaTileSource, @unchecked Sendable {
+    public static let maxImageryZoom = 13
+    /// The zooms the server's /v1/terrain-tiles serves.
+    static let serverZooms = 8...14
+    static let poolSize = 6
+    static let maxFails = 3
+    static let cacheCapBytes: Int64 = 150 * 1024 * 1024
+    /// How long a tile the server said it will never have is taken from AWS without asking it again.
+    static let noneKeepS: TimeInterval = 7 * 24 * 3600
+    /// A tile the server hasn't built yet can take it well over a normal wait to answer.
+    static let serverTimeoutS: TimeInterval = 20
+    static let awsTimeoutS: TimeInterval = 10
+    static let imageryTimeoutS: TimeInterval = 8
+    static let awsTerrarium = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium"
+    static let imageryURL = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g"
+
+    let root: URL
+    let server: String
+    let terrainKey: String?
+    let transport: HTTPTransport
+    let decodeImagery: ImageryDecoder?
+    let userAgent: String
+    let demServerDir: String
+
+    private let lock = NSLock()
+    private var serverFails = 0
+    private var imageryFails = 0
+    private var substituted = false
+    private var trimmed = false
+    private var pruned = false
+
+    /// - Parameters:
+    ///   - cacheDirectory: where the tiles are kept (a "netz-tiles" folder is made in it).
+    ///   - terrainKey: the terrain the drawn horizon was built from (``SunriseVantage/terrainKey(_:)``): the server's tiles
+    ///     are asked for and kept under it, and other versions are dropped; nil: the latest tiles, unversioned.
+    ///   - decodeImagery: JPEG decoding; default ImageIO where there is one. nil: no imagery (hillshaded heights only).
+    public init(cacheDirectory: URL, serverURL: String = DataEnvironment.defaultServer, terrainKey: String? = nil,
+                transport: HTTPTransport = TerrainTiles.sharedTransport, decodeImagery: ImageryDecoder? = TerrainTiles.platformDecoder,
+                userAgent: String = "ROYZmanimKit (Zemaneh Yosef iOS)") {
+        root = cacheDirectory.appendingPathComponent("netz-tiles", isDirectory: true)
+        server = serverURL.replacingOccurrences(of: "/+$", with: "", options: .regularExpression)
+        self.terrainKey = terrainKey
+        self.transport = transport
+        self.decodeImagery = decodeImagery
+        self.userAgent = userAgent
+        demServerDir = "dem-server/" + (terrainKey.map { "v-\($0)" } ?? "latest")
+    }
+
+    /// One session for every render, so tile downloads reuse their connections.
+    public static let sharedTransport: HTTPTransport = URLSessionTransport(session: URLSession(configuration: {
+        let c = URLSessionConfiguration.ephemeral
+        c.httpMaximumConnectionsPerHost = poolSize
+        return c
+    }()))
+
+    // MARK: Fetching
+
+    public func prefetch(heights: [TileKey], imagery: [TileKey]) async -> FetchedTiles? {
+        enum Got { case height(TileKey, [UInt16]?), image(TileKey, [UInt16]?) }
+        var jobs: [(TileKey, Bool)] = heights.map { ($0, true) } + imagery.map { ($0, false) }
+        jobs.reverse()                                  // popped from the end: heights first
+        var h: [TileKey: [UInt16]] = [:], p: [TileKey: [UInt16]] = [:]
+        await withTaskGroup(of: Got.self) { group in
+            func next() -> Bool {
+                guard let (k, isHeight) = jobs.popLast() else { return false }
+                group.addTask { [self] in
+                    if Task.isCancelled { return isHeight ? .height(k, nil) : .image(k, nil) }
+                    return isHeight ? .height(k, await self.heights(k)) : .image(k, await self.imagery(k))
+                }
+                return true
+            }
+            for _ in 0..<Self.poolSize { if !next() { break } }
+            for await got in group {
+                switch got {
+                case .height(let k, let t?): h[k] = t
+                case .image(let k, let t?): p[k] = t
+                default: break
+                }
+                if !Task.isCancelled { _ = next() }
+            }
+        }
+        if Task.isCancelled { return nil }
+        return FetchedTiles(heights: h, imagery: p, complete: !locked { substituted })
+    }
+
+    /// 256 x 256 heights (packed, rows north to south): the server's tile of this terrain version (cached, else downloaded);
+    /// a tile the server will never have (a 404 without "pending", remembered for a week) or a zoom it doesn't serve comes
+    /// from AWS. A "pending" 404, or the server slow or unreachable, uses AWS's for this render only and marks it incomplete.
+    public func heights(_ k: TileKey) async -> [UInt16]? {
+        pruneOldVersions()
+        if Self.serverZooms.contains(k.z) {
+            let png = file(demServerDir, k, "png")
+            if let t = readDem(png, clampSea: false) { return t }
+            let none = file(demServerDir, k, "none")
+            let never = Self.fresh(none, Self.noneKeepS)
+            if !never && locked({ serverFails }) < Self.maxFails {
+                let v = terrainKey.map { "?v=\($0)" } ?? ""
+                let r = await get("\(server)/v1/terrain-tiles/\(k.z)/\(k.x)/\(k.y).png\(v)", Self.serverTimeoutS, counting: \.serverFails)
+                if let body = r.body, let t = Self.decodeDem(body, clampSea: false) {
+                    write(png, body)
+                    return t
+                }
+                if r.status == 404 && !r.pending { write(none, Data()) } else { locked { substituted = true } }
+            } else if !never {
+                locked { substituted = true }
+            }
+        }
+        let aws = file("dem-aws", k, "png")
+        if let t = readDem(aws, clampSea: true) { return t }
+        let r = await get("\(Self.awsTerrarium)/\(k.z)/\(k.x)/\(k.y).png", Self.awsTimeoutS, counting: nil)
+        guard let body = r.body, let t = Self.decodeDem(body, clampSea: true) else { return nil }
+        write(aws, body)
+        return t
+    }
+
+    /// 256 x 256 pixels of the Sentinel-2 cloudless mosaic (zoom <= 13), packed RGB565.
+    public func imagery(_ k: TileKey) async -> [UInt16]? {
+        guard k.z <= Self.maxImageryZoom, let decode = decodeImagery else { return nil }
+        let f = file("img", k, "jpg")
+        if let d = try? Data(contentsOf: f) {
+            if let px = decode(d), px.count == TileMath.tile * TileMath.tile { return TileMath.packColours(px) }
+            try? FileManager.default.removeItem(at: f)
+        }
+        guard locked({ imageryFails }) < Self.maxFails else { return nil }
+        let r = await get("\(Self.imageryURL)/\(k.z)/\(k.y)/\(k.x).jpg", Self.imageryTimeoutS, counting: \.imageryFails)
+        guard let body = r.body, let px = decode(body), px.count == TileMath.tile * TileMath.tile else { return nil }
+        write(f, body)
+        return TileMath.packColours(px)
+    }
+
+    /// The ground height (m above sea level) at a point from the zoom-14 tile under it (the eye's height when the horizon
+    /// set gives none).
+    public func groundHeight(lat: Double, lon: Double) async -> Double? {
+        let p = TileMath.pixel(lat: lat, lon: lon, zoom: 14)
+        guard let t = await heights(p.key) else { return nil }
+        return Double(TileMath.unpackHeight(t[p.index]))
+    }
+
+    // MARK: Plumbing
+
+    struct Answer { var body: Data?; var status: Int; var pending = false }
+
+    /// A download: its body on a 200, its status (0 when none came), and an error answer's "pending" (will be there later).
+    /// `counting`: the host's consecutive failures to answer, reset by any answer, so a dead host is skipped quickly.
+    private func get(_ url: String, _ timeout: TimeInterval, counting: ReferenceWritableKeyPath<TerrainTiles, Int>?) async -> Answer {
+        do {
+            let r = try await transport.get(url, headers: ["User-Agent": userAgent], timeout: timeout)
+            if let c = counting { locked { self[keyPath: c] = 0 } }
+            if r.status == 200 { return Answer(body: r.body, status: 200) }
+            let pending = (try? r.json())?["pending"]?.truthy ?? false
+            return Answer(body: nil, status: r.status, pending: pending)
+        } catch {
+            if let c = counting { locked { self[keyPath: c] += 1 } }
+            return Answer(body: nil, status: 0)
+        }
+    }
+
+    static func decodeDem(_ data: Data, clampSea: Bool) -> [UInt16]? {
+        guard let img = try? PNG.decode(data) else { return nil }
+        return TileMath.terrarium(img, clampSea: clampSea)
+    }
+
+    private func readDem(_ f: URL, clampSea: Bool) -> [UInt16]? {
+        guard let d = try? Data(contentsOf: f) else { return nil }
+        if let t = Self.decodeDem(d, clampSea: clampSea) { return t }
+        try? FileManager.default.removeItem(at: f)
+        return nil
+    }
+
+    func file(_ kind: String, _ k: TileKey, _ ext: String) -> URL {
+        root.appendingPathComponent("\(kind)/\(k.z)/\(k.x)/\(k.y).\(ext)")
+    }
+
+    static func fresh(_ f: URL, _ maxAge: TimeInterval) -> Bool {
+        guard let at = (try? FileManager.default.attributesOfItem(atPath: f.path))?[.modificationDate] as? Date else { return false }
+        return Date().timeIntervalSince(at) < maxAge
+    }
+
+    /// Atomic, so a half-written tile is never read back; best-effort. The first write of an instance trims the cache.
+    private func write(_ dest: URL, _ data: Data) {
+        do {
+            try FileManager.default.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: dest, options: .atomic)
+        } catch { return }
+        let first: Bool = locked { defer { trimmed = true }; return !trimmed }
+        if first { trim() }
+    }
+
+    /// Once per instance, when the version is known: drop the server tiles of other terrain versions (and unversioned ones).
+    private func pruneOldVersions() {
+        guard terrainKey != nil else { return }
+        let first: Bool = locked { defer { pruned = true }; return !pruned }
+        guard first else { return }
+        let dir = root.appendingPathComponent("dem-server", isDirectory: true)
+        let keep = (demServerDir as NSString).lastPathComponent
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [] where name != keep {
+            try? FileManager.default.removeItem(at: dir.appendingPathComponent(name))
+        }
+    }
+
+    /// Drop the oldest tiles beyond the cache's cap (to 90% of it).
+    func trim() {
+        let fm = FileManager.default
+        guard let e = fm.enumerator(at: root, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey]) else { return }
+        var files: [(URL, Int64, Date)] = []
+        var total: Int64 = 0
+        for case let u as URL in e {
+            guard let v = try? u.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey]),
+                  v.isRegularFile == true else { continue }
+            let size = Int64(v.fileSize ?? 0)
+            files.append((u, size, v.contentModificationDate ?? .distantPast))
+            total += size
+        }
+        guard total > Self.cacheCapBytes else { return }
+        for (u, size, _) in files.sorted(by: { $0.2 < $1.2 }) {
+            if total <= Self.cacheCapBytes * 9 / 10 { break }
+            if (try? fm.removeItem(at: u)) != nil { total -= size }
+        }
+    }
+
+    private func locked<T>(_ body: () -> T) -> T { lock.lock(); defer { lock.unlock() }; return body() }
+
+    // MARK: JPEG
+
+    /// ImageIO's JPEG decoding where the platform has it (iOS, watchOS, macOS); nil elsewhere (no imagery).
+    public static let platformDecoder: ImageryDecoder? = {
+        #if canImport(ImageIO) && canImport(CoreGraphics)
+        return { data in
+            guard let src = CGImageSourceCreateWithData(data as CFData, nil),
+                  let img = CGImageSourceCreateImageAtIndex(src, 0, nil),
+                  img.width == TileMath.tile, img.height == TileMath.tile else { return nil }
+            let n = TileMath.tile
+            var px = [UInt32](repeating: 0, count: n * n)
+            let ok: Bool = px.withUnsafeMutableBytes { buf in
+                guard let ctx = CGContext(data: buf.baseAddress, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4,
+                                          space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+                else { return false }
+                ctx.draw(img, in: CGRect(x: 0, y: 0, width: n, height: n))
+                return true
+            }
+            return ok ? px : nil
+        }
+        #else
+        return nil
+        #endif
+    }()
+}

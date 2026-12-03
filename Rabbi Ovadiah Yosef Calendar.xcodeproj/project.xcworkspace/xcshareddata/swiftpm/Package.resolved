@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Elyahu41/KosherSwift",
       "state" : {
-        "revision" : "cdc08082145f10efb32db287a94e7fc797aa94ec",
-        "version" : "3.1.3"
+        "revision" : "06af6f3aae10d333430f2d64ca6e855419f42aae",
+        "version" : "3.1.4"
       }
     },
     {

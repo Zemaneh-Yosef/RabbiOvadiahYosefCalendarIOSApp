@@ -8,6 +8,7 @@
 import Foundation
 import SwiftUI
 import KosherSwift
+import ROYZmanimKit
 import SunCalc
 import CoreLocation
 
@@ -98,9 +99,7 @@ struct ContentView: View {
         }
         .onChange(of: settings.hash, {
             getZmanimCalendarWithLocation { complexZmanimCalendar in
-                zmanimCalendar = complexZmanimCalendar
-                zmanimCalendar.astronomicalCalculator = SPACalculator()
-                zmanimCalendar.useElevation = defaults.bool(forKey: "useElevation")
+                zmanimCalendar = complexZmanimCalendar // ROYZmanim's; ZmanimFactory shows the phone's synced times where it has them
                 timezone = complexZmanimCalendar.geoLocation.timeZone
                 jewishCalendar = JewishCalendar(workingDate: jewishCalendar.workingDate, timezone: timezone, inIsrael: defaults.bool(forKey: "inIsrael"), useModernHolidays: true)
                 setNextUpcomingZman()
@@ -255,9 +254,7 @@ struct ContentView: View {
         getZmanimCalendarWithLocation { complexZmanimCalendar in
             // Once the complex zmanim calendar is obtained,
             // update the zmanimList using the data obtained with the current date
-            zmanimCalendar = complexZmanimCalendar
-            zmanimCalendar.astronomicalCalculator = SPACalculator()
-            zmanimCalendar.useElevation = defaults.bool(forKey: "useElevation")
+            zmanimCalendar = complexZmanimCalendar // ROYZmanim's; ZmanimFactory shows the phone's synced times where it has them
             timezone = complexZmanimCalendar.geoLocation.timeZone
             jewishCalendar = JewishCalendar(workingDate: jewishCalendar.workingDate, timezone: timezone, inIsrael: defaults.bool(forKey: "inIsrael"), useModernHolidays: true)
             if isFirstAnswer {
@@ -827,7 +824,7 @@ func getZmanimCalendarWithLocation(completion: @escaping (ComprehensiveZmanimCal
     } else {//we have never been here before, get the elevation from online
             elevation = 0//undo any previous values
     }
-    completion(ComprehensiveZmanimCalendar(location: GeoLocation(locationName: locationName, latitude: lat, longitude: long, elevation: elevation, timeZone: timezone.corrected())))
+    completion(ROYZmanim.calendar(geoLocation: GeoLocation(locationName: locationName, latitude: lat, longitude: long, elevation: elevation, timeZone: timezone.corrected()), defaults: defaults))
 }
 
 /// Builds the calendar for a place, with the elevation saved for it (or the last known location's, if the name is unknown).
@@ -843,7 +840,8 @@ private func watchCalendar(locationName: String, lat: Double, long: Double, time
     } else if defaults.object(forKey: "elevation" + locationName) != nil {//if we have been here before, use the elevation saved for this location
         elevation = defaults.double(forKey: "elevation" + locationName)
     }
-    return ComprehensiveZmanimCalendar(location: GeoLocation(locationName: locationName, latitude: lat, longitude: long, elevation: elevation, timeZone: timezone.corrected()))
+    // the watch has no weather data: standard air, unless the phone's synced table covers this place (see SyncedZmanim)
+    return ROYZmanim.calendar(geoLocation: GeoLocation(locationName: locationName, latitude: lat, longitude: long, elevation: elevation, timeZone: timezone.corrected()), defaults: defaults)
 }
 
 /// The last device location the watch found, used while waiting for a new one.

@@ -10,7 +10,6 @@ import ActivityKit
 
 struct ZmanEntryInfoView: View {
     enum Action {
-        case setupVisibleSunrise
         case showFullText(prayer: String)
         case showDatePicker
         case setupElevation
@@ -54,7 +53,6 @@ struct ZmanEntryInfoView: View {
     }
 
     private var showsDatePicker: Bool { currentType == .jewishMonth }
-    private var showsVisibleSunrise: Bool { currentType == .hanetzZman }
     private var showsBirchatHalevana: Bool { currentType == .birchatHalevana }
     private var showsOmer: Bool { currentType == .dayOfOmer }
     private var showsSetupElevation: Bool { currentType == .elevationValue }
@@ -66,7 +64,7 @@ struct ZmanEntryInfoView: View {
     }
 
     private var hasActions: Bool {
-        showsVisibleSunrise || showsBirchatHalevana || showsOmer || showsDatePicker || showsSetupElevation || canStartLiveActivity
+        showsBirchatHalevana || showsOmer || showsDatePicker || showsSetupElevation || canStartLiveActivity
     }
 
     var body: some View {
@@ -128,11 +126,6 @@ struct ZmanEntryInfoView: View {
 
     private var actionsCard: some View {
         VStack(spacing: 12) {
-            if showsVisibleSunrise {
-                actionButton("Setup Visible Sunrise", icon: "sunrise.fill") {
-                    perform(.setupVisibleSunrise)
-                }
-            }
             if showsBirchatHalevana {
                 actionButton("Show Full Text", icon: "book.fill") {
                     perform(.showFullText(prayer: "Birchat Halevana"))

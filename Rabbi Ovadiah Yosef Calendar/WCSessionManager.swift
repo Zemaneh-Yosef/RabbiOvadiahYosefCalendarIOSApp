@@ -6,6 +6,8 @@
 //
 
 import Foundation
+import KosherSwift
+import ROYZmanimKit
 import WatchConnectivity
 
 class WCSessionManager: NSObject, WCSessionDelegate, ObservableObject {
@@ -30,9 +32,9 @@ class WCSessionManager: NSObject, WCSessionDelegate, ObservableObject {
 
     /// Sends the settings the watch needs. The application context keeps only the latest copy and is delivered whenever the
     /// watch app next runs, even if it was closed; a message is also sent so a watch app that is open now updates right away.
-    func sendSettings(locationName: String, jewishYear: Int) {
+    func sendSettings(locationName: String) {
         guard WCSession.isSupported() else { return }
-        let settings = WCSessionManager.watchSettings(locationName: locationName, jewishYear: jewishYear)
+        let settings = WCSessionManager.watchSettings(locationName: locationName)
         guard WCSession.default.activationState == .activated else {
             pendingSettings = settings
             return
@@ -54,9 +56,9 @@ class WCSessionManager: NSObject, WCSessionDelegate, ObservableObject {
         }
     }
 
-    /// Every setting the watch reads (its own screen plus the shared ZmanimFactory, ZmanimTimeNames, ChaiTables and Extensions code).
+    /// Every setting the watch reads (its own screen plus the shared ZmanimFactory, ZmanimTimeNames, ZmanimDataSettings and Extensions code).
     /// Number settings that have no value on the phone are left out, so the watch also uses its defaults for them.
-    static func watchSettings(locationName: String, jewishYear: Int) -> [String: Any] {
+    static func watchSettings(locationName: String) -> [String: Any] {
         let defaults = UserDefaults.getMyUserDefaults()
         var settings: [String: Any] = [:]
         let boolKeys = ["useElevation", "showSeconds", "inIsrael", "LuachAmudeiHoraah", "isZmanimInHebrew", "isZmanimEnglishTranslated",
@@ -66,6 +68,15 @@ class WCSessionManager: NSObject, WCSessionDelegate, ObservableObject {
                         "ShowElevatedSunrise", "useZipcode", "useAdvanced", "useLocation1", "useLocation2", "useLocation3", "useLocation4", "useLocation5"]
         for key in boolKeys {
             settings[key] = defaults.bool(forKey: key)
+        }
+        settings[ZmanimDataSwitch.useRefractionData] = defaults.useRefractionData // these default to on, so not bool(forKey:)
+        settings[ZmanimDataSwitch.useTerrainData] = defaults.useTerrainData
+        settings[ZmanimDataSwitch.useHazeTzet] = defaults.useHazeTzet
+        if let userChoice = defaults.useElevationUserChoice { // left out when the user never chose (the watch then removes it)
+            settings[ElevationSetting.userChoiceKey] = userChoice
+        }
+        if let table = WatchZmanimSync.latestTable { // the weather-dependent times the phone computed (see WatchZmanimSync)
+            settings[SyncedZmanim.defaultsKey] = table
         }
         for key in ["tekufaOpinion", "plagOpinion", "candleLightingOffset", "shabbatOffset", "endOfShabbatOpinion"] where defaults.object(forKey: key) != nil {
             settings[key] = defaults.integer(forKey: key)
@@ -82,9 +93,7 @@ class WCSessionManager: NSObject, WCSessionDelegate, ObservableObject {
         for key in doubleKeys {
             settings[key] = defaults.double(forKey: key)
         }
-        let tableKey = "visibleSunriseTable\(locationName)\(jewishYear)"
-        settings[tableKey] = defaults.string(forKey: tableKey) ?? ""
-        for key in ["elevation" + locationName, "useMishorSunrise" + locationName, NotificationManager.lastDeviceLatKey, NotificationManager.lastDeviceLongKey,
+        for key in ["elevation" + locationName, NotificationManager.lastDeviceLatKey, NotificationManager.lastDeviceLongKey,
                     NotificationManager.lastDeviceNameKey, NotificationManager.lastDeviceTimezoneKey] where defaults.object(forKey: key) != nil {
             settings[key] = defaults.object(forKey: key)
         }
@@ -112,5 +121,60 @@ class WCSessionManager: NSObject, WCSessionDelegate, ObservableObject {
     func sessionDidBecomeInactive(_ session: WCSession) {}
     func sessionDidDeactivate(_ session: WCSession) {
         WCSession.default.activate()
+    }
+}
+
+/// Keeps the watch showing the phone's times (Android's WatchZmanimSync). The watch has no weather, terrain or haze data, so
+/// after each load the phone computes every weather-dependent time the watch's list shows (each ZmanimFactory row, under
+/// the key ZmanimFactory asks `ZmanimTimeSource` for) for its place, from yesterday to 30 days ahead, and sends the table
+/// with the settings (`WCSessionManager.sendSettings`, the application context). The watch shows these where the table
+/// covers its place and date (`SyncedZmanim`), and computes the rest itself.
+enum WatchZmanimSync {
+    static let daysBefore = 1
+    static let daysAfter = 30
+
+    /// The last table built (main thread); sent with every `sendSettings`.
+    private(set) static var latestTable: String?
+
+    /// Builds the table for the place in the background, then (on the main thread, when it changed) calls `send`.
+    /// Nothing happens without a paired watch that has the app.
+    static func refresh(geoLocation: GeoLocation, defaults: UserDefaults, send: @escaping () -> Void) {
+        guard WCSession.isSupported(), WCSession.default.activationState == .activated,
+              WCSession.default.isPaired, WCSession.default.isWatchAppInstalled else { return }
+        let geoLocation = geoLocation.copy()
+        DispatchQueue.global(qos: .utility).async {
+            let table = WatchZmanimSync.buildTable(geoLocation: geoLocation, defaults: defaults)
+            DispatchQueue.main.async {
+                guard let table = table, table != WatchZmanimSync.latestTable else { return }
+                WatchZmanimSync.latestTable = table
+                send()
+            }
+        }
+    }
+
+    /// The table for a place from the data in memory or stored (SyncedZmanim's format).
+    static func buildTable(geoLocation: GeoLocation, defaults: UserDefaults) -> String? {
+        let calendar = ROYZmanim.calendar(geoLocation: geoLocation, defaults: defaults)
+        let today = calendar.localDate
+        var days: [String: Any] = [:]
+        for offset in -daysBefore...daysAfter {
+            let date = today.plusDays(offset)
+            calendar.localDate = date
+            let jewishCalendar = JewishCalendar(workingDate: calendar.workingDate, timezone: geoLocation.getTimeZone(),
+                                                inIsrael: defaults.bool(forKey: "inIsrael"), useModernHolidays: true)
+            let times = ZmanimTimeSource(recording: true)
+            // the rows the watch's list asks for (ContentView.updateZmanimList: the defaults, not the weekly view)
+            _ = ZmanimFactory.addZmanim(list: [], defaults: defaults, zmanimCalendar: calendar, jewishCalendar: jewishCalendar, timeSource: times)
+            days[date.description] = times.recorded ?? [:]
+        }
+        let table: [String: Any] = [
+            "v": SyncedZmanim.version,
+            "lat": geoLocation.getLatitude(),
+            "lon": geoLocation.getLongitude(),
+            "tz": geoLocation.getTimeZone().identifier,
+            "days": days,
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: table, options: [.sortedKeys]) else { return nil }
+        return String(data: data, encoding: .utf8)
     }
 }

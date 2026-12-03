@@ -7,6 +7,7 @@
 
 import SwiftUI
 import KosherSwift
+import ROYZmanimKit
 import FrameUp
 
 struct SiddurView: View {
@@ -23,8 +24,7 @@ struct SiddurView: View {
     @StateObject private var compassVM = CompassViewModel()
     
     init(prayer: String) {
-        let zmanimCalendar = ComprehensiveZmanimCalendar(location: GlobalStruct.geoLocation)
-        zmanimCalendar.astronomicalCalculator = SPACalculator()
+        let zmanimCalendar = ROYZmanim.calendar(geoLocation: GlobalStruct.geoLocation, defaults: UserDefaults.getMyUserDefaults())
         zmanimCalendar.workingDate = GlobalStruct.jewishCalendar.workingDate
         switch defaults.string(forKey: "fontName") ?? "Guttman Keren" {
         case "Guttman Keren": fontName = "KerenSofer"

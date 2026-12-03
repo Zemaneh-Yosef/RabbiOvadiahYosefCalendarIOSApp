@@ -7,6 +7,7 @@
 
 import SwiftUI
 import KosherSwift
+import ROYZmanimKit
 import SwiftUISnackbar
 
 struct SiddurChooserView: View {
@@ -94,10 +95,8 @@ struct SiddurChooserView: View {
         var result = GlobalStruct.jewishCalendar
         if !showAllPrayers {
             result = JewishCalendar(workingDate: Date(), timezone: GlobalStruct.geoLocation.timeZone, inIsrael: GlobalStruct.jewishCalendar.inIsrael, useModernHolidays: true)
-            let currentZmanimCalendar = ComprehensiveZmanimCalendar(location: GlobalStruct.geoLocation)
-            currentZmanimCalendar.astronomicalCalculator = SPACalculator()
-            currentZmanimCalendar.useElevation = GlobalStruct.useElevation
-            if (currentZmanimCalendar.getSunsetBasedOnElevationSetting() ?? Date() < Date() && adjust && adjustDateBasedOnSunset) {
+            let currentZmanimCalendar = ROYZmanim.calendar(geoLocation: GlobalStruct.geoLocation, defaults: UserDefaults.getMyUserDefaults())
+            if (currentZmanimCalendar.getShkiyaOrSunsetBasedOnElevationSetting() ?? Date() < Date() && adjust && adjustDateBasedOnSunset) {
                 result.forward()
             }
         }
@@ -849,9 +848,7 @@ struct SiddurChooserView: View {
     private func openSiddurView() {
         if !showAllPrayers {
             GlobalStruct.jewishCalendar = getSunsetBasedJewishCalendar()
-            let currentZmanimCalendar = ComprehensiveZmanimCalendar(location: GlobalStruct.geoLocation)
-            currentZmanimCalendar.astronomicalCalculator = SPACalculator()
-            currentZmanimCalendar.useElevation = GlobalStruct.useElevation
+            let currentZmanimCalendar = ROYZmanim.calendar(geoLocation: GlobalStruct.geoLocation, defaults: UserDefaults.getMyUserDefaults())
             let sunset = currentZmanimCalendar.getSunset()
             let tzeit = currentZmanimCalendar.getTzeitHacochavim(defaults: defaults)
             let plag = currentZmanimCalendar.getPlagHaminchaGRA()
@@ -919,9 +916,7 @@ struct SiddurChooserView: View {
         if showAllPrayers {
             return specialDayText
         } else {
-            let currentZmanimCalendar = ComprehensiveZmanimCalendar(location: GlobalStruct.geoLocation)
-            currentZmanimCalendar.astronomicalCalculator = SPACalculator()
-            currentZmanimCalendar.useElevation = GlobalStruct.useElevation
+            let currentZmanimCalendar = ROYZmanim.calendar(geoLocation: GlobalStruct.geoLocation, defaults: UserDefaults.getMyUserDefaults())
             return "Prayers able to be said now".localized()
                 .appending("\n")
                 .appending(getSunsetBasedJewishCalendar().currentToString(zmanimCalendar: currentZmanimCalendar))
@@ -951,21 +946,17 @@ struct SiddurChooserView: View {
     }
     
     private func getBeforeSunsetMessage() -> String {
-        let zmanimCalendar = ZmanimCalendar(location: GlobalStruct.geoLocation)
-        zmanimCalendar.useElevation = GlobalStruct.useElevation
-        zmanimCalendar.workingDate = GlobalStruct.jewishCalendar.workingDate
+        let zmanimCalendar = ROYZmanim.calendar(geoLocation: GlobalStruct.geoLocation, date: GlobalStruct.jewishCalendar.workingDate, defaults: defaults)
         return "Did you start your meal before sunset?".localized()
             .appending(" ")
-            .appending(zmanimCalendar.getSunsetBasedOnElevationSetting()?.format(defaults: defaults, timezone: GlobalStruct.geoLocation.timeZone, secondTreatment: .roundEarlier) ?? "XX:XX")
+            .appending(zmanimCalendar.getShkiyaOrSunsetBasedOnElevationSetting()?.format(defaults: defaults, timezone: GlobalStruct.geoLocation.timeZone, secondTreatment: .roundEarlier) ?? "XX:XX")
     }
 
     /**
      Time bound method to check if it is currently NOT assur to do melacha.
      */
     private func isNowNotAssurBemelacha() -> Bool {
-        let currentZmanimCalendar = ComprehensiveZmanimCalendar(location: GlobalStruct.geoLocation)
-        currentZmanimCalendar.astronomicalCalculator = SPACalculator()
-        currentZmanimCalendar.useElevation = GlobalStruct.useElevation
+        let currentZmanimCalendar = ROYZmanim.calendar(geoLocation: GlobalStruct.geoLocation, defaults: UserDefaults.getMyUserDefaults())
         let currentJewishCalendar = JewishCalendar(workingDate: Date(), timezone: GlobalStruct.geoLocation.timeZone, inIsrael: GlobalStruct.jewishCalendar.inIsrael, useModernHolidays: true)
         // easier to check the case where it is Assur Bemelacha and NOT it
         return !(currentJewishCalendar.isAssurBemelacha() && Date() < (currentZmanimCalendar.getTzais13Point5MinutesZmanis() ?? Date())
@@ -982,9 +973,8 @@ struct SiddurChooserView: View {
             if showAllPrayers {
                 showBirchatHamazonAlert = true
             } else {
-                let currentZmanimCalendar = ComprehensiveZmanimCalendar(location: GlobalStruct.geoLocation)
-                currentZmanimCalendar.useElevation = GlobalStruct.useElevation
-                if Date() > currentZmanimCalendar.getSunsetBasedOnElevationSetting() ?? Date() {
+                let currentZmanimCalendar = ROYZmanim.calendar(geoLocation: GlobalStruct.geoLocation, defaults: UserDefaults.getMyUserDefaults())
+                if Date() > currentZmanimCalendar.getShkiyaOrSunsetBasedOnElevationSetting() ?? Date() {
                     showBirchatHamazonAlert = true
                 } else {
                     openSiddurView()
@@ -1003,10 +993,8 @@ struct SiddurChooserView: View {
             if showAllPrayers {
                 showMeEyinShaloshAlert = true
             } else {
-                let currentZmanimCalendar = ComprehensiveZmanimCalendar(location: GlobalStruct.geoLocation)
-                currentZmanimCalendar.astronomicalCalculator = SPACalculator()
-                currentZmanimCalendar.useElevation = GlobalStruct.useElevation
-                if Date() > currentZmanimCalendar.getSunsetBasedOnElevationSetting() ?? Date() {
+                let currentZmanimCalendar = ROYZmanim.calendar(geoLocation: GlobalStruct.geoLocation, defaults: UserDefaults.getMyUserDefaults())
+                if Date() > currentZmanimCalendar.getShkiyaOrSunsetBasedOnElevationSetting() ?? Date() {
                     showMeEyinShaloshAlert = true
                 } else {
                     openSiddurView()
@@ -1041,10 +1029,7 @@ struct SiddurChooserView: View {
             }
         } else {
             if (getSunsetBasedJewishCalendar().is3Weeks()) {
-                let currentZmanimCalendar = ComprehensiveZmanimCalendar(location: GlobalStruct.geoLocation)
-                currentZmanimCalendar.astronomicalCalculator = SPACalculator()
-                currentZmanimCalendar.useElevation = GlobalStruct.useElevation
-                currentZmanimCalendar.useAstronomicalChatzos = false
+                let currentZmanimCalendar = ROYZmanim.calendar(geoLocation: GlobalStruct.geoLocation, defaults: UserDefaults.getMyUserDefaults())
 
                 let isNightTikkunSaid = getSunsetBasedJewishCalendar().isNightTikkunChatzotSaid();
                 let isDayTikkunSaid = getSunsetBasedJewishCalendar().isDayTikkunChatzotSaid();
@@ -1084,9 +1069,7 @@ struct SiddurChooserView: View {
     func shouldBeDimmed(_ prayer: String) -> Bool {
         switch prayer {
         case "סליחות" :
-            let currentZmanimCalendar = ComprehensiveZmanimCalendar(location: GlobalStruct.geoLocation)
-            currentZmanimCalendar.astronomicalCalculator = SPACalculator()
-            currentZmanimCalendar.useElevation = GlobalStruct.useElevation
+            let currentZmanimCalendar = ROYZmanim.calendar(geoLocation: GlobalStruct.geoLocation, defaults: UserDefaults.getMyUserDefaults())
             let solarMidnight = currentZmanimCalendar.getSolarMidnight()
             let calendar = Calendar.current
             // Handle possible edge case when solarMidnight is actually for tomorrow
@@ -1117,9 +1100,7 @@ struct SiddurChooserView: View {
                 return true
             }
         case "תהלים":
-            let currentZmanimCalendar = ComprehensiveZmanimCalendar(location: GlobalStruct.geoLocation)
-            currentZmanimCalendar.astronomicalCalculator = SPACalculator()
-            currentZmanimCalendar.useElevation = GlobalStruct.useElevation
+            let currentZmanimCalendar = ROYZmanim.calendar(geoLocation: GlobalStruct.geoLocation, defaults: UserDefaults.getMyUserDefaults())
             return Date() > currentZmanimCalendar.getTzeitHacochavim(defaults: defaults) ?? Date()
             || Date() < currentZmanimCalendar.getAlotHashachar(defaults: defaults) ?? Date()
         default:
@@ -1129,10 +1110,7 @@ struct SiddurChooserView: View {
     }
     
     private func isPrayerCurrentlySaid(key: String) -> Bool {
-        let currentZmanimCalendar = ComprehensiveZmanimCalendar(location: GlobalStruct.geoLocation)
-        currentZmanimCalendar.astronomicalCalculator = SPACalculator()
-        currentZmanimCalendar.useElevation = GlobalStruct.useElevation
-        currentZmanimCalendar.useAstronomicalChatzos = false
+        let currentZmanimCalendar = ROYZmanim.calendar(geoLocation: GlobalStruct.geoLocation, defaults: UserDefaults.getMyUserDefaults())
         if (currentZmanimCalendar.getSunset() == nil || currentZmanimCalendar.getSunrise() == nil) {
             return true;// show the prayer by default
         }
@@ -1215,9 +1193,7 @@ struct SiddurChooserView: View {
     func getSecondaryText(_ prayer: String) -> String? {
         var result: String? = nil
         let timeAdjustedJCal = getSunsetBasedJewishCalendar()
-        let currentZmanimCalendar = ComprehensiveZmanimCalendar(location: GlobalStruct.geoLocation)
-        currentZmanimCalendar.astronomicalCalculator = SPACalculator()
-        currentZmanimCalendar.useElevation = GlobalStruct.useElevation
+        let currentZmanimCalendar = ROYZmanim.calendar(geoLocation: GlobalStruct.geoLocation, defaults: UserDefaults.getMyUserDefaults())
         let sunset = currentZmanimCalendar.getSunset()
         let tzeit = currentZmanimCalendar.getTzeitHacochavim(defaults: defaults)
         let plag = currentZmanimCalendar.getPlagHaminchaGRA()
