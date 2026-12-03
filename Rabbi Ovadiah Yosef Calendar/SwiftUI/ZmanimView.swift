@@ -935,61 +935,11 @@ struct ZmanimView: View {
     }
     
     func getElevationFromOnline() {
-        var intArray: [Int] = []
-        var e1:Int = 0
-        var e2:Int = 0
-        var e3:Int = 0
-        let group = DispatchGroup()
-        group.enter()
-        let geocoder = LSGeoLookup(withUserID: "Elyahu41")
-        geocoder.findElevationGtopo30(latitude: lat, longitude: long) {
-            elevation in
-            if let elevation = elevation {
-                e1 = Int(truncating: elevation)
-            }
-            group.leave()
-        }
-        group.enter()
-        geocoder.findElevationSRTM3(latitude: lat, longitude: long) {
-            elevation in
-            if let elevation = elevation {
-                e2 = Int(truncating: elevation)
-            }
-            group.leave()
-        }
-        group.enter()
-        geocoder.findElevationAstergdem(latitude: lat, longitude: long) {
-            elevation in
-            if let elevation = elevation {
-                e3 = Int(truncating: elevation)
-            }
-            group.leave()
-        }
-        group.notify(queue: .main) {
-            if e1 > 0 {
-                intArray.append(e1)
-            } else {
-                e1 = 0
-            }
-            if e2 > 0 {
-                intArray.append(e2)
-            } else {
-                e2 = 0
-            }
-            if e3 > 0 {
-                intArray.append(e3)
-            } else {
-                e3 = 0
-            }
-            if intArray.isEmpty {
-                // Every source failed (offline, or GeoNames refused the request). Keep the current elevation and do not
-                // save anything, so we try again next time instead of storing 0 for this location forever.
-                return
-            }
-            let count = Double(intArray.count)
-            let text = String(Double(e1 + e2 + e3) / Double(count))
-            self.elevation = Double(text) ?? 0
-            self.defaults.set(self.elevation, forKey: "elevation" + self.locationName)
+        LSGeoLookup.groundElevation(latitude: lat, longitude: long) { ground in
+            // every source failed (offline): keep the current elevation and save nothing, so the next time tries again
+            guard let ground else { return }
+            self.elevation = ground
+            self.defaults.set(ground, forKey: "elevation" + self.locationName)
             self.recreateZmanimCalendar()
             self.jewishCalendar = JewishCalendar(workingDate: Date(), timezone: self.timezone, inIsrael: self.defaults.bool(forKey: "inIsrael"), useModernHolidays: true)
             self.syncCalendarDates()
@@ -2885,6 +2835,9 @@ struct ZmanimView: View {
         }
         .onDisappear {
             timerForNextZman?.invalidate()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ROYZmanim.refreshDue)) { _ in
+            loadZmanimData() // the place's data are due for a newer forecast (redraws only what changed)
         }
         .onChange(of: scenePhase) { newPhase in
             switch newPhase {

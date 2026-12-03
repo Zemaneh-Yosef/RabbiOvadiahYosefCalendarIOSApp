@@ -132,44 +132,14 @@ struct SetupElevationView: View {
 
     private func fetchElevationFromSources() {
         isLoading = true
-        var e1 = 0, e2 = 0, e3 = 0
-        var results: [Int] = []
-        let group = DispatchGroup()
-        let geo = LSGeoLookup(withUserID: "Elyahu41")
-        let lat = GlobalStruct.geoLocation.latitude
-        let lon = GlobalStruct.geoLocation.longitude
-
-        group.enter()
-        geo.findElevationGtopo30(latitude: lat, longitude: lon) { elev in
-            if let elev = elev { e1 = Int(truncating: elev) }
-            group.leave()
-        }
-
-        group.enter()
-        geo.findElevationSRTM3(latitude: lat, longitude: lon) { elev in
-            if let elev = elev { e2 = Int(truncating: elev) }
-            group.leave()
-        }
-
-        group.enter()
-        geo.findElevationAstergdem(latitude: lat, longitude: lon) { elev in
-            if let elev = elev { e3 = Int(truncating: elev) }
-            group.leave()
-        }
-
-        group.notify(queue: .main) {
-            if e1 > 0 { results.append(e1) }
-            if e2 > 0 { results.append(e2) }
-            if e3 > 0 { results.append(e3) }
-
-            if results.isEmpty { // every source failed (offline, or GeoNames refused): keep the current elevation
+        LSGeoLookup.groundElevation(latitude: GlobalStruct.geoLocation.latitude, longitude: GlobalStruct.geoLocation.longitude) { ground in
+            guard let ground else { // every source failed (offline): keep the current elevation
                 isLoading = false
                 showDownloadFailedAlert = true
                 return
             }
-            let average = Double(results.reduce(0, +)) / Double(results.count)
             setUseElevation(true)
-            NotificationCenter.default.post(name: NSNotification.Name("elevation"), object: String(average))
+            NotificationCenter.default.post(name: NSNotification.Name("elevation"), object: String(ground))
             isLoading = false
             goBackToRootView()
         }

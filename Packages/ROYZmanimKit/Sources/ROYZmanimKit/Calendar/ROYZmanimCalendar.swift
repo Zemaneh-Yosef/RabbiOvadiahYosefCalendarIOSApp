@@ -193,7 +193,8 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
 
     // MARK: Visible sunrise
 
-    private var visibleKey: String { "\(PlainDate(localDate).description)|\(placeKey)" }
+    /// The place and date of the visible sunrise (ending with the date, for the store's pruning).
+    private var visibleKey: String { "\(placeKey)|\(PlainDate(localDate).description)" }
 
     /// The visible sunrise over the terrain horizon; nil without terrain data or when the Sun isn't seen to rise. Ray
     /// traced once per date and place, then kept in the context.

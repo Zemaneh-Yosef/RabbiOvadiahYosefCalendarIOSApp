@@ -109,4 +109,33 @@ final class ProviderTests: XCTestCase {
         XCTAssertEqual(copy.getHaNetz(), cal.getHaNetz())
         XCTAssertEqual(copy.getListedSunset(), cal.getListedSunset())
     }
+
+    /// A visible sunrise computed once is stored: a later launch (a new context from the same stored data) finds it without
+    /// ray tracing; other data (another forecast) don't.
+    func testVisibleSunriseIsStored() async throws {
+        let (place, _, geo) = try jerusalem()
+        let cache = MemoryRefractionCache()
+        let (p, _) = try provider(place, cache: cache)
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("vs-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir); VisibleSunriseStore.shared = nil }
+        VisibleSunriseStore.shared = VisibleSunriseStore(directory: dir)
+        let date = PlainDate(string: "2026-12-03")!.localDate
+        let settings = ROYZmanimSettings(inIsrael: true)
+        let cal = await p.calendar(for: geo, date: date, settings: settings)
+        XCTAssertFalse(cal.hasVisibleSunrise)
+        let netz = try XCTUnwrap(cal.getHaNetz())
+
+        // a later launch: a new store reading the file, a new context from what is stored
+        try await Task.sleep(nanoseconds: 1_500_000_000) // the write is deferred
+        VisibleSunriseStore.shared = VisibleSunriseStore(directory: dir)
+        let (later, _) = try provider(place, cache: cache)
+        let again = later.cachedCalendar(for: geo, date: date, settings: settings)
+        XCTAssertTrue(again.hasVisibleSunrise)
+        XCTAssertEqual(again.getHaNetz(), netz)
+
+        // other weather data: not used
+        let other = ROYZmanimContext(settings: settings, atmosphereProvider: again.context.atmosphereProvider, horizon: again.context.horizon,
+                                     weatherStamp: "123|true")
+        XCTAssertFalse(ROYZmanimCalendar(geoLocation: geo, context: other, localDate: date).hasVisibleSunrise)
+    }
 }

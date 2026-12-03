@@ -900,61 +900,11 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
     /// Looks the elevation up and saves it under elevationKey, then calls completion on the work queue, also when the lookup failed.
     /// The run that continues with it (from the saved device location, without another GPS fix) never looks up again, so a lookup can't repeat forever.
     func getElevationFromOnline(saveAs elevationKey: String, completion: @escaping () -> Void) {
-        var intArray: [Int] = []
-        var e1:Int = 0
-        var e2:Int = 0
-        var e3:Int = 0
-        let group = DispatchGroup()
-        group.enter()
-        let geocoder = LSGeoLookup(withUserID: "Elyahu41")
-        geocoder.findElevationGtopo30(latitude: lat, longitude: long) {
-            elevation in
-            if let elevation = elevation {
-                e1 = Int(truncating: elevation)
+        LSGeoLookup.groundElevation(latitude: lat, longitude: long, queue: workQueue) { [self] ground in
+            // every source failed (offline): save nothing, so the next time tries again instead of storing 0 forever
+            if let ground {
+                defaults.set(ground, forKey: elevationKey)
             }
-            group.leave()
-        }
-        group.enter()
-        geocoder.findElevationSRTM3(latitude: lat, longitude: long) {
-            elevation in
-            if let elevation = elevation {
-                e2 = Int(truncating: elevation)
-            }
-            group.leave()
-        }
-        group.enter()
-        geocoder.findElevationAstergdem(latitude: lat, longitude: long) {
-            elevation in
-            if let elevation = elevation {
-                e3 = Int(truncating: elevation)
-            }
-            group.leave()
-        }
-        group.notify(queue: workQueue) {
-            if e1 > 0 {
-                intArray.append(e1)
-            } else {
-                e1 = 0
-            }
-            if e2 > 0 {
-                intArray.append(e2)
-            } else {
-                e2 = 0
-            }
-            if e3 > 0 {
-                intArray.append(e3)
-            } else {
-                e3 = 0
-            }
-            if intArray.isEmpty {
-                // Every source failed (offline, or GeoNames refused the request). Keep the current elevation and do not
-                // save anything, so we try again next time instead of storing 0 for this location forever.
-                completion()
-                return
-            }
-            let count = Double(intArray.count)
-            let text = String(Double(e1 + e2 + e3) / Double(count))
-            self.defaults.set(Double(text) ?? 0, forKey: elevationKey)
             completion()
         }
     }

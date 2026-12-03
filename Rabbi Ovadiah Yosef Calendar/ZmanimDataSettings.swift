@@ -74,6 +74,8 @@ enum ROYZmanim {
     /// The provider of this process (thread-safe).
     static let provider: ROYZmanimProvider = {
         let provider = ROYZmanimProvider(cacheDirectory: ROYZmanim.cacheDirectory)
+        // the visible sunrises computed, kept for the next launch and the widgets (the Android app's visible-sunrises.json)
+        VisibleSunriseStore.shared = VisibleSunriseStore(directory: ROYZmanim.cacheDirectory)
         RefractionStatus.shared.addListener { _ in // the provider's status (its default)
             DispatchQueue.main.async {
                 NotificationCenter.default.post(name: ROYZmanim.statusDidChange, object: nil)
@@ -116,6 +118,45 @@ enum ROYZmanim {
     static func prefetch(geoLocation: GeoLocation, from date: Date = Date(), days: Int, defaults: UserDefaults = UserDefaults.getMyUserDefaults()) async {
         let day = LocalDate(date: date, timeZone: geoLocation.getTimeZone())
         await provider.prefetch(for: geoLocation, from: day, days: days, settings: settings(defaults: defaults))
+    }
+
+    // MARK: Refresh while the app is open
+
+    /// Posted on the main thread when the shown place's data are due to be looked at again (a newer forecast run, or a
+    /// retry): the screens showing them load (cheap while the data in memory are current) and redraw what changed.
+    static let refreshDue = Notification.Name("ROYZmanimRefreshDue")
+    /// While the data stay due (offline, or the load failed), they are asked for again this often (Android's RETRY_MS).
+    static let refreshRetryInterval: TimeInterval = 10 * 60
+    @MainActor private static var refreshTask: Task<Void, Never>?
+
+    /// Starts looking for newer data while the app is in the foreground, so a screen left open (the zmanim all night, the
+    /// Netz countdown) gets the newer forecast too, not only when the app is opened again (Android's refreshTick). It waits
+    /// for the shown place's next refresh time (the next run of its weather models, else three hours after the download).
+    @MainActor static func startRefreshing() {
+        guard refreshTask == nil else { return }
+        refreshTask = Task { @MainActor in
+            var askedAt: Date?
+            while !Task.isCancelled {
+                var wait: TimeInterval = 60
+                if let geo = currentGeoLocation {
+                    if let next = nextRefresh(geoLocation: geo), next > Date() {
+                        wait = next.timeIntervalSinceNow + 1
+                        askedAt = nil
+                    } else if askedAt.map({ Date().timeIntervalSince($0) >= refreshRetryInterval }) ?? true {
+                        askedAt = Date()
+                        NotificationCenter.default.post(name: refreshDue, object: nil)
+                        // then look again in a minute, when the load has set the next time (or failed: retry later)
+                    }
+                }
+                try? await Task.sleep(nanoseconds: UInt64(max(60, wait) * 1_000_000_000))
+            }
+        }
+    }
+
+    /// Stops it (the app went to the background: it looks again when it comes back).
+    @MainActor static func stopRefreshing() {
+        refreshTask?.cancel()
+        refreshTask = nil
     }
 
     /// When the place's data should be looked at again (newer forecast, retry); nil before a load in this process.

@@ -11,9 +11,14 @@ import KosherSwift
 @main
 struct MainView: App {
     @UIApplicationDelegateAdaptor private var appDelegate: AppDelegate
+    @Environment(\.scenePhase) private var scenePhase
     var body: some Scene {
         WindowGroup {
             ContentView()
+        }
+        .onChange(of: scenePhase) { phase in
+            // newer weather while the app is open (Android's refreshTick); stopped in the background
+            if phase == .active { ROYZmanim.startRefreshing() } else if phase == .background { ROYZmanim.stopRefreshing() }
         }
     }
 }
