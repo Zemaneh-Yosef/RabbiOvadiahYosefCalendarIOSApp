@@ -88,8 +88,11 @@ class InterfaceController: WCSessionDelegate, ObservableObject {
         apply(applicationContext)
     }
     
-    /// Number settings the phone only sends when they have a value; without one the shared code uses its defaults.
-    private static let optionalNumberKeys = ["tekufaOpinion", "plagOpinion", "candleLightingOffset", "shabbatOffset", "endOfShabbatOpinion"]
+    /// Settings the phone only sends when they have a value; without one the shared code uses its defaults. (The user's own
+    /// elevation choice is absent when they never chose. The synced zmanim table is not in this list: the phone sends it only
+    /// once it has built one, and until then the watch keeps its last, which counts only for its own place.)
+    private static let optionalNumberKeys = ["tekufaOpinion", "plagOpinion", "candleLightingOffset", "shabbatOffset", "endOfShabbatOpinion",
+                                             ElevationSetting.userChoiceKey]
     
     /// Stores the phone's settings as they are (a 0 stays 0 instead of meaning "not set").
     private func apply(_ settings: [String : Any]) {
