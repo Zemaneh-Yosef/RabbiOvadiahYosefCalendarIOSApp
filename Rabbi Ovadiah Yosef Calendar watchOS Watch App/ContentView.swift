@@ -11,6 +11,7 @@ import KosherSwift
 import ROYZmanimKit
 import SunCalc
 import CoreLocation
+import WidgetKit
 
 let defaults = UserDefaults.standard // user defaults do not get brought over from the main iOS app, so no suiteID will help
 var timezone: TimeZone = TimeZone.current.corrected()
@@ -727,6 +728,21 @@ func setNextUpcomingZman() {
         }
     }
     nextUpcomingZman = theZman
+    saveComplicationZmanim(zmanim)
+}
+
+/// Gives the complication the zmanim still to come (today's and tomorrow's), as shown here, and reloads it when they changed.
+private func saveComplicationZmanim(_ zmanim: [ZmanListEntry]) {
+    let now = Date()
+    let upcoming = zmanim
+        .filter { $0.type.isZman && ($0.zman ?? .distantPast) > now }
+        .sorted { $0.zman! < $1.zman! }
+        .map { NextZmanimSnapshot.Zman(title: $0.title,
+                                       time: $0.zman!.format(defaults: defaults, timezone: timezone, secondTreatment: $0.secondTreatment),
+                                       at: $0.zman!) }
+    if NextZmanimSnapshot(zmanim: upcoming).save() {
+        WidgetCenter.shared.reloadAllTimelines()
+    }
 }
 
 func syncCalendarDates() {//with userChosenDate
