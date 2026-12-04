@@ -72,8 +72,6 @@ struct InIsraelView: View {
             switch nextView {
             case .zmanimLanguage:
                 ZmanimLanguageView().applyToolbarHidden()
-            case .tipScreen:
-                TipScreenView().applyToolbarHidden()
             default:
                 EmptyView()
             }
@@ -89,13 +87,11 @@ struct InIsraelView: View {
             defaults.set(true, forKey: "isZmanimInHebrew")
             defaults.set(false, forKey: "isZmanimEnglishTranslated")
             defaults.set(true, forKey: "isSetup")
-            if !defaults.bool(forKey: "hasShownTipScreen") {
-                nextView = .tipScreen
-                showNextView = true
+            if !defaults.bool(forKey: "hasShownTipScreen") {// the first setup: the walkthrough of the zmanim list
                 defaults.set(true, forKey: "hasShownTipScreen")
-            } else {
-                goBackToRootView()
+                defaults.set(true, forKey: ZmanimShowcase.pendingKey)
             }
+            goBackToRootView()
         } else {
             nextView = .zmanimLanguage
             showNextView = true

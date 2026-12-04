@@ -163,8 +163,6 @@ struct GetiOS17PlusUserLocationView: View {
                     InIsraelView().applyToolbarHidden()
                 case .zmanimLanguage:
                     ZmanimLanguageView().applyToolbarHidden()
-                case .tipScreen:
-                    TipScreenView().applyToolbarHidden()
                 }
             }.hidden()
         }
@@ -244,13 +242,11 @@ struct GetiOS17PlusUserLocationView: View {
                 defaults.set(true, forKey: "isZmanimInHebrew")
                 defaults.set(false, forKey: "isZmanimEnglishTranslated")
                 defaults.set(true, forKey: "isSetup")
-                if !defaults.bool(forKey: "hasShownTipScreen") {
-                    nextView = .tipScreen
-                    confirmPressed = true
+                if !defaults.bool(forKey: "hasShownTipScreen") {// the first setup: the walkthrough of the zmanim list
                     defaults.set(true, forKey: "hasShownTipScreen")
-                } else {
-                    goBackToRootView()
+                    defaults.set(true, forKey: ZmanimShowcase.pendingKey)
                 }
+                goBackToRootView()
             }
         }
         GetUserLocationView.loneView = false// reset bool
@@ -615,8 +611,6 @@ struct GetiOS16MinusUserLocationView: View {
                     InIsraelView().applyToolbarHidden()
                 case .zmanimLanguage:
                     ZmanimLanguageView().applyToolbarHidden()
-                case .tipScreen:
-                    TipScreenView().applyToolbarHidden()
                 }
             }.hidden()
         }
@@ -696,13 +690,11 @@ struct GetiOS16MinusUserLocationView: View {
                 defaults.set(true, forKey: "isZmanimInHebrew")
                 defaults.set(false, forKey: "isZmanimEnglishTranslated")
                 defaults.set(true, forKey: "isSetup")
-                if !defaults.bool(forKey: "hasShownTipScreen") {
-                    nextView = .tipScreen
-                    confirmPressed = true
+                if !defaults.bool(forKey: "hasShownTipScreen") {// the first setup: the walkthrough of the zmanim list
                     defaults.set(true, forKey: "hasShownTipScreen")
-                } else {
-                    goBackToRootView()
+                    defaults.set(true, forKey: ZmanimShowcase.pendingKey)
                 }
+                goBackToRootView()
             }
         }
         GetUserLocationView.loneView = false// reset bool
@@ -1084,7 +1076,6 @@ struct TimeZoneListView: View {
 public enum NextSetupView {
     case inIsrael
     case zmanimLanguage
-    case tipScreen
 }
 
 #Preview {

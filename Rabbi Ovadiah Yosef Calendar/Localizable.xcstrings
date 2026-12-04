@@ -572,6 +572,16 @@
         }
       }
     },
+    "Now tap on either time to learn more about it. Most times and listings in the app show an explanation when you tap on them." : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "עכשיו לחצו על אחד מהזמנים כדי לקרוא עליו עוד. רוב הזמנים והרשומות באפליקציה מציגים הסבר כשלוחצים עליהם."
+          }
+        }
+      }
+    },
     "Past weather for the climate normals, via Open-Meteo" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -757,6 +767,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "מדידות בהירות השמיים"
+          }
+        }
+      }
+    },
+    "Some zemanim have more than one opinion. Tap on this time to see the other one." : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לחלק מהזמנים יש יותר משיטה אחת. לחצו על הזמן הזה כדי לראות את השיטה השנייה."
           }
         }
       }
@@ -4894,26 +4914,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "אזור זמן"
-          }
-        }
-      }
-    },
-    "Tip: You can press on the times to find out more information on them!" : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "טיפ: ניתן ללחוץ על הזמנים כדי לקבל מידע נוסף עליהם!"
-          }
-        }
-      }
-    },
-    "Tip!" : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "טיפ!"
           }
         }
       }

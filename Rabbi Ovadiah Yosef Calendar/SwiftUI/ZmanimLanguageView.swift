@@ -16,8 +16,6 @@ struct ZmanimLanguageView: View {
     @AppStorage("hasShownTipScreen", store: defaults) private var hasShownTipScreen: Bool = false
 
     @Environment(\.dismiss) var dismiss
-    @State var showNextView = false
-    @State var nextView = NextSetupView.tipScreen
     @State var selectedEnglish = "Transliteration (Sepharadic Articulation)"
 
     var body: some View {
@@ -134,27 +132,15 @@ struct ZmanimLanguageView: View {
                 selectedEnglish = "Transliteration (Sepharadic Articulation)"
             }
         }
-        .background {
-            NavigationLink("", isActive: $showNextView) {
-                switch nextView {
-                case .tipScreen:
-                    TipScreenView().applyToolbarHidden()
-                default:
-                    EmptyView()
-                }
-            }.hidden()
-        }
     }
     
     private func confirmSelection() {
         isSetup = true
-        if !hasShownTipScreen {
+        if !hasShownTipScreen {// the first setup: the walkthrough of the zmanim list
             hasShownTipScreen = true
-            nextView = .tipScreen
-            showNextView = true
-        } else {
-            goBackToRootView()
+            Self.defaults.set(true, forKey: ZmanimShowcase.pendingKey)
         }
+        goBackToRootView()
     }
 
     private func goBackToRootView() {
