@@ -30,6 +30,7 @@ struct ZmanimView: View {
     @State var jewishCalendar: JewishCalendar = JewishCalendar()
     let defaults = UserDefaults.getMyUserDefaults()
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var zmanimList: [ZmanListEntry] = []
     @State private var autoScroller = ShabbatAutoScroller()
     @State var timerForShabbatMode: Publishers.Autoconnect<Timer.TimerPublisher> = .init(upstream: .init(interval: .greatestFiniteMagnitude, runLoop: .current, mode: .default))
@@ -1727,6 +1728,22 @@ struct ZmanimView: View {
         return calendar.date(byAdding: .day, value: -daysSinceSunday, to: date)!
     }
     
+    /// Gives the sidebar (a wide iPad) the day shown here.
+    private func publishDailySummary() {
+        let summary = DailySummary.shared
+        summary.locationName = locationName
+        summary.dataStatus = dataStatus
+        summary.dataStatusIsLoading = dataStatusIsLoading
+        summary.weekday = getWeekdayAsString()
+        summary.date = Locale.isHebrewLocale() ? getHebrewDateString() : getEnglishDateString()
+        summary.otherDate = Locale.isHebrewLocale() ? getEnglishDateString() : getHebrewDateString()
+        summary.parasha = getThisWeeksParsha()
+        let haftarah = getThisWeeksHaftra()
+        summary.haftarahText = haftarah.text
+        summary.haftarahSource = haftarah.source
+        summary.makam = getThisWeeksMakam()
+    }
+
     func getWeekdayAsString() -> String {
         let dateFormatter = DateFormatter()
         dateFormatter.dateFormat = "d MMMM, yyyy"
@@ -2015,141 +2032,144 @@ struct ZmanimView: View {
     var simpleListView: some View {
         ScrollViewReader { scrollViewProxy in
             List(zmanimList, id: \.self) { zmanEntry in
-                if zmanimList.first?.title == zmanEntry.title {// I.E. We are at the top of the list
+                if zmanimList.first?.title == zmanEntry.title // I.E. We are at the top of the list
+                    && (!DailySummary.isShown(horizontalSizeClass) || (jewishCalendar.getDayOfChanukah() != 8 && (jewishCalendar.tomorrow().isChanukah() || jewishCalendar.isChanukah()))) { // with the sidebar, only for the Chanukah card
                     HStack(spacing: 0) {
                         Text("")
                             .frame(width: 0, height: 0)
                         VStack(spacing: 16) {
-                            Text(locationName)
-                                .bold()
-                                .underline()
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.5)
-                                .frame(maxWidth: .infinity, alignment: .center)
-                                .onTapGesture {
-                                    showLocationInfoAlert.toggle()
-                                }
-                            
-                            if let dataStatus {// the weather / terrain / haze data loading (Android's refraction status banner)
-                                HStack(spacing: 6) {
-                                    if dataStatusIsLoading {
-                                        ProgressView()
-                                            .controlSize(.small)
+                            if !DailySummary.isShown(horizontalSizeClass) { // on a wide iPad these are in the sidebar
+                                Text(locationName)
+                                    .bold()
+                                    .underline()
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.5)
+                                    .frame(maxWidth: .infinity, alignment: .center)
+                                    .onTapGesture {
+                                        showLocationInfoAlert.toggle()
                                     }
-                                    Text(dataStatus)
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                        .multilineTextAlignment(.center)
-                                        .lineLimit(2)
-                                        .minimumScaleFactor(0.8)
-                                }
-                                .frame(maxWidth: .infinity, alignment: .center)
-                                .transition(.opacity)
-                            }
                             
-                            VStack {// Dates and weekday
-                                Text(getWeekdayAsString())
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.5)
+                                if let dataStatus {// the weather / terrain / haze data loading (Android's refraction status banner)
+                                    HStack(spacing: 6) {
+                                        if dataStatusIsLoading {
+                                            ProgressView()
+                                                .controlSize(.small)
+                                        }
+                                        Text(dataStatus)
+                                            .font(.caption)
+                                            .foregroundColor(.secondary)
+                                            .multilineTextAlignment(.center)
+                                            .lineLimit(2)
+                                            .minimumScaleFactor(0.8)
+                                    }
                                     .frame(maxWidth: .infinity, alignment: .center)
-                                Text(Locale.isHebrewLocale() ? getHebrewDateString() : getEnglishDateString())
-                                    .font(.title3)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.5)
-                                    .frame(maxWidth: .infinity, alignment: .center)
-                                Text(Locale.isHebrewLocale() ? getEnglishDateString() : getHebrewDateString())
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.5)
-                                    .frame(maxWidth: .infinity, alignment: .center)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .background(
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .fill(Color(.secondarySystemBackground))
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .stroke(Color.secondary.opacity(0.25), lineWidth: 1)
-                            )
-                            .shadow(
-                                color: Color.black.opacity(0.1),
-                                radius: 4,
-                                x: 0,
-                                y: 2
-                            )
-                            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-                            .listRowBackground(Color.clear)
-                            .onTapGesture {
-                                zmanInfoRequest = ZmanInfoRequest(
-                                    type: .jewishMonth,
-                                    title: "",
-                                    zman: nil,
-                                    jewishMonth: jewishCalendar.getJewishMonth(),
-                                    alternateType: nil
+                                    .transition(.opacity)
+                                }
+                            
+                                VStack {// Dates and weekday
+                                    Text(getWeekdayAsString())
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.5)
+                                        .frame(maxWidth: .infinity, alignment: .center)
+                                    Text(Locale.isHebrewLocale() ? getHebrewDateString() : getEnglishDateString())
+                                        .font(.title3)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.5)
+                                        .frame(maxWidth: .infinity, alignment: .center)
+                                    Text(Locale.isHebrewLocale() ? getEnglishDateString() : getHebrewDateString())
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.5)
+                                        .frame(maxWidth: .infinity, alignment: .center)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .fill(Color(.secondarySystemBackground))
                                 )
-                            }
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .stroke(Color.secondary.opacity(0.25), lineWidth: 1)
+                                )
+                                .shadow(
+                                    color: Color.black.opacity(0.1),
+                                    radius: 4,
+                                    x: 0,
+                                    y: 2
+                                )
+                                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                                .listRowBackground(Color.clear)
+                                .onTapGesture {
+                                    zmanInfoRequest = ZmanInfoRequest(
+                                        type: .jewishMonth,
+                                        title: "",
+                                        zman: nil,
+                                        jewishMonth: jewishCalendar.getJewishMonth(),
+                                        alternateType: nil
+                                    )
+                                }
                             
-                            VStack {// Parsha, Haftara, and Makam
-                                Text(getThisWeeksParsha())
-                                    .font(.custom("Guttman Mantova", size: 20))
-                                    .lineLimit(1)
-                                    //.minimumScaleFactor(0.8)
-                                    .frame(maxWidth: .infinity, alignment: .center)
-                                HStack(spacing: 1) {
-                                    Image("megila_icon")
-                                        .resizable()
-                                        .frame(width: 20, height: 20, alignment: .center)
-                                    Text(Locale.isHebrewLocale() ? " מפטירין:" : " Haftarah: \u{202B}")
+                                VStack {// Parsha, Haftara, and Makam
+                                    Text(getThisWeeksParsha())
+                                        .font(.custom("Guttman Mantova", size: 20))
                                         .lineLimit(1)
-                                        .minimumScaleFactor(0.5)
-                                    if Locale.isHebrewLocale() {
-                                        Text("\(getThisWeeksHaftra().text) ")
+                                        //.minimumScaleFactor(0.8)
+                                        .frame(maxWidth: .infinity, alignment: .center)
+                                    HStack(spacing: 1) {
+                                        Image("megila_icon")
+                                            .resizable()
+                                            .frame(width: 20, height: 20, alignment: .center)
+                                        Text(Locale.isHebrewLocale() ? " מפטירין:" : " Haftarah: \u{202B}")
                                             .lineLimit(1)
                                             .minimumScaleFactor(0.5)
-                                            .padding(.leading, 4)
-                                        Text("(\(getThisWeeksHaftra().source))")
-                                            .font(.footnote)
-                                            .lineLimit(1)
-                                            .minimumScaleFactor(0.5)
-                                    } else {
-                                        Text("(\(getThisWeeksHaftra().source)) ")
-                                            .font(.footnote)
-                                            .lineLimit(1)
-                                            .minimumScaleFactor(0.5)
-                                        Text("\(getThisWeeksHaftra().text)")
+                                        if Locale.isHebrewLocale() {
+                                            Text("\(getThisWeeksHaftra().text) ")
+                                                .lineLimit(1)
+                                                .minimumScaleFactor(0.5)
+                                                .padding(.leading, 4)
+                                            Text("(\(getThisWeeksHaftra().source))")
+                                                .font(.footnote)
+                                                .lineLimit(1)
+                                                .minimumScaleFactor(0.5)
+                                        } else {
+                                            Text("(\(getThisWeeksHaftra().source)) ")
+                                                .font(.footnote)
+                                                .lineLimit(1)
+                                                .minimumScaleFactor(0.5)
+                                            Text("\(getThisWeeksHaftra().text)")
+                                                .lineLimit(1)
+                                                .minimumScaleFactor(0.5)
+                                        }
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .center)
+                                    HStack {
+                                        Image("musical_score")
+                                            .resizable()
+                                            .frame(width: 20, height: 20, alignment: .center)
+                                        Text(getThisWeeksMakam())
                                             .lineLimit(1)
                                             .minimumScaleFactor(0.5)
                                     }
+                                    .frame(maxWidth: .infinity, alignment: .center)
                                 }
-                                .frame(maxWidth: .infinity, alignment: .center)
-                                HStack {
-                                    Image("musical_score")
-                                        .resizable()
-                                        .frame(width: 20, height: 20, alignment: .center)
-                                    Text(getThisWeeksMakam())
-                                        .lineLimit(1)
-                                        .minimumScaleFactor(0.5)
-                                }
-                                .frame(maxWidth: .infinity, alignment: .center)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .background(
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .fill(Color(.secondarySystemBackground))
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .stroke(Color.secondary.opacity(0.25), lineWidth: 1)
-                            )
-                            .shadow(
-                                color: Color.black.opacity(0.1),
-                                radius: 4,
-                                x: 0,
-                                y: 2
-                            )
-                            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-                            .listRowBackground(Color.clear)
+                                .frame(maxWidth: .infinity)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .fill(Color(.secondarySystemBackground))
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .stroke(Color.secondary.opacity(0.25), lineWidth: 1)
+                                )
+                                .shadow(
+                                    color: Color.black.opacity(0.1),
+                                    radius: 4,
+                                    x: 0,
+                                    y: 2
+                                )
+                                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                                .listRowBackground(Color.clear)
                             
+                            }
                             if jewishCalendar.getDayOfChanukah() != 8
                                 && (jewishCalendar.tomorrow().isChanukah() || jewishCalendar.isChanukah()) {
                                 VStack {// Chanuka lighting times
@@ -2836,6 +2856,9 @@ struct ZmanimView: View {
         .onDisappear {
             timerForNextZman?.invalidate()
         }
+        .onChange(of: zmanimList) { _ in publishDailySummary() }
+        .onChange(of: locationName) { _ in publishDailySummary() }
+        .onChange(of: dataStatus) { _ in publishDailySummary() }
         .onReceive(NotificationCenter.default.publisher(for: ROYZmanim.refreshDue)) { _ in
             loadZmanimData() // the place's data are due for a newer forecast (redraws only what changed)
         }
