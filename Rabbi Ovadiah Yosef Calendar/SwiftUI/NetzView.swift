@@ -513,13 +513,27 @@ struct NetzSceneLayout {
             layer.draw(Image(decorative: picture.image, scale: 1).interpolation(.medium), in: rect)
         }
 
-        // where the counted sunrise comes up over the ridge
-        if let m = NetzScene.riseMarker(in: pano, rise: picture.rise) {
-            let c = CGPoint(x: CGFloat(m.x) * scale, y: CGFloat(m.y) * scale), r: CGFloat = 8
-            let dot = Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r))
-            context.fill(dot, with: .color(Color(red: 0.96, green: 0.71, blue: 0)))
-            context.stroke(dot, with: .color(Color(red: 0.49, green: 0.18, blue: 0.07)), lineWidth: 2)
+        // the horizon the Sun comes up over: a gold line along the drawn ridge, with a thin dark edge for the sky and the ground
+        let ridge = ridgeLine(pano, width: size.width)
+        context.stroke(ridge, with: .color(Color(red: 0.49, green: 0.18, blue: 0.07, opacity: 0.8)),
+                       style: StrokeStyle(lineWidth: 4.5, lineCap: .round, lineJoin: .round))
+        context.stroke(ridge, with: .color(Color(red: 0.96, green: 0.71, blue: 0)),
+                       style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+    }
+
+    /// The top of the terrain across the screen; where no terrain was hit, the level horizon.
+    private func ridgeLine(_ pano: Panorama, width: CGFloat) -> Path {
+        let noTerrain = Double(pano.view.height) - 0.5
+        let level = horizonY
+        var path = Path()
+        var x: CGFloat = 0
+        while x <= width {
+            let top = pano.skyline(atX: Double(x / scale))
+            let y = top >= noTerrain ? level : CGFloat(top) * scale
+            if x == 0 { path.move(to: CGPoint(x: x, y: y)) } else { path.addLine(to: CGPoint(x: x, y: y)) }
+            x += 2
         }
+        return path
     }
 
     static func color(_ c: SkyRGB) -> Color {
