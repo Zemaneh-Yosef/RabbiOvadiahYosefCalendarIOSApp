@@ -253,6 +253,10 @@ struct ZmanimView: View {
     }
     
     func updateZmanimList(add66Misheyakir: Bool = false) {
+        // the walkthrough's second step points at both Talit/Tefilin rows: a rebuild while it shows (the weather update
+        // finishing) keeps the 66 row the user opened
+        let add66Misheyakir = add66Misheyakir
+            || (showcaseStep != .none && zmanimList.contains(where: { $0.type == .misheyakir66Zman }))
         zmanimList = []
         if !useSimpleList {
             zmanimList = ZmanimFactory.addZmanim(list: zmanimList, defaults: defaults, zmanimCalendar: zmanimCalendar.copy(), jewishCalendar: jewishCalendar.copy(), add66Misheyakir: add66Misheyakir)
