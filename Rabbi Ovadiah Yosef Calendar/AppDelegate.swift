@@ -112,14 +112,22 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
             topViewController.present(viewController, animated: true, completion: nil)
             return
         }
-        var observer: NSObjectProtocol?
-        observer = NotificationCenter.default.addObserver(forName: UIScene.didActivateNotification, object: nil, queue: .main) { [weak self] _ in
-            if let observer {
-                NotificationCenter.default.removeObserver(observer)
+        // the token is set after the closure is made, so the closure reads it through a box instead of capturing a var
+        let observer = ObserverToken()
+        observer.token = NotificationCenter.default.addObserver(forName: UIScene.didActivateNotification, object: nil, queue: .main) { [weak self] _ in
+            if let token = observer.token {
+                NotificationCenter.default.removeObserver(token)
+                observer.token = nil
             }
             self?.presentWhenActive(viewController)
         }
     }
+}
+
+/// Holds a block observer's token so the block can remove itself. It's only touched on the main queue (the observer is
+/// added there and delivers there), which is why it can be unchecked Sendable.
+private final class ObserverToken: @unchecked Sendable {
+    var token: NSObjectProtocol?
 }
 
 /// Sets the notifications again after a big move (a flight or a long drive) when they follow the device location, since they

@@ -4,6 +4,9 @@
     "" : {
       "shouldTranslate" : false
     },
+    " " : {
+
+    },
     " : " : {
       "localizations" : {
         "he" : {
@@ -108,16 +111,6 @@
     " מפטירין:" : {
 
     },
-    "%lld Minutes" : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld דקות"
-          }
-        }
-      }
-    },
     "--:--:--" : {
       "shouldTranslate" : false
     },
@@ -204,470 +197,6 @@
         }
       }
     },
-    "A base level was found for this place." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "נמצא מפלס בסיס למקום זה."
-          }
-        }
-      }
-    },
-    "Aerosol (haze) data, via Open-Meteo" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "נתוני אירוסולים (אובך), דרך Open-Meteo"
-          }
-        }
-      }
-    },
-    "Aerosol observations that calibrate the haze forecast" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "תצפיות אירוסולים המכיילות את תחזית האובך"
-          }
-        }
-      }
-    },
-    "Any-Peak Sunrise (ROY, YY)" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "נץ – הופעת קצה השמש (הגר״ע יוסף, ילקוט יוסף)"
-          }
-        }
-      }
-    },
-    "Bare-earth elevation (buildings and trees removed)" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "גובה הקרקע החשופה (ללא בניינים ועצים)"
-          }
-        }
-      }
-    },
-    "By default, elevation is on wherever the base level (the height of the land the horizon lies on) can be loaded; otherwise it is on in Israel and off outside it. Your own choice is always kept, even in Israel." : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "כברירת מחדל, הגובה מופעל בכל מקום שבו ניתן לטעון את מפלס הבסיס (גובה הקרקע שעליה נמצא האופק); אחרת הוא מופעל בארץ ישראל וכבוי מחוצה לה. הבחירה שלך נשמרת תמיד, גם בארץ ישראל."
-          }
-        }
-      }
-    },
-    "Calculating sunrise…" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "מחשב את זמן הנץ…"
-          }
-        }
-      }
-    },
-    "Calculating Visible Sunrise…" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "מחשב זריחה נראית…"
-          }
-        }
-      }
-    },
-    "Climate of the air where there is no forecast" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "אקלים האוויר היכן שאין תחזית"
-          }
-        }
-      }
-    },
-    "Coastal elevation" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "גובה באזורי החוף"
-          }
-        }
-      }
-    },
-    "Compute sunrise and sunset through the actual air of the day (Open-Meteo and the ROYZmanim refraction server). Weather data by Open-Meteo.com." : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "חישוב הזריחה והשקיעה לפי האוויר בפועל של אותו יום (Open-Meteo ושרת השבירה של ROYZmanim). נתוני מזג האוויר מ-Open-Meteo.com."
-          }
-        }
-      }
-    },
-    "Compute the visible sunrise over the terrain around you (the ROYZmanim refraction server). Off: the sea-level sunrise." : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "חישוב הנץ הנראה מעל פני השטח שמסביב (שרת השבירה של ROYZmanim). כבוי: הנץ במישור."
-          }
-        }
-      }
-    },
-    "Couldn't finish updating the times. Showing them from the saved data." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "לא ניתן היה לסיים לעדכן את הזמנים. מוצגים זמנים לפי הנתונים השמורים."
-          }
-        }
-      }
-    },
-    "Count down to" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ספירה לאחור עד"
-          }
-        }
-      }
-    },
-    "Daily Nasi: " : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "נשיא יומי: "
-          }
-        }
-      }
-    },
-    "Data Sources" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "מקורות מידע"
-          }
-        }
-      }
-    },
-    "Elevation & Terrain" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "גובה ופני השטח"
-          }
-        }
-      }
-    },
-    "Elevation in Canada" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "גובה בקנדה"
-          }
-        }
-      }
-    },
-    "Elevation, via OpenTopography" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "גובה, דרך OpenTopography"
-          }
-        }
-      }
-    },
-    "Elevation, via the Terrain Tiles open dataset on AWS (Mapzen)" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "גובה, דרך מאגר Terrain Tiles הפתוח ב-AWS (Mapzen)"
-          }
-        }
-      }
-    },
-    "Fine elevation in France" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "גובה מפורט בצרפת"
-          }
-        }
-      }
-    },
-    "Forecast, archive, marine and air-quality data" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "נתוני תחזית, ארכיון, ים ואיכות אוויר"
-          }
-        }
-      }
-    },
-    "Full Solar-Reveal Sunrise (HB)" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "נץ – הופעת כל גוף השמש (הלכה ברורה)"
-          }
-        }
-      }
-    },
-    "GFS and GEFS forecasts, and the GEFS aerosol forecast from NOAA AOML" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "תחזיות GFS ו-GEFS, ותחזית האירוסולים של GEFS מ-NOAA AOML"
-          }
-        }
-      }
-    },
-    "Halacha Yomi: " : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "הלכה יומי: "
-          }
-        }
-      }
-    },
-    "Haze for Shabbat Ends" : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "אובך לזמן צאת השבת"
-          }
-        }
-      }
-    },
-    "How bright the night sky is, for nightfall by the haze" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "בהירות שמי הלילה, לצאת הכוכבים לפי האובך"
-          }
-        }
-      }
-    },
-    "hr" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ש׳"
-          }
-        }
-      }
-    },
-    "Land cover, to tell forest and buildings from the ground" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "כיסוי הקרקע, להבחנה בין יער ובניינים לבין הקרקע"
-          }
-        }
-      }
-    },
-    "Light Pollution & Sky" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "זיהום אור ושמיים"
-          }
-        }
-      }
-    },
-    "min" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ד׳"
-          }
-        }
-      }
-    },
-    "Move the time Shabbat ends by degrees (Luach Amudei Horaah) by the haze of the evening: later on hazy evenings, earlier on clear ones, by at most 15 minutes. Haze data by Open-Meteo.com." : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "הזזת זמן צאת השבת לפי מעלות (לוח עמודי הוראה) לפי האובך של הערב: מאוחר יותר בערבים עם אובך, מוקדם יותר בערבים צלולים, עד 15 דקות לכל היותר. נתוני האובך מ-Open-Meteo.com."
-          }
-        }
-      }
-    },
-    "No base level was found for this place (yet)." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "לא נמצא (עדיין) מפלס בסיס למקום זה."
-          }
-        }
-      }
-    },
-    "Now following the default." : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "כעת לפי ברירת המחדל."
-          }
-        }
-      }
-    },
-    "Now tap on either time to learn more about it. Most times and listings in the app show an explanation when you tap on them." : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "עכשיו לחצו על אחד מהזמנים כדי לקרוא עליו עוד. רוב הזמנים והרשומות באפליקציה מציגים הסבר כשלוחצים עליהם."
-          }
-        }
-      }
-    },
-    "Past weather for the climate normals, via Open-Meteo" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "מזג אוויר עבר לנורמות האקלים, דרך Open-Meteo"
-          }
-        }
-      }
-    },
-    "Place search (Nominatim) and boundaries (Geofabrik extract)" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "חיפוש מקומות (Nominatim) וגבולות (תמצית Geofabrik)"
-          }
-        }
-      }
-    },
-    "Place search and elevation" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "חיפוש מקומות וגובה"
-          }
-        }
-      }
-    },
-    "Places & Boundaries" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "מקומות וגבולות"
-          }
-        }
-      }
-    },
-    "Praying alone: the parts said only with a minyan are hidden" : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "תפילה ביחיד: החלקים שנאמרים רק במניין מוסתרים"
-          }
-        }
-      }
-    },
-    "Praying with a minyan" : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "תפילה במניין"
-          }
-        }
-      }
-    },
-    "Rambam Yomi 3 Chapters: " : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "רמב״ם יומי ג פרקים: "
-          }
-        }
-      }
-    },
-    "Rambam Yomi: " : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "רמב״ם יומי: "
-          }
-        }
-      }
-    },
     "[Tap to dismiss]" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -696,280 +225,36 @@
     "%@ " : {
 
     },
-    "Ramon Crater sky readings" : {
-      "extractionState" : "manual",
+    "%@ (%@)" : {
+      "comment" : "A footnote that provides the source of the Haftarah text.",
+      "isCommentAutoGenerated" : true,
       "localizations" : {
-        "he" : {
+        "en" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "מדידות השמיים במכתש רמון"
+            "state" : "new",
+            "value" : "%1$@ (%2$@)"
           }
         }
       }
     },
-    "Satellite imagery of the terrain on the Netz countdown" : {
-      "extractionState" : "manual",
+    "%@ %@" : {
+      "comment" : "A subheading that displays the name of the upcoming zman and the time of the zman.",
+      "isCommentAutoGenerated" : true,
       "localizations" : {
-        "he" : {
+        "en" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "צילומי לוויין של פני השטח בספירה לאחור לנץ"
+            "state" : "new",
+            "value" : "%1$@ %2$@"
           }
         }
       }
     },
-    "sec" : {
-      "extractionState" : "manual",
+    "%lld Minutes" : {
       "localizations" : {
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "שנ׳"
-          }
-        }
-      }
-    },
-    "Siddur for a man" : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "סידור לגבר"
-          }
-        }
-      }
-    },
-    "Siddur for a woman" : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "סידור לאשה"
-          }
-        }
-      }
-    },
-    "Since Sunrise:" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "מאז הנץ:"
-          }
-        }
-      }
-    },
-    "Sky brightness readings" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "מדידות בהירות השמיים"
-          }
-        }
-      }
-    },
-    "Some zemanim have more than one opinion. Tap on this time to see the other one." : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "לחלק מהזמנים יש יותר משיטה אחת. לחצו על הזמן הזה כדי לראות את השיטה השנייה."
-          }
-        }
-      }
-    },
-    "Sunrise Countdown:" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ספירה לאחור לנץ:"
-          }
-        }
-      }
-    },
-    "Terrain (visible sunrise)" : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "פני השטח (הנץ הנראה)"
-          }
-        }
-      }
-    },
-    "Terrain horizons, visible sunrise, the air along the Sun's path and the haze calibration" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "אופקי פני השטח, הנץ הנראה, האוויר לאורך מסלול השמש וכיול האובך"
-          }
-        }
-      }
-    },
-    "The areas that share one visible sunrise" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "האזורים החולקים זמן נץ נראה אחד"
-          }
-        }
-      }
-    },
-    "The growth of skyglow, and the average sky against the zenith" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "גידול זוהר השמיים, והשמיים הממוצעים לעומת הזניט"
-          }
-        }
-      }
-    },
-    "The horizon toward sunrise, with the Sun" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "האופק לכיוון הזריחה, עם השמש"
-          }
-        }
-      }
-    },
-    "The national weather models Open-Meteo serves" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "מודלי מזג האוויר הלאומיים ש-Open-Meteo מגיש"
-          }
-        }
-      }
-    },
-    "The sky toward sunrise" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "השמיים לכיוון הזריחה"
-          }
-        }
-      }
-    },
-    "The visible sunrise research the server is built on, the Jerusalem 10 m terrain model and observed sunrises" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "המחקר על הנץ הנראה שעליו בנוי השרת, מודל פני השטח של ירושלים ברזולוציה של 10 מטר, ותצפיות זריחה"
-          }
-        }
-      }
-    },
-    "The weather, terrain and haze zmanim are computed from these sources. Thank you to each of them." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "זמני מזג האוויר, פני השטח והאובך מחושבים מהמקורות הבאים. תודה לכל אחד מהם."
-          }
-        }
-      }
-    },
-    "Updating the times with the latest weather…" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "מעדכן את הזמנים לפי מזג האוויר העדכני…"
-          }
-        }
-      }
-    },
-    "US forecast grids and climate normals" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "רשתות תחזית ונורמות אקלים בארצות הברית"
-          }
-        }
-      }
-    },
-    "Use the Default" : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "שימוש בברירת המחדל"
-          }
-        }
-      }
-    },
-    "Weather" : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "מזג אוויר"
-          }
-        }
-      }
-    },
-    "Weather & Atmosphere" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "מזג אוויר ואטמוספירה"
-          }
-        }
-      }
-    },
-    "Weather, Terrain & Haze" : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "מזג אוויר, פני השטח ואובך"
-          }
-        }
-      }
-    },
-    "You chose this setting." : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "הגדרה זו נבחרה על ידך."
-          }
-        }
-      }
-    },
-    "Zmanim Server" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "שרת הזמנים"
+            "value" : "%lld דקות"
           }
         }
       }
@@ -983,6 +268,10 @@
           }
         }
       }
+    },
+    "✕" : {
+      "comment" : "A close button.",
+      "isCommentAutoGenerated" : true
     },
     "1 hour and 15 minutes before sunset (Halacha Berurah)" : {
       "extractionState" : "manual",
@@ -1072,6 +361,17 @@
         }
       }
     },
+    "A base level was found for this place." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "נמצא מפלס בסיס למקום זה."
+          }
+        }
+      }
+    },
     "A new version of our app is available on the App Store. Update now!" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1123,6 +423,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "מתקדם"
+          }
+        }
+      }
+    },
+    "Aerosol (haze) data, via Open-Meteo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "נתוני אירוסולים (אובך), דרך Open-Meteo"
+          }
+        }
+      }
+    },
+    "Aerosol observations that calibrate the haze forecast" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תצפיות אירוסולים המכיילות את תחזית האובך"
           }
         }
       }
@@ -1194,6 +516,17 @@
         }
       }
     },
+    "Any-Peak Sunrise (ROY, YY)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "נץ – הופעת קצה השמש (הגר״ע יוסף, ילקוט יוסף)"
+          }
+        }
+      }
+    },
     "Apply a deviation to the zmanim like the Amudei Horaah calendar does (Only outside Israel)" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1211,17 +544,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "האם אתה נמצא כעת בישראל?"
-          }
-        }
-      }
-    },
-    "Are you in Israel?" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "אתה בישראל?"
           }
         }
       }
@@ -1248,6 +570,17 @@
         }
       }
     },
+    "Are you in Israel?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אתה בישראל?"
+          }
+        }
+      }
+    },
     "Are you located in a walled (Mukaf Choma) city from the time of Yehoshua Bin Nun?" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1266,6 +599,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "חזור"
+          }
+        }
+      }
+    },
+    "Bare-earth elevation (buildings and trees removed)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "גובה הקרקע החשופה (ללא בניינים ועצים)"
           }
         }
       }
@@ -1332,6 +676,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "שריפת חמץ כל היום"
+          }
+        }
+      }
+    },
+    "By default, elevation is on wherever the base level (the height of the land the horizon lies on) can be loaded; otherwise it is on in Israel and off outside it. Your own choice is always kept, even in Israel." : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "כברירת מחדל, הגובה מופעל בכל מקום שבו ניתן לטעון את מפלס הבסיס (גובה הקרקע שעליה נמצא האופק); אחרת הוא מופעל בארץ ישראל וכבוי מחוצה לה. הבחירה שלך נשמרת תמיד, גם בארץ ישראל."
+          }
+        }
+      }
+    },
+    "Calculating sunrise…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מחשב את זמן הנץ…"
+          }
+        }
+      }
+    },
+    "Calculating Visible Sunrise…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מחשב זריחה נראית…"
           }
         }
       }
@@ -1688,6 +1064,48 @@
         }
       }
     },
+    "Climate of the air where there is no forecast" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אקלים האוויר היכן שאין תחזית"
+          }
+        }
+      }
+    },
+    "Coastal elevation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "גובה באזורי החוף"
+          }
+        }
+      }
+    },
+    "Compute sunrise and sunset through the actual air of the day (Open-Meteo and the ROYZmanim refraction server). Weather data by Open-Meteo.com." : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "חישוב הזריחה והשקיעה לפי האוויר בפועל של אותו יום (Open-Meteo ושרת השבירה של ROYZmanim). נתוני מזג האוויר מ-Open-Meteo.com."
+          }
+        }
+      }
+    },
+    "Compute the visible sunrise over the terrain around you (the ROYZmanim refraction server). Off: the sea-level sunrise." : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "חישוב הנץ הנראה מעל פני השטח שמסביב (שרת השבירה של ROYZmanim). כבוי: הנץ במישור."
+          }
+        }
+      }
+    },
     "Confirm" : {
       "localizations" : {
         "he" : {
@@ -1730,6 +1148,28 @@
         }
       }
     },
+    "Couldn't finish updating the times. Showing them from the saved data." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לא ניתן היה לסיים לעדכן את הזמנים. מוצגים זמנים לפי הנתונים השמורים."
+          }
+        }
+      }
+    },
+    "Count down to" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ספירה לאחור עד"
+          }
+        }
+      }
+    },
     "Daf Yomi: " : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1752,6 +1192,17 @@
         }
       }
     },
+    "Daily Nasi: " : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "נשיא יומי: "
+          }
+        }
+      }
+    },
     "Daily Siddur" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1770,6 +1221,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "תהילים יומי "
+          }
+        }
+      }
+    },
+    "Data Sources" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מקורות מידע"
           }
         }
       }
@@ -2023,6 +1485,50 @@
         }
       }
     },
+    "Elevation & Terrain" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "גובה ופני השטח"
+          }
+        }
+      }
+    },
+    "Elevation in Canada" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "גובה בקנדה"
+          }
+        }
+      }
+    },
+    "Elevation, via OpenTopography" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "גובה, דרך OpenTopography"
+          }
+        }
+      }
+    },
+    "Elevation, via the Terrain Tiles open dataset on AWS (Mapzen)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "גובה, דרך מאגר Terrain Tiles הפתוח ב-AWS (Mapzen)"
+          }
+        }
+      }
+    },
     "Enable this if you want to always calculate Rabbeinu Tam as a 10th of the day (72 non-deviated zmaniyot minutes)" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2219,6 +1725,7 @@
       }
     },
     "ex: America/New_York" : {
+      "extractionState" : "stale",
       "localizations" : {
         "he" : {
           "stringUnit" : {
@@ -2293,6 +1800,17 @@
         }
       }
     },
+    "Fine elevation in France" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "גובה מפורט בצרפת"
+          }
+        }
+      }
+    },
     "First year of Shemita" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2304,6 +1822,17 @@
         }
       }
     },
+    "Forecast, archive, marine and air-quality data" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "נתוני תחזית, ארכיון, ים ואיכות אוויר"
+          }
+        }
+      }
+    },
     "Fourth year of Shemita" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2311,6 +1840,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "שנה ד׳ של שמיטה"
+          }
+        }
+      }
+    },
+    "Full Solar-Reveal Sunrise (HB)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "נץ – הופעת כל גוף השמש (הלכה ברורה)"
           }
         }
       }
@@ -2335,6 +1875,21 @@
         }
       }
     },
+    "Getting your location…" : {
+      "comment" : "A message that appears when the app is loading the user's location.",
+      "isCommentAutoGenerated" : true
+    },
+    "GFS and GEFS forecasts, and the GEFS aerosol forecast from NOAA AOML" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תחזיות GFS ו-GEFS, ותחזית האירוסולים של GEFS מ-NOAA AOML"
+          }
+        }
+      }
+    },
     "Guttman Keren" : {
       "localizations" : {
         "he" : {
@@ -2352,6 +1907,21 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ש:"
+          }
+        }
+      }
+    },
+    "Haftarah:" : {
+      "comment" : "The Hebrew word for \"Haftarah\", the weekly reading of biblical passages.",
+      "isCommentAutoGenerated" : true
+    },
+    "Halacha Yomi: " : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הלכה יומי: "
           }
         }
       }
@@ -2411,6 +1981,16 @@
         }
       }
     },
+    "Haze for Shabbat Ends" : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אובך לזמן צאת השבת"
+          }
+        }
+      }
+    },
     "Hebrew" : {
       "comment" : "A button label that sets the zmanim display to Hebrew.",
       "isCommentAutoGenerated" : true,
@@ -2465,6 +2045,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "קודש הקדשים"
+          }
+        }
+      }
+    },
+    "How bright the night sky is, for nightfall by the haze" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "בהירות שמי הלילה, לצאת הכוכבים לפי האובך"
+          }
+        }
+      }
+    },
+    "hr" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ש׳"
           }
         }
       }
@@ -2646,6 +2248,17 @@
         }
       }
     },
+    "Land cover, to tell forest and buildings from the ground" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "כיסוי הקרקע, להבחנה בין יער ובניינים לבין הקרקע"
+          }
+        }
+      }
+    },
     "Last night for Birkat Halevana" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2729,6 +2342,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "מדליקים את החנוכייה לפני נרות שבת"
+          }
+        }
+      }
+    },
+    "Light Pollution & Sky" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "זיהום אור ושמיים"
           }
         }
       }
@@ -2831,6 +2455,10 @@
         }
       }
     },
+    "Make sure location access is on for this app." : {
+      "comment" : "A description of why location access is required.",
+      "isCommentAutoGenerated" : true
+    },
     "meters" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2838,6 +2466,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "מטרים"
+          }
+        }
+      }
+    },
+    "min" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ד׳"
           }
         }
       }
@@ -3008,6 +2647,16 @@
         }
       }
     },
+    "Move the time Shabbat ends by degrees (Luach Amudei Horaah) by the haze of the evening: later on hazy evenings, earlier on clear ones, by at most 15 minutes. Haze data by Open-Meteo.com." : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הזזת זמן צאת השבת לפי מעלות (לוח עמודי הוראה) לפי האובך של הערב: מאוחר יותר בערבים עם אובך, מוקדם יותר בערבים צלולים, עד 15 דקות לכל היותר. נתוני האובך מ-Open-Meteo.com."
+          }
+        }
+      }
+    },
     "Multiple rabbanim have given their haskama/approval to this app. Choose which one you would like to view." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3096,6 +2745,17 @@
         }
       }
     },
+    "No base level was found for this place (yet)." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לא נמצא (עדיין) מפלס בסיס למקום זה."
+          }
+        }
+      }
+    },
     "No limudim available" : {
       "comment" : "A message displayed when there are no limudim available for the selected date.",
       "isCommentAutoGenerated" : true,
@@ -3152,6 +2812,17 @@
         }
       }
     },
+    "No reminder this month" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אין צורך בתזכורת החודש"
+          }
+        }
+      }
+    },
     "No Tachanun in Yerushalayim or a Safek Mukaf Choma" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3181,17 +2852,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "אין דף יומי ירושלמי"
-          }
-        }
-      }
-    },
-    "No reminder this month" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "אין צורך בתזכורת החודש"
           }
         }
       }
@@ -3250,6 +2910,27 @@
         }
       }
     },
+    "Now following the default." : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "כעת לפי ברירת המחדל."
+          }
+        }
+      }
+    },
+    "Now tap on either time to learn more about it. Most times and listings in the app show an explanation when you tap on them." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "עכשיו לחצו על אחד מהזמנים כדי לקרוא עליו עוד. רוב הזמנים והרשומות באפליקציה מציגים הסבר כשלוחצים עליהם."
+          }
+        }
+      }
+    },
     "Off" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3273,6 +2954,7 @@
       }
     },
     "Okay" : {
+      "extractionState" : "stale",
       "localizations" : {
         "he" : {
           "stringUnit" : {
@@ -3369,6 +3051,17 @@
         }
       }
     },
+    "Past weather for the climate normals, via Open-Meteo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מזג אוויר עבר לנורמות האקלים, דרך Open-Meteo"
+          }
+        }
+      }
+    },
     "Pelag HaMincha (Halacha Berura)" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3398,6 +3091,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "פסח"
+          }
+        }
+      }
+    },
+    "Place search (Nominatim) and boundaries (Geofabrik extract)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "חיפוש מקומות (Nominatim) וגבולות (תמצית Geofabrik)"
+          }
+        }
+      }
+    },
+    "Place search and elevation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "חיפוש מקומות וגובה"
+          }
+        }
+      }
+    },
+    "Places & Boundaries" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מקומות וגבולות"
           }
         }
       }
@@ -3523,6 +3249,28 @@
         }
       }
     },
+    "Praying alone: the parts said only with a minyan are hidden" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תפילה ביחיד: החלקים שנאמרים רק במניין מוסתרים"
+          }
+        }
+      }
+    },
+    "Praying with a minyan" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תפילה במניין"
+          }
+        }
+      }
+    },
     "Pre-sunset date:" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3619,6 +3367,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "הסכמה מאת הרב יצחק יוסף"
+          }
+        }
+      }
+    },
+    "Rambam Yomi 3 Chapters: " : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "רמב״ם יומי ג פרקים: "
+          }
+        }
+      }
+    },
+    "Rambam Yomi: " : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "רמב״ם יומי: "
+          }
+        }
+      }
+    },
+    "Ramon Crater sky readings" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מדידות השמיים במכתש רמון"
           }
         }
       }
@@ -3745,6 +3526,17 @@
         }
       }
     },
+    "Satellite imagery of the terrain on the Netz countdown" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "צילומי לוויין של פני השטח בספירה לאחור לנץ"
+          }
+        }
+      }
+    },
     "Save" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3773,6 +3565,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "שינוי מקום"
+          }
+        }
+      }
+    },
+    "sec" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שנ׳"
           }
         }
       }
@@ -3875,6 +3678,7 @@
       }
     },
     "Set Candle Lighting Minutes" : {
+      "extractionState" : "stale",
       "localizations" : {
         "he" : {
           "stringUnit" : {
@@ -4172,6 +3976,17 @@
         }
       }
     },
+    "Show elevation?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הצגת גובה"
+          }
+        }
+      }
+    },
     "Show Full Text" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4179,6 +3994,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "הצג טקסט מלא"
+          }
+        }
+      }
+    },
+    "Show if it is a leap year?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "להראות אם זו שנה מעוברת"
           }
         }
       }
@@ -4258,28 +4084,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "הצגת דקות רגילות"
-          }
-        }
-      }
-    },
-    "Show elevation?" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "הצגת גובה"
-          }
-        }
-      }
-    },
-    "Show if it is a leap year?" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "להראות אם זו שנה מעוברת"
           }
         }
       }
@@ -4418,6 +4222,28 @@
         }
       }
     },
+    "Siddur for a man" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "סידור לגבר"
+          }
+        }
+      }
+    },
+    "Siddur for a woman" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "סידור לאשה"
+          }
+        }
+      }
+    },
     "SIMCHAT TORAH" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4425,6 +4251,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "שמחת תורה"
+          }
+        }
+      }
+    },
+    "Since Sunrise:" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מאז הנץ:"
           }
         }
       }
@@ -4452,11 +4289,23 @@
       }
     },
     "Skip" : {
+      "extractionState" : "stale",
       "localizations" : {
         "he" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "דלג"
+          }
+        }
+      }
+    },
+    "Sky brightness readings" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מדידות בהירות השמיים"
           }
         }
       }
@@ -4494,6 +4343,17 @@
         }
       }
     },
+    "Some zemanim have more than one opinion. Tap on this time to see the other one." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לחלק מהזמנים יש יותר משיטה אחת. לחצו על הזמן הזה כדי לראות את השיטה השנייה."
+          }
+        }
+      }
+    },
     "Sunrise" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4501,6 +4361,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "הנץ"
+          }
+        }
+      }
+    },
+    "Sunrise Countdown:" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ספירה לאחור לנץ:"
           }
         }
       }
@@ -4666,6 +4537,27 @@
         }
       }
     },
+    "Terrain (visible sunrise)" : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פני השטח (הנץ הנראה)"
+          }
+        }
+      }
+    },
+    "Terrain horizons, visible sunrise, the air along the Sun's path and the haze calibration" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אופקי פני השטח, הנץ הנראה, האוויר לאורך מסלול השמש וכיול האובך"
+          }
+        }
+      }
+    },
     "Tevet" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4710,6 +4602,17 @@
         }
       }
     },
+    "The areas that share one visible sunrise" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "האזורים החולקים זמן נץ נראה אחד"
+          }
+        }
+      }
+    },
     "The elevation could not be downloaded. Check your internet connection and try again, or enter it manually." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4717,6 +4620,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "לא ניתן היה להוריד את הגובה. בדקו את החיבור לאינטרנט ונסו שוב, או הזינו אותו ידנית."
+          }
+        }
+      }
+    },
+    "The growth of skyglow, and the average sky against the zenith" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "גידול זוהר השמיים, והשמיים הממוצעים לעומת הזניט"
+          }
+        }
+      }
+    },
+    "The horizon toward sunrise, with the Sun" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "האופק לכיוון הזריחה, עם השמש"
           }
         }
       }
@@ -4732,6 +4657,17 @@
         }
       }
     },
+    "The national weather models Open-Meteo serves" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מודלי מזג האוויר הלאומיים ש-Open-Meteo מגיש"
+          }
+        }
+      }
+    },
     "The settings below only apply if you do not use the Luach Amudei Horaah setting above" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4743,6 +4679,17 @@
         }
       }
     },
+    "The sky toward sunrise" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "השמיים לכיוון הזריחה"
+          }
+        }
+      }
+    },
     "The team behind Zemaneh Yosef is proud to announce that we have recently received a new haskama from the Rishon L'Tzion HaRav Yitzhak Yosef! Check it out!" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4750,6 +4697,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "הצוות שמאחורי זמני יוסף גאה להודיע כי לאחרונה קיבלנו הסכמה חדשה מראשון לציון, מרן הרב יצחק יוסף שליט״א!"
+          }
+        }
+      }
+    },
+    "The visible sunrise research the server is built on, the Jerusalem 10 m terrain model and observed sunrises" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "המחקר על הנץ הנראה שעליו בנוי השרת, מודל פני השטח של ירושלים ברזולוציה של 10 מטר, ותצפיות זריחה"
+          }
+        }
+      }
+    },
+    "The weather, terrain and haze zmanim are computed from these sources. Thank you to each of them." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "זמני מזג האוויר, פני השטח והאובך מחושבים מהמקורות הבאים. תודה לכל אחד מהם."
           }
         }
       }
@@ -5010,6 +4979,28 @@
         }
       }
     },
+    "Updating the times with the latest weather…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מעדכן את הזמנים לפי מזג האוויר העדכני…"
+          }
+        }
+      }
+    },
+    "US forecast grids and climate normals" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "רשתות תחזית ונורמות אקלים בארצות הברית"
+          }
+        }
+      }
+    },
     "Use Elevation" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5048,6 +5039,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "השתמש במיקום המכשיר שלי"
+          }
+        }
+      }
+    },
+    "Use the Default" : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שימוש בברירת המחדל"
           }
         }
       }
@@ -5091,6 +5092,37 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "אנו הפלטפורמה לשימוש בכל מקום וזמן בו תזדקקו לזמני הלכה (זמנים) לפי חכם עובדיה יוסף זצ\"ל, בהתאם למנהגיו המיוצגים בלוח אור החיים שלו מארץ ישראל. מחוץ לישראל, האלגוריתם שלנו פועל לפי הכללים שהוגדרו על ידי מנחת כהן (כמצוטט מרב דוד יוסף, באישור רב יצחק יוסף) כדי להתאים להבדלים האסטרונומיים, תוך שמירה על דקות זמניות."
+          }
+        }
+      }
+    },
+    "Weather" : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מזג אוויר"
+          }
+        }
+      }
+    },
+    "Weather & Atmosphere" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מזג אוויר ואטמוספירה"
+          }
+        }
+      }
+    },
+    "Weather, Terrain & Haze" : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מזג אוויר, פני השטח ואובך"
           }
         }
       }
@@ -5247,6 +5279,16 @@
         }
       }
     },
+    "You chose this setting." : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הגדרה זו נבחרה על ידך."
+          }
+        }
+      }
+    },
     "Your device is not configured to send emails. Please send an email from another device to ElyahuJacobi@gmail.com" : {
       "localizations" : {
         "he" : {
@@ -5396,6 +5438,17 @@
         }
       }
     },
+    "Zmanim Server" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שרת הזמנים"
+          }
+        }
+      }
+    },
     "Zmanim Settings" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5427,6 +5480,10 @@
     },
     "מנחה" : {
       "shouldTranslate" : false
+    },
+    "מפטירין:" : {
+      "comment" : "The name of the Haftarah in Hebrew.",
+      "isCommentAutoGenerated" : true
     },
     "סדר סיום מסכת" : {
       "shouldTranslate" : false

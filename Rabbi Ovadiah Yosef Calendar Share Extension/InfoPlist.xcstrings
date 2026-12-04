@@ -18,6 +18,18 @@
           }
         }
       }
+    },
+    "CFBundleName" : {
+      "comment" : "Bundle name",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Rabbi Ovadiah Yosef Calendar Share Extension"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

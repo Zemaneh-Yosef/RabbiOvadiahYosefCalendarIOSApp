@@ -243,11 +243,11 @@
 		5D226EFC29D3B1E500D45E34 /* ZmanimTimeNames.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZmanimTimeNames.swift; sourceTree = "<group>"; };
 		5D7550A429EBC58200894335 /* MarqueeLabel.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MarqueeLabel.swift; sourceTree = "<group>"; };
 		5D7550BB29FE3B9400894335 /* ZmanimAlertInfoHolder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZmanimAlertInfoHolder.swift; sourceTree = "<group>"; };
-		69A579853C2083A6DD9D3CB2 /* Localizable.xcstrings */ = {isa = PBXFileReference; includeInIndex = 1; path = Localizable.xcstrings; sourceTree = "<group>"; };
-		75500C03DC53D12A94B6904A /* Rabbi Ovadiah Yosef Calendar Watch Widget Extension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; name = "Rabbi Ovadiah Yosef Calendar Watch Widget Extension.appex"; path = "Rabbi Ovadiah Yosef Calendar Watch Widget Extension.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
+		69A579853C2083A6DD9D3CB2 /* Localizable.xcstrings */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		75500C03DC53D12A94B6904A /* Rabbi Ovadiah Yosef Calendar Watch Widget Extension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "Rabbi Ovadiah Yosef Calendar Watch Widget Extension.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
 		8DFEED4C42D1A26648AD8239 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		92A553E60A6E36A0D3E14652 /* ShareViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
-		B2D09F4F86AD99C46CD6A502 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; includeInIndex = 1; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
+		B2D09F4F86AD99C46CD6A502 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
 		C932660E5511C425A53843AC /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		CBA8F7202A0D2A96B552B5DC /* Rabbi Ovadiah Yosef Calendar Share Extension.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = "Rabbi Ovadiah Yosef Calendar Share Extension.entitlements"; sourceTree = "<group>"; };
 		CE09D55B2EC1469000CF2F2D /* spectral_bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = spectral_bold.ttf; sourceTree = "<group>"; };
@@ -308,23 +308,13 @@
 		CEEF36D22E714DE2002D9436 /* MakamJCal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MakamJCal.swift; sourceTree = "<group>"; };
 		CEEF36D42E714FC1002D9436 /* Makam_he.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Makam_he.json; sourceTree = "<group>"; };
 		CEFCE3FF2C62C97E00609B9D /* NumberToHebrew.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NumberToHebrew.swift; sourceTree = "<group>"; };
-		D59C85E53C73BE468D25DF38 /* Rabbi Ovadiah Yosef Calendar Share Extension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; name = "Rabbi Ovadiah Yosef Calendar Share Extension.appex"; path = "Rabbi Ovadiah Yosef Calendar Share Extension.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
+		D59C85E53C73BE468D25DF38 /* Rabbi Ovadiah Yosef Calendar Share Extension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "Rabbi Ovadiah Yosef Calendar Share Extension.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
 		F2C2A99634842E60FE27E6E9 /* NextZmanimSnapshot.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NextZmanimSnapshot.swift; sourceTree = "<group>"; };
 		F7E88A40C7D6E063296D3B78 /* Rabbi Ovadiah Yosef Calendar Watch Widget.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = "Rabbi Ovadiah Yosef Calendar Watch Widget.entitlements"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		CE57CD092CB39D300042A43F /* SwiftUI */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-			);
-			explicitFileTypes = {
-			};
-			explicitFolders = (
-			);
-			path = SwiftUI;
-			sourceTree = "<group>";
-		};
+		CE57CD092CB39D300042A43F /* SwiftUI */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = SwiftUI; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -400,7 +390,6 @@
 				4C77477CC021691755FCE5F4 /* Info.plist */,
 				F7E88A40C7D6E063296D3B78 /* Rabbi Ovadiah Yosef Calendar Watch Widget.entitlements */,
 			);
-			name = "Rabbi Ovadiah Yosef Calendar Watch Widget";
 			path = "Rabbi Ovadiah Yosef Calendar Watch Widget";
 			sourceTree = "<group>";
 		};
@@ -557,7 +546,6 @@
 				CBA8F7202A0D2A96B552B5DC /* Rabbi Ovadiah Yosef Calendar Share Extension.entitlements */,
 				B2D09F4F86AD99C46CD6A502 /* InfoPlist.xcstrings */,
 			);
-			name = "Rabbi Ovadiah Yosef Calendar Share Extension";
 			path = "Rabbi Ovadiah Yosef Calendar Share Extension";
 			sourceTree = "<group>";
 		};
@@ -736,10 +724,10 @@
 			packageReferences = (
 				52119EE12A7F954800661D63 /* XCRemoteSwiftPackageReference "SwiftSoup" */,
 				CE6309532B3BB5040020939B /* XCRemoteSwiftPackageReference "SwiftyJSON" */,
-				CE3A50482BF2FFCF00CD1DD2 /* XCRemoteSwiftPackageReference "SnackBar.swift" */,
+				CE3A50482BF2FFCF00CD1DD2 /* XCRemoteSwiftPackageReference "SnackBar" */,
 				CE1EB9782CAA2E3900936F3A /* XCRemoteSwiftPackageReference "SunCalc" */,
 				CE7EEB5A2CAA641500FFCD0A /* XCRemoteSwiftPackageReference "KosherSwift" */,
-				A0C0DE0000000000000000A0 /* XCLocalSwiftPackageReference "ROYZmanimKit" */,
+				A0C0DE0000000000000000A0 /* XCLocalSwiftPackageReference "Packages/ROYZmanimKit" */,
 				CE3C5B402DA4E684003AD67D /* XCRemoteSwiftPackageReference "SwiftUISnackbar" */,
 				CE6F52512DC9A88700D3296A /* XCRemoteSwiftPackageReference "FrameUp" */,
 			);
@@ -1018,7 +1006,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 6.0;
+				MARKETING_VERSION = 6.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.elyjacobi.Rabbi-Ovadiah-Yosef-Calendar.watchkitapp.NextZmanComplication";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
@@ -1055,7 +1043,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 8.2;
+				MARKETING_VERSION = 8.3;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.elyjacobi.Rabbi-Ovadiah-Yosef-Calendar.Rabbi-Ovadiah-Yosef-Calendar-Widget";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -1089,7 +1077,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 8.2;
+				MARKETING_VERSION = 8.3;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.elyjacobi.Rabbi-Ovadiah-Yosef-Calendar.Rabbi-Ovadiah-Yosef-Calendar-Widget";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -1246,7 +1234,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 8.2;
+				MARKETING_VERSION = 8.3;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.elyjacobi.Rabbi-Ovadiah-Yosef-Calendar";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -1288,7 +1276,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 8.2;
+				MARKETING_VERSION = 8.3;
 				ONLY_ACTIVE_ARCH = NO;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.elyjacobi.Rabbi-Ovadiah-Yosef-Calendar";
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -1316,7 +1304,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 6.0;
+				MARKETING_VERSION = 6.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.elyjacobi.Rabbi-Ovadiah-Yosef-Calendar.watchkitapp.NextZmanComplication";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
@@ -1345,7 +1333,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 8.2;
+				MARKETING_VERSION = 8.3;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.elyjacobi.Rabbi-Ovadiah-Yosef-Calendar.ShareExtension";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -1383,7 +1371,7 @@
 					"@executable_path/Frameworks",
 				);
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MARKETING_VERSION = 6.0;
+				MARKETING_VERSION = 6.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.elyjacobi.Rabbi-Ovadiah-Yosef-Calendar.watchkitapp";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
@@ -1423,7 +1411,7 @@
 					"@executable_path/Frameworks",
 				);
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MARKETING_VERSION = 6.0;
+				MARKETING_VERSION = 6.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.elyjacobi.Rabbi-Ovadiah-Yosef-Calendar.watchkitapp";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
@@ -1452,7 +1440,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 8.2;
+				MARKETING_VERSION = 8.3;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.elyjacobi.Rabbi-Ovadiah-Yosef-Calendar.ShareExtension";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -1524,7 +1512,7 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		A0C0DE0000000000000000A0 /* XCLocalSwiftPackageReference "ROYZmanimKit" */ = {
+		A0C0DE0000000000000000A0 /* XCLocalSwiftPackageReference "Packages/ROYZmanimKit" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/ROYZmanimKit;
 		};
@@ -1547,7 +1535,7 @@
 				minimumVersion = 1.0.0;
 			};
 		};
-		CE3A50482BF2FFCF00CD1DD2 /* XCRemoteSwiftPackageReference "SnackBar.swift" */ = {
+		CE3A50482BF2FFCF00CD1DD2 /* XCRemoteSwiftPackageReference "SnackBar" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/ahmedAlmasri/SnackBar.swift";
 			requirement = {
@@ -1597,17 +1585,17 @@
 		};
 		A0C0DE0000000000000000D1 /* ROYZmanimKit */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = A0C0DE0000000000000000A0 /* XCLocalSwiftPackageReference "ROYZmanimKit" */;
+			package = A0C0DE0000000000000000A0 /* XCLocalSwiftPackageReference "Packages/ROYZmanimKit" */;
 			productName = ROYZmanimKit;
 		};
 		A0C0DE0000000000000000D2 /* ROYZmanimKit */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = A0C0DE0000000000000000A0 /* XCLocalSwiftPackageReference "ROYZmanimKit" */;
+			package = A0C0DE0000000000000000A0 /* XCLocalSwiftPackageReference "Packages/ROYZmanimKit" */;
 			productName = ROYZmanimKit;
 		};
 		A0C0DE0000000000000000D3 /* ROYZmanimKit */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = A0C0DE0000000000000000A0 /* XCLocalSwiftPackageReference "ROYZmanimKit" */;
+			package = A0C0DE0000000000000000A0 /* XCLocalSwiftPackageReference "Packages/ROYZmanimKit" */;
 			productName = ROYZmanimKit;
 		};
 		CE1EB9792CAA2E3900936F3A /* SunCalc */ = {
@@ -1617,7 +1605,7 @@
 		};
 		CE3A50492BF2FFCF00CD1DD2 /* SnackBar */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = CE3A50482BF2FFCF00CD1DD2 /* XCRemoteSwiftPackageReference "SnackBar.swift" */;
+			package = CE3A50482BF2FFCF00CD1DD2 /* XCRemoteSwiftPackageReference "SnackBar" */;
 			productName = SnackBar;
 		};
 		CE3C5B412DA4E684003AD67D /* SwiftUISnackbar */ = {
