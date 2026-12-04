@@ -113,7 +113,8 @@ class SiddurViewController: UIViewController, CLLocationManagerDelegate, WKNavig
     @IBAction func slider(_ sender: UISlider, forEvent event: UIEvent) {
         defaults.set(sender.value, forKey: "textSize")
         let newSize = sender.value * 10
-        webView.evaluateJavaScript("document.documentElement.style.setProperty('-webkit-text-size-adjust', '\(newSize)%');")
+        // the root font size, not -webkit-text-size-adjust: on the iPad (desktop-class browsing) WebKit ignores the latter
+        webView.evaluateJavaScript("document.documentElement.style.setProperty('font-size', '\(newSize)%');")
     }
     @IBOutlet weak var webView: WKWebView!
     @IBAction func justify(_ sender: UIButton) {
@@ -309,7 +310,7 @@ class SiddurViewController: UIViewController, CLLocationManagerDelegate, WKNavig
             fontFamily = "none"
         }
         
-        var webstring = "<!DOCTYPE html><html dir=rtl><body><meta name='viewport' content='width=device-width, initial-scale=1' /><meta name='color-scheme' content='light dark' /><style>:root{overflow-x: hidden; color-scheme: light dark; -webkit-text-size-adjust: \(defaults.float(forKey: "textSize") * 10)%; text-align: \(defaults.bool(forKey: "JustifyText") ? "justify" : "right"); font-family: '\(fontFamily)'; }\(resetCSS)\(fontString)p{padding-top: 0.5rem; padding-right: .4rem; padding-left: .4rem; padding-bottom: 0.5rem; margin: 0;} .firstWord{ float: right; font-size: 1.4em; padding-left: .25em; } @media (prefers-color-scheme: dark) { #menorahLight { display: none; } .highlight { background: #DAA520; color: black; display: block; } details { background: \(UIColor.systemGray4.toHex()); } } @media(prefers-color-scheme: light) { #menorahShadow { display: none; } .highlight { background: #CCE6FF; } details { background: \(UIColor.systemGray4.toHex())} }#compass { transform: rotate(var(--deg, 0deg)); position: absolute; width: 100vw; } .compassContainer { aspect-ratio: 1/1; position: relative; overflow: hidden; } details { margin: 0; margin-bottom: .4rem; padding: .4rem; }</style>"
+        var webstring = "<!DOCTYPE html><html dir=rtl><body><meta name='viewport' content='width=device-width, initial-scale=1' /><meta name='color-scheme' content='light dark' /><style>:root{overflow-x: hidden; color-scheme: light dark; font-size: \(defaults.float(forKey: "textSize") * 10)%; text-align: \(defaults.bool(forKey: "JustifyText") ? "justify" : "right"); font-family: '\(fontFamily)'; }\(resetCSS)\(fontString)p{padding-top: 0.5rem; padding-right: .4rem; padding-left: .4rem; padding-bottom: 0.5rem; margin: 0;} .firstWord{ float: right; font-size: 1.4em; padding-left: .25em; } @media (prefers-color-scheme: dark) { #menorahLight { display: none; } .highlight { background: #DAA520; color: black; display: block; } details { background: \(UIColor.systemGray4.toHex()); } } @media(prefers-color-scheme: light) { #menorahShadow { display: none; } .highlight { background: #CCE6FF; } details { background: \(UIColor.systemGray4.toHex())} }#compass { transform: rotate(var(--deg, 0deg)); position: absolute; width: 100vw; } .compassContainer { aspect-ratio: 1/1; position: relative; overflow: hidden; } details { margin: 0; margin-bottom: .4rem; padding: .4rem; }</style>"
         for text in listOfTexts {
             let formattedString = text.string.replacingOccurrences(of: "\n", with: "<br>")
             if text.isCompass {
