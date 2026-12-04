@@ -121,13 +121,61 @@ struct Rabbi_Ovadiah_Yosef_Calendar_WidgetEntryView : View {
     
     @ViewBuilder
     var body: some View {
+        if #available(iOSApplicationExtension 16.0, *), family.isLockScreen {
+            lockScreenBody
+        } else {
+            homeScreenBody
+        }
+    }
+
+    /// The lock screen: the Hebrew date (circular: day and month), and on the rectangular one the next zman and the parasha.
+    @available(iOSApplicationExtension 16.0, *)
+    @ViewBuilder
+    var lockScreenBody: some View {
         switch family {
-            //        case .accessoryCircular:
-            //            // Code to construct the view for the circular accessory widget or watch complication.
-            //        case .accessoryRectangular:
-            //            // Code to construct the view for the rectangular accessory widget or watch complication.
-            //        case .accessoryInline:
-            //            // Code to construct the view for the inline accessory widget or watch complication.
+        case .accessoryCircular:
+            ZStack {
+                AccessoryWidgetBackground()
+                VStack(spacing: 0) {
+                    Text(entry.hebrewDate[0])
+                        .font(.system(size: 22, weight: .bold))
+                        .underline(entry.isAfterSunset)
+                        .widgetAccentable()
+                    Text(entry.hebrewDate[1].replacingOccurrences(of: ",", with: ""))
+                        .font(.system(size: 11))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                }
+                .padding(4)
+            }
+        case .accessoryRectangular:
+            VStack(alignment: .leading, spacing: 0) {
+                Text(entry.hebrewDate.joined(separator: " "))
+                    .font(.headline)
+                    .underline(entry.isAfterSunset)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .widgetAccentable()
+                Text("\(entry.upcomingZman.title) \(nextZmanTime)")
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Text(entry.parasha)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        default: // .accessoryInline
+            Text(entry.hebrewDate.joined(separator: " "))
+        }
+    }
+
+    private var nextZmanTime: String {
+        (entry.upcomingZman.zman ?? entry.date).format(defaults: UserDefaults.getMyUserDefaults(), timezone: entry.timezone, secondTreatment: entry.upcomingZman.secondTreatment)
+    }
+
+    @ViewBuilder
+    var homeScreenBody: some View {
+        switch family {
         case .systemSmall:
             GeometryReader { geo in
                 VStack(spacing: 0) {
@@ -209,7 +257,7 @@ struct Rabbi_Ovadiah_Yosef_Calendar_Widget: Widget {
         }
         .configurationDisplayName("Rabbi Ovadiah Yosef Calendar Widget".localized())
         .description("This is a widget that will show relevant zmanim.".localized())
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .supportedFamilies(familiesWithLockScreen([.systemSmall, .systemMedium]))
         .contentMarginsDisabled()
     }
 }

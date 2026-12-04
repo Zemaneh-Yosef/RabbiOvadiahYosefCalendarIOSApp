@@ -78,6 +78,42 @@ struct upcomingZmanimEntryView : View {
     
     @ViewBuilder
     var body: some View {
+        if #available(iOSApplicationExtension 16.0, *), family.isLockScreen {
+            lockScreenBody
+        } else {
+            homeScreenBody
+        }
+    }
+
+    /// The lock screen: the next three zmanim (rectangular), or the next one (inline).
+    @available(iOSApplicationExtension 16.0, *)
+    @ViewBuilder
+    var lockScreenBody: some View {
+        if family == .accessoryInline {
+            if let next = entry.upcomingZmanim.first {
+                Text("\(next.title) \(time(next))")
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(0..<min(3, entry.upcomingZmanim.count), id: \.self) { index in
+                    HStack {
+                        Text(entry.upcomingZmanim[index].title)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                        Spacer(minLength: 4)
+                        Text(time(entry.upcomingZmanim[index]))
+                            .lineLimit(1)
+                    }
+                    .font(index == 0 ? .headline : .body)
+                    .widgetAccentable(index == 0)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    @ViewBuilder
+    var homeScreenBody: some View {
         VStack(spacing: 4) { // Reduce spacing between rows
             ForEach(0..<min(family == .systemMedium ? 5 : 4, entry.upcomingZmanim.count), id: \.self) { index in
                 HStack {
@@ -113,7 +149,7 @@ struct UpcomingZmanim: Widget {
             upcomingZmanimEntryView(entry: entry)
                 .widgetBackground(backgroundView: EmptyView())
         }
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .supportedFamilies(familiesWithLockScreen([.systemSmall, .systemMedium], circular: false))
         .configurationDisplayName("Upcoming Zmanim Widget".localized())
         .description("Show the four/five next upcoming zmanim.".localized())
     }

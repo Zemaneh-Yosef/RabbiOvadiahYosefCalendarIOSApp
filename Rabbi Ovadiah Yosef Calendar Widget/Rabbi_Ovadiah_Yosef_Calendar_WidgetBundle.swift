@@ -32,3 +32,25 @@ extension View {
         }
     }
 }
+
+// MARK: - Lock-screen (accessory) widgets
+
+/// The home-screen families given, plus the lock-screen ones on iOS 16 and later.
+func familiesWithLockScreen(_ home: [WidgetFamily], circular: Bool = true) -> [WidgetFamily] {
+    var families = home
+    if #available(iOSApplicationExtension 16.0, *) {
+        if circular { families.append(.accessoryCircular) }
+        families += [.accessoryRectangular, .accessoryInline]
+    }
+    return families
+}
+
+extension WidgetFamily {
+    /// A lock-screen (accessory) family.
+    var isLockScreen: Bool {
+        if #available(iOSApplicationExtension 16.0, *) {
+            return self == .accessoryCircular || self == .accessoryRectangular || self == .accessoryInline
+        }
+        return false
+    }
+}
