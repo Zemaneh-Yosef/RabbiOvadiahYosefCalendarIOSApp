@@ -139,12 +139,22 @@ class SiddurViewController: UIViewController, CLLocationManagerDelegate, WKNavig
     }
 
     private func addSiddurSwitches() {
-        guard let bar = justify.superview as? UIStackView else { return }
+        // at the top, to the right of the prayer's section menu
+        let switches = UIStackView(arrangedSubviews: [womanButton, minyanButton])
+        switches.spacing = 4
+        switches.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(switches)
         for button in [womanButton, minyanButton] {
-            button.translatesAutoresizingMaskIntoConstraints = false
-            button.widthAnchor.constraint(equalToConstant: 40).isActive = true
-            bar.insertArrangedSubview(button, at: bar.arrangedSubviews.firstIndex(of: justify) ?? bar.arrangedSubviews.count)
+            button.widthAnchor.constraint(equalToConstant: 36).isActive = true
+            button.heightAnchor.constraint(equalToConstant: 36).isActive = true
         }
+        let besideMenu = switches.leftAnchor.constraint(equalTo: dropdown.rightAnchor, constant: 8)
+        besideMenu.priority = .defaultHigh// a long menu title: stay on screen
+        NSLayoutConstraint.activate([
+            besideMenu,
+            switches.centerYAnchor.constraint(equalTo: dropdown.centerYAnchor),
+            switches.rightAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.rightAnchor, constant: -8),
+        ])
         womanButton.addAction(UIAction { [weak self] _ in
             guard let self else { return }
             defaults.set(!defaults.bool(forKey: SiddurMaker.isWomanKey), forKey: SiddurMaker.isWomanKey)
