@@ -113,7 +113,8 @@ class SiddurViewController: UIViewController, CLLocationManagerDelegate, WKNavig
     @IBAction func slider(_ sender: UISlider, forEvent event: UIEvent) {
         defaults.set(sender.value, forKey: "textSize")
         let newSize = sender.value * 10
-        webView.evaluateJavaScript("document.documentElement.style.setProperty('-webkit-text-size-adjust', '\(newSize)%');")
+        // the root font size, not -webkit-text-size-adjust: on the iPad (desktop-class browsing) WebKit ignores the latter
+        webView.evaluateJavaScript("document.documentElement.style.setProperty('font-size', '\(newSize)%');")
     }
     @IBOutlet weak var webView: WKWebView!
     @IBAction func justify(_ sender: UIButton) {
@@ -123,15 +124,74 @@ class SiddurViewController: UIViewController, CLLocationManagerDelegate, WKNavig
     }
     @IBOutlet weak var dropdown: UIButton!
     @IBOutlet weak var justify: UIButton!
+    /// Man / woman and minyan / alone switches (like the Android siddur's toolbar icons); each rebuilds the siddur.
+    private let womanButton = UIButton(type: .system)
+    private let minyanButton = UIButton(type: .system)
+    /// Whether the prayer is for the next day ("+1"), kept from the first load since the name is cleaned after it.
+    private var isForNextDay: Bool?
+
     override func viewDidLoad() {
         super.viewDidLoad()
         if SiddurViewController.hideBackButton {
             back.isHidden = true
         }
+        addSiddurSwitches()
+        loadSiddur()
+    }
+
+    private func addSiddurSwitches() {
+        // at the top, to the right of the prayer's section menu
+        let switches = UIStackView(arrangedSubviews: [womanButton, minyanButton])
+        switches.spacing = 4
+        switches.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(switches)
+        for button in [womanButton, minyanButton] {
+            button.widthAnchor.constraint(equalToConstant: 36).isActive = true
+            button.heightAnchor.constraint(equalToConstant: 36).isActive = true
+        }
+        let besideMenu = switches.leftAnchor.constraint(equalTo: dropdown.rightAnchor, constant: 8)
+        besideMenu.priority = .defaultHigh// a long menu title: stay on screen
+        NSLayoutConstraint.activate([
+            besideMenu,
+            switches.centerYAnchor.constraint(equalTo: dropdown.centerYAnchor),
+            switches.rightAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.rightAnchor, constant: -8),
+        ])
+        womanButton.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            defaults.set(!defaults.bool(forKey: SiddurMaker.isWomanKey), forKey: SiddurMaker.isWomanKey)
+            switchChanged(defaults.bool(forKey: SiddurMaker.isWomanKey) ? "Siddur for a woman" : "Siddur for a man")
+        }, for: .touchUpInside)
+        minyanButton.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            defaults.set(!SiddurMaker.isWithMinyan, forKey: SiddurMaker.withMinyanKey)
+            switchChanged(SiddurMaker.isWithMinyan ? "Praying with a minyan" : "Praying alone: the parts said only with a minyan are hidden")
+        }, for: .touchUpInside)
+        updateSwitchIcons()
+    }
+
+    private func updateSwitchIcons() {
+        let isWoman = defaults.bool(forKey: SiddurMaker.isWomanKey)
+        // "figure.stand.dress" is iOS 16+: before it, a plain person
+        womanButton.setImage(UIImage(systemName: isWoman ? "figure.stand.dress" : "figure.stand") ?? UIImage(systemName: "person"), for: .normal)
+        womanButton.accessibilityLabel = (isWoman ? "Siddur for a woman" : "Siddur for a man").localized()
+        let withMinyan = SiddurMaker.isWithMinyan
+        minyanButton.setImage(UIImage(systemName: withMinyan ? "person.3.fill" : "person.fill"), for: .normal)
+        minyanButton.accessibilityLabel = (withMinyan ? "Praying with a minyan" : "Praying alone: the parts said only with a minyan are hidden").localized()
+    }
+
+    /// Saves the choice (already done), says what it is now, and rebuilds the siddur with it.
+    private func switchChanged(_ message: String) {
+        updateSwitchIcons()
+        loadSiddur()
+        SnackBar.make(in: view, message: message.localized(), duration: .lengthShort).show()
+    }
+
+    private func loadSiddur() {
         var listOfTexts = Array<HighlightString>()
         let zmanimCalendar = ROYZmanim.calendar(geoLocation: GlobalStruct.geoLocation, defaults: UserDefaults.getMyUserDefaults())
         var dropDownTitle: String = ""
-        let forNextDay = GlobalStruct.chosenPrayer.contains("+1")
+        let forNextDay = isForNextDay ?? GlobalStruct.chosenPrayer.contains("+1")
+        isForNextDay = forNextDay
         if forNextDay {
             GlobalStruct.jewishCalendar.forward()
         }
@@ -200,6 +260,7 @@ class SiddurViewController: UIViewController, CLLocationManagerDelegate, WKNavig
         }
         GlobalStruct.jewishCalendar.setIsMukafChoma(isMukafChoma: wasMukafChoma)
         GlobalStruct.jewishCalendar.setIsSafekMukafChoma(isSafekMukafChoma: wasSafekMukafChoma)
+        listOfTexts = SiddurMaker.forMinyanChoice(listOfTexts)// alone: what needs a minyan is left out
         listOfTexts = appendUnicodeForDuplicates(in: listOfTexts)// to fix the issue of going to the same place for different categories with the same name
         dropdown.setTitle(dropDownTitle, for: .normal)
         dropdown.showsMenuAsPrimaryAction = true
@@ -249,7 +310,7 @@ class SiddurViewController: UIViewController, CLLocationManagerDelegate, WKNavig
             fontFamily = "none"
         }
         
-        var webstring = "<!DOCTYPE html><html dir=rtl><body><meta name='viewport' content='width=device-width, initial-scale=1' /><meta name='color-scheme' content='light dark' /><style>:root{overflow-x: hidden; color-scheme: light dark; -webkit-text-size-adjust: \(defaults.float(forKey: "textSize") * 10)%; text-align: \(defaults.bool(forKey: "JustifyText") ? "justify" : "right"); font-family: '\(fontFamily)'; }\(resetCSS)\(fontString)p{padding-top: 0.5rem; padding-right: .4rem; padding-left: .4rem; padding-bottom: 0.5rem; margin: 0;} .firstWord{ float: right; font-size: 1.4em; padding-left: .25em; } @media (prefers-color-scheme: dark) { #menorahLight { display: none; } .highlight { background: #DAA520; color: black; display: block; } details { background: \(UIColor.systemGray4.toHex()); } } @media(prefers-color-scheme: light) { #menorahShadow { display: none; } .highlight { background: #CCE6FF; } details { background: \(UIColor.systemGray4.toHex())} }#compass { transform: rotate(var(--deg, 0deg)); position: absolute; width: 100vw; } .compassContainer { aspect-ratio: 1/1; position: relative; overflow: hidden; } details { margin: 0; margin-bottom: .4rem; padding: .4rem; }</style>"
+        var webstring = "<!DOCTYPE html><html dir=rtl><body><meta name='viewport' content='width=device-width, initial-scale=1' /><meta name='color-scheme' content='light dark' /><style>:root{overflow-x: hidden; color-scheme: light dark; font-size: \(defaults.float(forKey: "textSize") * 10)%; text-align: \(defaults.bool(forKey: "JustifyText") ? "justify" : "right"); font-family: '\(fontFamily)'; }\(resetCSS)\(fontString)p{padding-top: 0.5rem; padding-right: .4rem; padding-left: .4rem; padding-bottom: 0.5rem; margin: 0;} .firstWord{ float: right; font-size: 1.4em; padding-left: .25em; } @media (prefers-color-scheme: dark) { #menorahLight { display: none; } .highlight { background: #DAA520; color: black; display: block; } details { background: \(UIColor.systemGray4.toHex()); } } @media(prefers-color-scheme: light) { #menorahShadow { display: none; } .highlight { background: #CCE6FF; } details { background: \(UIColor.systemGray4.toHex())} }#compass { transform: rotate(var(--deg, 0deg)); position: absolute; width: 100vw; } .compassContainer { aspect-ratio: 1/1; position: relative; overflow: hidden; } details { margin: 0; margin-bottom: .4rem; padding: .4rem; }</style>"
         for text in listOfTexts {
             let formattedString = text.string.replacingOccurrences(of: "\n", with: "<br>")
             if text.isCompass {
