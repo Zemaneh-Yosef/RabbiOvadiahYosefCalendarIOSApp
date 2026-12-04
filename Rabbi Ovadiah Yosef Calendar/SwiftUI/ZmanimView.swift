@@ -2842,6 +2842,10 @@ struct ZmanimView: View {
         .onChange(of: scenePhase) { newPhase in
             switch newPhase {
             case .active:
+                if defaults.bool(forKey: "sharedPlacePending") { // a place shared into the app (the Share Extension) is the location now
+                    defaults.removeObject(forKey: "sharedPlacePending")
+                    refreshTable()
+                }
                 refreshIfUserWasAway() // coming back to the app, like Android's onResume
                 loadZmanimData() // newer weather may be out (nothing happens while the data in memory is current)
                 if #available(iOS 16.2, *) {
