@@ -19,6 +19,9 @@ struct ZmanimSettingsView: View {
     @AppStorage("overrideAHEndShabbatTime", store: defaults) private var overrideShabbatTime = false
     @AppStorage("overrideRTZman", store: defaults) private var alwaysCalcTenthOfDay = false
     @AppStorage("candleLightingOffset", store: defaults) private var candleLightingOffset = 20
+    /// The minutes before sunset to choose from (Android's candle_lighting_values). A value typed in an older version is
+    /// kept until another is chosen.
+    private static let candleLightingChoices = [15, 18, 20, 21, 22, 30, 40]
     @AppStorage("tekufaOpinion", store: defaults) private var tekufaOpinion = 0
     @AppStorage("shabbatOffset", store: defaults) private var shabbatOffset = 40
     @AppStorage("endOfShabbatOpinion", store: defaults) private var endOfShabbatOpinion = 1
@@ -152,10 +155,11 @@ struct ZmanimSettingsView: View {
         }
         .navigationTitle("Zemanim Settings")
         
-        .alert("Set Candle Lighting Minutes", isPresented: $showCandleLightingAlert) {
-            TextField("Minutes", value: $candleLightingOffset, format: .number)
-                .keyboardType(.numberPad)
-            Button("Save", role: .cancel) { }
+        .confirmationDialog("Candle Lighting Time", isPresented: $showCandleLightingAlert, titleVisibility: .visible) {
+            // the same choices as Android's candle_lighting_values
+            ForEach(Self.candleLightingChoices, id: \.self) { minutes in
+                Button("\(minutes) Minutes") { candleLightingOffset = minutes }
+            }
         }
         
         .confirmationDialog("Choose Tekufa Opinion", isPresented: $showTekufaOpinionAlert, titleVisibility: .visible) {
