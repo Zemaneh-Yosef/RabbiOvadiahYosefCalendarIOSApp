@@ -1309,25 +1309,13 @@ struct ZmanimView: View {
                     }
                 ZStack { }
                     .confirmationDialog("Location info for: " + locationName, isPresented: $showLocationInfoAlert) {
-                        Button("Change Location".localized()) {
-                            GetUserLocationView.loneView = true
-                            nextView = .searchForPlace
-                            showNextView = true
-                        }
-                        Button("Set Elevation".localized()) {
-                            nextView = .setupElevation
-                            showNextView = true
-                        }
+                        Button("Change Location".localized(), action: changeLocation)
+                        Button("Set Elevation".localized(), action: setElevation)
                         Button("Share".localized()) {
                             showShareSheet = true
                         }
                     } message: {
-                        Text("Location".localized().appending(": \(locationName)\n")
-                            .appending("Latitude".localized()).appending(": \(lat)\n")
-                            .appending("Longitude".localized()).appending(": \(long)\n")
-                            .appending("Elevation".localized()).appending(": \(elevation) ").appending("meters".localized()).appending("\n")
-                            .appending("Time Zone".localized()).appending(": \(timezone.corrected().identifier)\n")
-                            .appending("Version: \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0")"))
+                        Text(locationInfoMessage)
                     }
                 ZStack {
                     if datePickerIsVisible {
@@ -1728,6 +1716,27 @@ struct ZmanimView: View {
         return calendar.date(byAdding: .day, value: -daysSinceSunday, to: date)!
     }
     
+    /// The place, coordinates, time zone and app version, shown in the place dialog.
+    private var locationInfoMessage: String {
+        "Location".localized().appending(": \(locationName)\n")
+            .appending("Latitude".localized()).appending(": \(lat)\n")
+            .appending("Longitude".localized()).appending(": \(long)\n")
+            .appending("Elevation".localized()).appending(": \(elevation) ").appending("meters".localized()).appending("\n")
+            .appending("Time Zone".localized()).appending(": \(timezone.corrected().identifier)\n")
+            .appending("Version: \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0")")
+    }
+
+    private func changeLocation() {
+        GetUserLocationView.loneView = true
+        nextView = .searchForPlace
+        showNextView = true
+    }
+
+    private func setElevation() {
+        nextView = .setupElevation
+        showNextView = true
+    }
+
     /// Gives the sidebar (a wide iPad) the day shown here.
     private func publishDailySummary() {
         let summary = DailySummary.shared
@@ -1742,6 +1751,14 @@ struct ZmanimView: View {
         summary.haftarahText = haftarah.text
         summary.haftarahSource = haftarah.source
         summary.makam = getThisWeeksMakam()
+        summary.locationInfoMessage = locationInfoMessage
+        summary.changeLocation = changeLocation
+        summary.setElevation = setElevation
+        summary.shareLocation = { showShareSheet = true }
+        summary.showMonthInfo = {
+            zmanInfoRequest = ZmanInfoRequest(type: .jewishMonth, title: "", zman: nil,
+                                              jewishMonth: jewishCalendar.getJewishMonth(), alternateType: nil)
+        }
     }
 
     func getWeekdayAsString() -> String {

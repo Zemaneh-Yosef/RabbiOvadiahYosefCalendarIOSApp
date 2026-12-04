@@ -79,7 +79,7 @@ struct ContentView: View {
         if isSetup && DailySummary.isShown(horizontalSizeClass) {
             // a wide iPad: the day's summary beside every tab (the Android app's wide-screen sidebar)
             HStack(spacing: 0) {
-                DailySummaryView()
+                DailySummaryView(showZmanim: { selectedTab = 2 })
                     .frame(width: 320)
                 Divider()
                 tabs
