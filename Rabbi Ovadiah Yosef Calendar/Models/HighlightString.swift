@@ -16,6 +16,10 @@ public struct HighlightString: Identifiable, Hashable {
     var isInstruction: Bool
     var isMenorah: Bool
     var isCompass: Bool
+    /// Said only with a minyan (Kaddish, Barchu, Kedusha, the repetition, the Torah reading, ...): hidden when praying alone.
+    var needsMinyan = false
+    /// Said only when praying alone (in place of a part that needs a minyan): hidden with a minyan.
+    var onlyAlone = false
     
     init(_ string: String, shouldBeHighlighted: Bool = false, isCategory: Bool = false, isInfo: Bool = false, isInstruction: Bool = false, isMenorah: Bool = false, isCompass: Bool = false) {
         self.string = string
@@ -63,6 +67,18 @@ public struct HighlightString: Identifiable, Hashable {
         return copy
     }
     
+    func setNeedsMinyan(_ needsMinyan: Bool) -> HighlightString {
+        var copy = self
+        copy.needsMinyan = needsMinyan
+        return copy
+    }
+
+    func setOnlyAlone(_ onlyAlone: Bool) -> HighlightString {
+        var copy = self
+        copy.onlyAlone = onlyAlone
+        return copy
+    }
+
     public func hash(into hasher: inout Hasher) {
         hasher.combine(string)
     }

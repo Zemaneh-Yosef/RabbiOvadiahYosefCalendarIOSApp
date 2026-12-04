@@ -123,15 +123,64 @@ class SiddurViewController: UIViewController, CLLocationManagerDelegate, WKNavig
     }
     @IBOutlet weak var dropdown: UIButton!
     @IBOutlet weak var justify: UIButton!
+    /// Man / woman and minyan / alone switches (like the Android siddur's toolbar icons); each rebuilds the siddur.
+    private let womanButton = UIButton(type: .system)
+    private let minyanButton = UIButton(type: .system)
+    /// Whether the prayer is for the next day ("+1"), kept from the first load since the name is cleaned after it.
+    private var isForNextDay: Bool?
+
     override func viewDidLoad() {
         super.viewDidLoad()
         if SiddurViewController.hideBackButton {
             back.isHidden = true
         }
+        addSiddurSwitches()
+        loadSiddur()
+    }
+
+    private func addSiddurSwitches() {
+        guard let bar = justify.superview as? UIStackView else { return }
+        for button in [womanButton, minyanButton] {
+            button.translatesAutoresizingMaskIntoConstraints = false
+            button.widthAnchor.constraint(equalToConstant: 40).isActive = true
+            bar.insertArrangedSubview(button, at: bar.arrangedSubviews.firstIndex(of: justify) ?? bar.arrangedSubviews.count)
+        }
+        womanButton.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            defaults.set(!defaults.bool(forKey: SiddurMaker.isWomanKey), forKey: SiddurMaker.isWomanKey)
+            switchChanged(defaults.bool(forKey: SiddurMaker.isWomanKey) ? "Siddur for a woman" : "Siddur for a man")
+        }, for: .touchUpInside)
+        minyanButton.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            defaults.set(!SiddurMaker.isWithMinyan, forKey: SiddurMaker.withMinyanKey)
+            switchChanged(SiddurMaker.isWithMinyan ? "Praying with a minyan" : "Praying alone: the parts said only with a minyan are hidden")
+        }, for: .touchUpInside)
+        updateSwitchIcons()
+    }
+
+    private func updateSwitchIcons() {
+        let isWoman = defaults.bool(forKey: SiddurMaker.isWomanKey)
+        // "figure.stand.dress" is iOS 16+: before it, a plain person
+        womanButton.setImage(UIImage(systemName: isWoman ? "figure.stand.dress" : "figure.stand") ?? UIImage(systemName: "person"), for: .normal)
+        womanButton.accessibilityLabel = (isWoman ? "Siddur for a woman" : "Siddur for a man").localized()
+        let withMinyan = SiddurMaker.isWithMinyan
+        minyanButton.setImage(UIImage(systemName: withMinyan ? "person.3.fill" : "person.fill"), for: .normal)
+        minyanButton.accessibilityLabel = (withMinyan ? "Praying with a minyan" : "Praying alone: the parts said only with a minyan are hidden").localized()
+    }
+
+    /// Saves the choice (already done), says what it is now, and rebuilds the siddur with it.
+    private func switchChanged(_ message: String) {
+        updateSwitchIcons()
+        loadSiddur()
+        SnackBar.make(in: view, message: message.localized(), duration: .lengthShort).show()
+    }
+
+    private func loadSiddur() {
         var listOfTexts = Array<HighlightString>()
         let zmanimCalendar = ROYZmanim.calendar(geoLocation: GlobalStruct.geoLocation, defaults: UserDefaults.getMyUserDefaults())
         var dropDownTitle: String = ""
-        let forNextDay = GlobalStruct.chosenPrayer.contains("+1")
+        let forNextDay = isForNextDay ?? GlobalStruct.chosenPrayer.contains("+1")
+        isForNextDay = forNextDay
         if forNextDay {
             GlobalStruct.jewishCalendar.forward()
         }
@@ -200,6 +249,7 @@ class SiddurViewController: UIViewController, CLLocationManagerDelegate, WKNavig
         }
         GlobalStruct.jewishCalendar.setIsMukafChoma(isMukafChoma: wasMukafChoma)
         GlobalStruct.jewishCalendar.setIsSafekMukafChoma(isSafekMukafChoma: wasSafekMukafChoma)
+        listOfTexts = SiddurMaker.forMinyanChoice(listOfTexts)// alone: what needs a minyan is left out
         listOfTexts = appendUnicodeForDuplicates(in: listOfTexts)// to fix the issue of going to the same place for different categories with the same name
         dropdown.setTitle(dropDownTitle, for: .normal)
         dropdown.showsMenuAsPrimaryAction = true
