@@ -475,6 +475,7 @@ struct LimudimView: View {
             }.listStyle(.insetGrouped)
             NavigationLink("", isActive: $showSiddur) { UIKitSiddurControllerView().navigationBarTitleDisplayMode(.inline)// fix for iOS 15/16
                 .applyToolbarHidden() }.hidden()// Temp
+                .coversDailySummary("1:siddur", showSiddur)// the iPad sidebar slides away
         }
     }
     

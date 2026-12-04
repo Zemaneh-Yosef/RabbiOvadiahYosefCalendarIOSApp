@@ -2922,6 +2922,7 @@ struct ZmanimView: View {
                     EmptyView()
                 }
             }.hidden()
+            .coversDailySummary("2:zmanim", showNextView)// the iPad sidebar slides away
         }
     }
 }
