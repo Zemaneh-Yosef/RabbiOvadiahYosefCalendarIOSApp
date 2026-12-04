@@ -216,6 +216,29 @@ struct SharePlaceView: View {
 
     private enum Phase: Equatable { case finding, found(SharedPlace), notFound }
     @State private var phase = Phase.finding
+    /// What was shared (debug builds): to see why no place was found.
+    @State private var received = ""
+
+    static func describe(_ items: [NSExtensionItem]) async -> String {
+        var lines: [String] = []
+        for (i, provider) in items.flatMap({ $0.attachments ?? [] }).enumerated() {
+            lines.append("#\(i) \(provider.registeredTypeIdentifiers.joined(separator: ", "))")
+            for id in provider.registeredTypeIdentifiers {
+                let item = try? await provider.loadItem(forTypeIdentifier: id)
+                let text: String
+                switch item {
+                case let u as URL: text = "URL \(u.absoluteString)"
+                case let s as String: text = "String \(s)"
+                case let d as Data: text = "Data \(d.count) B: \(String(data: d.prefix(300), encoding: .utf8) ?? "(binary)")"
+                case let a as NSAttributedString: text = "Attributed \(a.string)"
+                case .some(let o): text = "\(type(of: o))"
+                case .none: text = "nil"
+                }
+                lines.append("  \(id): \(text.prefix(400))")
+            }
+        }
+        return lines.joined(separator: "\n")
+    }
 
     var body: some View {
         NavigationView {
@@ -238,6 +261,9 @@ struct SharePlaceView: View {
                 case .notFound:
                     Image(systemName: "mappin.slash").font(.largeTitle)
                     Text("Couldn't find a place in what was shared.").multilineTextAlignment(.center)
+                    #if DEBUG
+                    ScrollView { Text(received).font(.caption2).textSelection(.enabled) }
+                    #endif
                 }
             }
             .padding()
@@ -249,7 +275,12 @@ struct SharePlaceView: View {
         }
         .navigationViewStyle(.stack)
         .task {
-            if let place = await SharedPlace.find(in: items) { phase = .found(place) } else { phase = .notFound }
+            if let place = await SharedPlace.find(in: items) { phase = .found(place) } else {
+                #if DEBUG
+                received = await Self.describe(items)
+                #endif
+                phase = .notFound
+            }
         }
     }
 }
