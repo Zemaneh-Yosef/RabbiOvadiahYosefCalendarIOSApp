@@ -27,6 +27,8 @@ final class DailySummary: ObservableObject {
     var changeLocation: (() -> Void)?
     var setElevation: (() -> Void)?
     var shareLocation: (() -> Void)?
+    /// Hides the status pill for this place (tapping it, as on Android).
+    var dismissDataStatus: (() -> Void)?
     /// Opens the month's explanation on the zemanim tab.
     var showMonthInfo: (() -> Void)?
 
@@ -73,16 +75,9 @@ struct DailySummaryView: View {
                 }
 
                 if let status = summary.dataStatus {
-                    HStack(spacing: 6) {
-                        if summary.dataStatusIsLoading {
-                            ProgressView().controlSize(.small)
-                        }
-                        Text(status)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                            .multilineTextAlignment(.center)
+                    DataStatusPill(text: status, isLoading: summary.dataStatusIsLoading) {
+                        summary.dismissDataStatus?()
                     }
-                    .frame(maxWidth: .infinity)
                 }
 
                 Button {
@@ -134,5 +129,81 @@ struct DailySummaryView: View {
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(.secondarySystemBackground)))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.secondary.opacity(0.25), lineWidth: 1))
             .shadow(color: Color.black.opacity(0.1), radius: 4, x: 0, y: 2)
+    }
+}
+
+/// The weather / terrain / visible-sunrise status, as Android's refraction banner: a green pill with white text that slowly
+/// brightens and darkens while the times are updating. Tapping it closes it.
+struct DataStatusPill: View {
+    let text: String
+    let isLoading: Bool
+    let onDismiss: () -> Void
+
+    /// Android's refraction_banner and refraction_banner_pulse (#2E7D32, #1B5E20), as 0...1 components.
+    private static let green: [Double] = [46.0 / 255, 125.0 / 255, 50.0 / 255]
+    private static let pulseGreen: [Double] = [27.0 / 255, 94.0 / 255, 32.0 / 255]
+
+    var body: some View {
+        content
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(background)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: onDismiss)// a gesture, not a Button: in the zmanim list's rows Buttons don't get the tap
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(accessibilityText)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { onDismiss() }
+            .frame(maxWidth: .infinity)
+    }
+
+    private var accessibilityText: String { text + ". " + "Dismiss".localized() }
+
+    private var content: some View {
+        HStack(spacing: 10) {
+            if isLoading {
+                ProgressView()
+                    .progressViewStyle(.circular)
+                    .tint(.white)
+                    .controlSize(.small)
+            }
+            Text(text)
+                .font(.subheadline)
+                .foregroundColor(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text("✕")
+                .font(.footnote)
+                .foregroundColor(.white.opacity(0.7))
+        }
+    }
+
+    /// While loading, the green goes to the darker one and back every 1.8 s (Android's 900 ms reversing ValueAnimator).
+    /// Driven by the clock, so the list redrawing doesn't stop it.
+    @ViewBuilder private var background: some View {
+        if isLoading {
+            TimelineView(.animation) { context in
+                pill(Self.mix(Self.phase(context.date)))
+            }
+        } else {
+            pill(Self.mix(0))
+        }
+    }
+
+    private static func phase(_ date: Date) -> Double {
+        let t: Double = date.timeIntervalSinceReferenceDate
+        return (1 - cos(t * Double.pi / 0.9)) / 2
+    }
+
+    private func pill(_ color: Color) -> some View {
+        RoundedRectangle(cornerRadius: 16, style: .continuous).fill(color)
+    }
+
+    private static func mix(_ f: Double) -> Color {
+        var c: [Double] = []
+        for i in 0..<3 {
+            c.append(green[i] + (pulseGreen[i] - green[i]) * f)
+        }
+        return Color(red: c[0], green: c[1], blue: c[2])
     }
 }
