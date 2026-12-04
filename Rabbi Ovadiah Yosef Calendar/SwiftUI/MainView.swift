@@ -26,6 +26,9 @@ struct MainView: App {
 struct ContentView: View {
     
     @State private var selectedTab = 2 // Default tab
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    /// Set up (a place chosen): before that the zmanim tab shows the welcome screens and there is no day to summarize.
+    @AppStorage("isSetup", store: UserDefaults.getMyUserDefaults()) private var isSetup = false
     
     @ViewBuilder
     private func tabContent(title: String) -> some View {
@@ -73,6 +76,21 @@ struct ContentView: View {
     }
     
     var body: some View {
+        if isSetup && DailySummary.isShown(horizontalSizeClass) {
+            // a wide iPad: the day's summary beside every tab (the Android app's wide-screen sidebar)
+            HStack(spacing: 0) {
+                DailySummaryView(showZmanim: { selectedTab = 2 })
+                    .frame(width: 320)
+                Divider()
+                tabs
+            }
+        } else {
+            tabs
+        }
+    }
+
+    @ViewBuilder
+    private var tabs: some View {
         if #available(iOS 18.0, *) {
             TabView(selection: $selectedTab) {
                 Tab("Limudim/Hillulot", systemImage: "text.justify", value: 1) {
