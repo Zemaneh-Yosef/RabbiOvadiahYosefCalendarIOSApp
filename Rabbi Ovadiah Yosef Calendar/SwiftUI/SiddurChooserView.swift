@@ -1139,7 +1139,11 @@ struct SiddurChooserView: View {
         case "ערבית":
             result = after(currentZmanimCalendar.getPlagHaminchaGRA()) || before(alot)
         case "הדלקת נרות חנוכה":
-            result = after(sunset) || before(alot) || (getSunsetBasedJewishCalendar(false).getDayOfWeek() == 6 && after(currentZmanimCalendar.getPlagHaminchaGRA()) && getSunsetBasedJewishCalendar(false).tomorrow().isChanukah())
+            // a night of Chanukah (after sunset, or before dawn), or erev Shabbat of Chanukah from plag hamincha (the candles are
+            // lit before Shabbat); not the night before that Friday
+            let chanukahNight = (after(sunset) || before(alot)) && getSunsetBasedJewishCalendar().isChanukah()
+            let erevShabbat = getSunsetBasedJewishCalendar(false).getDayOfWeek() == 6 && getSunsetBasedJewishCalendar(false).tomorrow().isChanukah()
+            result = chanukahNight || (erevShabbat && after(currentZmanimCalendar.getPlagHaminchaGRA()))
         case "ספירת העומר",
             "הבדלה",
             "ק״ש שעל המיטה":
