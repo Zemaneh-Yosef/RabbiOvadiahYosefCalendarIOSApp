@@ -201,8 +201,8 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
     open func getHaNetz() -> Date? {
         if let s = synced { return s.haNetz }
         guard let horizon = context.horizon else { return nil }
-        let date = localDate, geo = geoLocation, calc = self.calc
-        let ms = context.visibleSunrise(visibleKey) { calc.getVisibleSunrise(date, geo, horizon, VisibleOptions()) }
+        let date = localDate, geo = geoLocation, tracer = self.tracer
+        let ms = context.visibleSunrise(visibleKey) { tracer.getVisibleSunrise(date, geo, horizon, VisibleOptions()) }
         return ms.isFinite ? Date(timeIntervalSince1970: ms.rounded() / 1000) : nil
     }
 
@@ -216,7 +216,7 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
     open func getSunriseFullDisk() -> Date? {
         if synced == nil, let horizon = context.horizon {
             let options = VisibleOptions(limbPoints: 24, stepSeconds: 10, inversionCorrection: false, limb: "full")
-            let ms = calc.getVisibleSunrise(localDate, geoLocation, horizon, options)
+            let ms = tracer.getVisibleSunrise(localDate, geoLocation, horizon, options)
             if ms.isFinite { return Date(timeIntervalSince1970: ms.rounded() / 1000) }
         }
         let zenith = AstronomicalCalendar.GEOMETRIC_ZENITH - calc.getSolarRadius() + calc.getRefraction()
@@ -278,6 +278,8 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
     // MARK: The day's pairs
 
     private var calc: ROYSPACalculator { context.calculator(for: geoLocation) }
+    /// For the long ray tracing, so it doesn't hold `calc`'s lock (see ``ROYZmanimContext/tracer(for:)``).
+    private var tracer: ROYSPACalculator { context.tracer(for: geoLocation) }
     private var placeKey: String {
         "\(geoLocation.getLatitude())|\(geoLocation.getLongitude())|\(geoLocation.getElevation())|\(geoLocation.getTimeZone().identifier)"
     }
@@ -307,7 +309,7 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
         func levelOf(_ ev: ROYZmanimKit.SolarEvent) -> SetBaseLevel? {
             context.baseLevel("\(dateKey)|\(ev.rawValue)|\(geo.getLatitude())|\(geo.getLongitude())|\(geo.getElevation())") {
                 guard let t = ev == .sunrise ? super.getSeaLevelSunrise() : super.getSeaLevelSunset() else { return nil }
-                return calc.baseLevel(on: date, geoLocation: geo, horizon: horizon, event: ev, seaLevelEpochMs: t.timeIntervalSince1970 * 1000)
+                return tracer.baseLevel(on: date, geoLocation: geo, horizon: horizon, event: ev, seaLevelEpochMs: t.timeIntervalSince1970 * 1000)
             }
         }
         guard let rise = levelOf(.sunrise), let set = levelOf(.sunset) else { return nil }

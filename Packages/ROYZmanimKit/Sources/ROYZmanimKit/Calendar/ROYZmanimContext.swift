@@ -24,6 +24,7 @@ public final class ROYZmanimContext: @unchecked Sendable {
     final class Traces: @unchecked Sendable {
         let lock = NSLock()
         var calculators: [String: ROYSPACalculator] = [:]
+        var tracers: [String: ROYSPACalculator] = [:]
         var visible: [String: Double] = [:]
         var baseLevels: [String: SetBaseLevel?] = [:]
     }
@@ -125,6 +126,19 @@ public final class ROYZmanimContext: @unchecked Sendable {
         let c = ROYSPACalculator.forZemanim(geoLocation: geo, atmosphereProvider: atmosphereProvider,
                                             humidity: settings.humidity, seaSurfaceLayer: settings.seaSurfaceLayer)
         traces.calculators[key] = c
+        return c
+    }
+
+    /// A second calculator per latitude, made the same way, for the long ray tracing (visible sunrise, base level): the
+    /// calculator holds its lock while it computes, so tracing on the shared one made every other zman of the place (the
+    /// list drawn on the main thread) wait seconds for it.
+    func tracer(for geo: GeoLocation) -> ROYSPACalculator {
+        let key = String(format: "%.6f", geo.getLatitude())
+        traces.lock.lock(); defer { traces.lock.unlock() }
+        if let c = traces.tracers[key] { return c }
+        let c = ROYSPACalculator.forZemanim(geoLocation: geo, atmosphereProvider: atmosphereProvider,
+                                            humidity: settings.humidity, seaSurfaceLayer: settings.seaSurfaceLayer)
+        traces.tracers[key] = c
         return c
     }
 
