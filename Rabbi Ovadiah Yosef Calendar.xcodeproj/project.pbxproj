@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		0B1B72C3FA52B38A263795D2 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92A553E60A6E36A0D3E14652 /* ShareViewController.swift */; };
+		2A679CE7862C66A009390F68 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = B2D09F4F86AD99C46CD6A502 /* InfoPlist.xcstrings */; };
 		2E8FB59E7203963C379E582B /* Rabbi Ovadiah Yosef Calendar Watch Widget Extension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 75500C03DC53D12A94B6904A /* Rabbi Ovadiah Yosef Calendar Watch Widget Extension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		3A5CCBB5D3ECA339FDDAD256 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 26B1A93B2E86D851C1B8EF5B /* Foundation.framework */; };
 		52119EE32A7F954800661D63 /* SwiftSoup in Frameworks */ = {isa = PBXBuildFile; productRef = 52119EE22A7F954800661D63 /* SwiftSoup */; };
@@ -28,10 +30,12 @@
 		5D19D38129A36DB300F8033D /* LocationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D19D37A29A36DB300F8033D /* LocationManager.swift */; };
 		5D1CA12E2A021CA100F24323 /* Notifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D1CA12D2A021CA100F24323 /* Notifications.swift */; };
 		5D226EFD29D3B1E500D45E34 /* ZmanimTimeNames.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D226EFC29D3B1E500D45E34 /* ZmanimTimeNames.swift */; };
+		5D63599FD5247A369C71C9D7 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 69A579853C2083A6DD9D3CB2 /* Localizable.xcstrings */; };
 		5D7550A529EBC58200894335 /* MarqueeLabel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D7550A429EBC58200894335 /* MarqueeLabel.swift */; };
 		5D7550BC29FE3B9400894335 /* ZmanimAlertInfoHolder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D7550BB29FE3B9400894335 /* ZmanimAlertInfoHolder.swift */; };
 		623784D3424C7DED51A73880 /* NextZmanComplication.swift in Sources */ = {isa = PBXBuildFile; fileRef = 034D6D01257986BF967A9655 /* NextZmanComplication.swift */; };
 		65869F8CB2D3FB1768F10C46 /* NextZmanimSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2C2A99634842E60FE27E6E9 /* NextZmanimSnapshot.swift */; };
+		77F84C2EE7B9F71A6A7D9AE0 /* Rabbi Ovadiah Yosef Calendar Share Extension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = D59C85E53C73BE468D25DF38 /* Rabbi Ovadiah Yosef Calendar Share Extension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		A0C0DE0000000000000000B1 /* ROYZmanimKit in Frameworks */ = {isa = PBXBuildFile; productRef = A0C0DE0000000000000000D1 /* ROYZmanimKit */; };
 		A0C0DE0000000000000000B2 /* ROYZmanimKit in Frameworks */ = {isa = PBXBuildFile; productRef = A0C0DE0000000000000000D2 /* ROYZmanimKit */; };
 		A0C0DE0000000000000000B3 /* ROYZmanimKit in Frameworks */ = {isa = PBXBuildFile; productRef = A0C0DE0000000000000000D3 /* ROYZmanimKit */; };
@@ -139,6 +143,7 @@
 		CEEF36D52E714FC1002D9436 /* Makam_he.json in Resources */ = {isa = PBXBuildFile; fileRef = CEEF36D42E714FC1002D9436 /* Makam_he.json */; };
 		CEFCE4002C62C97E00609B9D /* NumberToHebrew.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEFCE3FF2C62C97E00609B9D /* NumberToHebrew.swift */; };
 		E35B6BE5DF8E7F153E03769F /* NextZmanimSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2C2A99634842E60FE27E6E9 /* NextZmanimSnapshot.swift */; };
+		FA4B8CACD9D68B321A3F5F10 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C932660E5511C425A53843AC /* Foundation.framework */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -155,6 +160,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = CED163552B07031700E05876;
 			remoteInfo = "Rabbi Ovadiah Yosef Calendar watchOS Watch App";
+		};
+		DC111DC0EEEF0975975EB36D /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5D19D35529A3687900F8033D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 8419DD6570F40E3E5D6F5ADC;
+			remoteInfo = "Rabbi Ovadiah Yosef Calendar Share Extension";
 		};
 		EE9F492DBE76FD044DF64ACF /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -184,6 +196,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				525950A62A9B3AE700872955 /* Rabbi Ovadiah Yosef Calendar WidgetExtension.appex in Embed Foundation Extensions */,
+				77F84C2EE7B9F71A6A7D9AE0 /* Rabbi Ovadiah Yosef Calendar Share Extension.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -231,7 +244,13 @@
 		5D226EFC29D3B1E500D45E34 /* ZmanimTimeNames.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZmanimTimeNames.swift; sourceTree = "<group>"; };
 		5D7550A429EBC58200894335 /* MarqueeLabel.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MarqueeLabel.swift; sourceTree = "<group>"; };
 		5D7550BB29FE3B9400894335 /* ZmanimAlertInfoHolder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZmanimAlertInfoHolder.swift; sourceTree = "<group>"; };
+		69A579853C2083A6DD9D3CB2 /* Localizable.xcstrings */ = {isa = PBXFileReference; includeInIndex = 1; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		75500C03DC53D12A94B6904A /* Rabbi Ovadiah Yosef Calendar Watch Widget Extension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; name = "Rabbi Ovadiah Yosef Calendar Watch Widget Extension.appex"; path = "Rabbi Ovadiah Yosef Calendar Watch Widget Extension.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
+		8DFEED4C42D1A26648AD8239 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		92A553E60A6E36A0D3E14652 /* ShareViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
+		B2D09F4F86AD99C46CD6A502 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; includeInIndex = 1; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
+		C932660E5511C425A53843AC /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
+		CBA8F7202A0D2A96B552B5DC /* Rabbi Ovadiah Yosef Calendar Share Extension.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = "Rabbi Ovadiah Yosef Calendar Share Extension.entitlements"; sourceTree = "<group>"; };
 		CE09D55B2EC1469000CF2F2D /* spectral_bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = spectral_bold.ttf; sourceTree = "<group>"; };
 		CE0CEBF32B07085100BFD068 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		CE0CEBF52B070AD400BFD068 /* Rabbi Ovadiah Yosef Calendar watchOS Watch App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "Rabbi Ovadiah Yosef Calendar watchOS Watch App.entitlements"; sourceTree = "<group>"; };
@@ -291,6 +310,7 @@
 		CEEF36D22E714DE2002D9436 /* MakamJCal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MakamJCal.swift; sourceTree = "<group>"; };
 		CEEF36D42E714FC1002D9436 /* Makam_he.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Makam_he.json; sourceTree = "<group>"; };
 		CEFCE3FF2C62C97E00609B9D /* NumberToHebrew.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NumberToHebrew.swift; sourceTree = "<group>"; };
+		D59C85E53C73BE468D25DF38 /* Rabbi Ovadiah Yosef Calendar Share Extension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; name = "Rabbi Ovadiah Yosef Calendar Share Extension.appex"; path = "Rabbi Ovadiah Yosef Calendar Share Extension.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
 		F2C2A99634842E60FE27E6E9 /* NextZmanimSnapshot.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NextZmanimSnapshot.swift; sourceTree = "<group>"; };
 		F7E88A40C7D6E063296D3B78 /* Rabbi Ovadiah Yosef Calendar Watch Widget.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = "Rabbi Ovadiah Yosef Calendar Watch Widget.entitlements"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -337,6 +357,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B2C2C44CB18DC37C8AE79EF7 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FA4B8CACD9D68B321A3F5F10 /* Foundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		CED163532B07031700E05876 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -358,6 +386,14 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		20B7D2A7763951FA2D8A4604 /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				C932660E5511C425A53843AC /* Foundation.framework */,
+			);
+			name = iOS;
+			sourceTree = "<group>";
+		};
 		2E5193B21D3EA544EBE9526B /* Rabbi Ovadiah Yosef Calendar Watch Widget */ = {
 			isa = PBXGroup;
 			children = (
@@ -416,6 +452,7 @@
 				5D19D35E29A3687900F8033D /* Products */,
 				BFC12B5BBA41C790170091B5 /* Frameworks */,
 				2E5193B21D3EA544EBE9526B /* Rabbi Ovadiah Yosef Calendar Watch Widget */,
+				CD739EE7C9187D99B00634BE /* Rabbi Ovadiah Yosef Calendar Share Extension */,
 			);
 			sourceTree = "<group>";
 		};
@@ -426,6 +463,7 @@
 				525950922A9B3AE500872955 /* Rabbi Ovadiah Yosef Calendar WidgetExtension.appex */,
 				CED163562B07031700E05876 /* Rabbi Ovadiah Yosef Calendar watchOS Watch App.app */,
 				75500C03DC53D12A94B6904A /* Rabbi Ovadiah Yosef Calendar Watch Widget Extension.appex */,
+				D59C85E53C73BE468D25DF38 /* Rabbi Ovadiah Yosef Calendar Share Extension.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -508,8 +546,22 @@
 				525950932A9B3AE500872955 /* WidgetKit.framework */,
 				525950952A9B3AE500872955 /* SwiftUI.framework */,
 				62CC9A43161E1C5CCD78E531 /* watchOS */,
+				20B7D2A7763951FA2D8A4604 /* iOS */,
 			);
 			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		CD739EE7C9187D99B00634BE /* Rabbi Ovadiah Yosef Calendar Share Extension */ = {
+			isa = PBXGroup;
+			children = (
+				92A553E60A6E36A0D3E14652 /* ShareViewController.swift */,
+				69A579853C2083A6DD9D3CB2 /* Localizable.xcstrings */,
+				8DFEED4C42D1A26648AD8239 /* Info.plist */,
+				CBA8F7202A0D2A96B552B5DC /* Rabbi Ovadiah Yosef Calendar Share Extension.entitlements */,
+				B2D09F4F86AD99C46CD6A502 /* InfoPlist.xcstrings */,
+			);
+			name = "Rabbi Ovadiah Yosef Calendar Share Extension";
+			path = "Rabbi Ovadiah Yosef Calendar Share Extension";
 			sourceTree = "<group>";
 		};
 		CED163572B07031800E05876 /* Rabbi Ovadiah Yosef Calendar watchOS Watch App */ = {
@@ -591,6 +643,7 @@
 			dependencies = (
 				525950A52A9B3AE700872955 /* PBXTargetDependency */,
 				CED163622B07031800E05876 /* PBXTargetDependency */,
+				3CA0337ED20DE3903E674EB3 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				CE57CD092CB39D300042A43F /* SwiftUI */,
@@ -609,6 +662,23 @@
 			productName = "Rabbi Ovadiah Yosef Calendar";
 			productReference = 5D19D35D29A3687900F8033D /* Rabbi Ovadiah Yosef Calendar.app */;
 			productType = "com.apple.product-type.application";
+		};
+		8419DD6570F40E3E5D6F5ADC /* Rabbi Ovadiah Yosef Calendar Share Extension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 85396280BCD57BBB5D041694 /* Build configuration list for PBXNativeTarget "Rabbi Ovadiah Yosef Calendar Share Extension" */;
+			buildPhases = (
+				CBCE49C1BB75945559BF5E8E /* Sources */,
+				B2C2C44CB18DC37C8AE79EF7 /* Frameworks */,
+				07BEDCC7D3DFCABB84C9D2A2 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "Rabbi Ovadiah Yosef Calendar Share Extension";
+			productName = "Rabbi Ovadiah Yosef Calendar Share Extension";
+			productReference = D59C85E53C73BE468D25DF38 /* Rabbi Ovadiah Yosef Calendar Share Extension.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 		CED163552B07031700E05876 /* Rabbi Ovadiah Yosef Calendar watchOS Watch App */ = {
 			isa = PBXNativeTarget;
@@ -684,11 +754,21 @@
 				525950912A9B3AE500872955 /* Rabbi Ovadiah Yosef Calendar WidgetExtension */,
 				CED163552B07031700E05876 /* Rabbi Ovadiah Yosef Calendar watchOS Watch App */,
 				3703E8B1F9F4C050F46ED8F6 /* Rabbi Ovadiah Yosef Calendar Watch Widget Extension */,
+				8419DD6570F40E3E5D6F5ADC /* Rabbi Ovadiah Yosef Calendar Share Extension */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		07BEDCC7D3DFCABB84C9D2A2 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5D63599FD5247A369C71C9D7 /* Localizable.xcstrings in Resources */,
+				2A679CE7862C66A009390F68 /* InfoPlist.xcstrings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		525950902A9B3AE500872955 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -833,6 +913,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		CBCE49C1BB75945559BF5E8E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0B1B72C3FA52B38A263795D2 /* ShareViewController.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		CED163522B07031700E05876 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -868,6 +956,12 @@
 			name = "Rabbi Ovadiah Yosef Calendar Watch Widget Extension";
 			target = 3703E8B1F9F4C050F46ED8F6 /* Rabbi Ovadiah Yosef Calendar Watch Widget Extension */;
 			targetProxy = EE9F492DBE76FD044DF64ACF /* PBXContainerItemProxy */;
+		};
+		3CA0337ED20DE3903E674EB3 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = "Rabbi Ovadiah Yosef Calendar Share Extension";
+			target = 8419DD6570F40E3E5D6F5ADC /* Rabbi Ovadiah Yosef Calendar Share Extension */;
+			targetProxy = DC111DC0EEEF0975975EB36D /* PBXContainerItemProxy */;
 		};
 		525950A52A9B3AE700872955 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
@@ -1238,6 +1332,34 @@
 			};
 			name = Debug;
 		};
+		CAC4180B96AB845C3E0F55DB /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = "Rabbi Ovadiah Yosef Calendar Share Extension/Rabbi Ovadiah Yosef Calendar Share Extension.entitlements";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 7L3824N5VJ;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Rabbi Ovadiah Yosef Calendar Share Extension/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Zemaneh Yosef";
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 8.2;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.elyjacobi.Rabbi-Ovadiah-Yosef-Calendar.ShareExtension";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
 		CED163652B07031800E05876 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -1317,6 +1439,35 @@
 			};
 			name = Release;
 		};
+		DF8C5E5BA1EF60202CAB9207 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = "Rabbi Ovadiah Yosef Calendar Share Extension/Rabbi Ovadiah Yosef Calendar Share Extension.entitlements";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 7L3824N5VJ;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Rabbi Ovadiah Yosef Calendar Share Extension/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Zemaneh Yosef";
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 8.2;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.elyjacobi.Rabbi-Ovadiah-Yosef-Calendar.ShareExtension";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -1352,6 +1503,15 @@
 			buildConfigurations = (
 				5D19D37229A3687B00F8033D /* Debug */,
 				5D19D37329A3687B00F8033D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		85396280BCD57BBB5D041694 /* Build configuration list for PBXNativeTarget "Rabbi Ovadiah Yosef Calendar Share Extension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DF8C5E5BA1EF60202CAB9207 /* Release */,
+				CAC4180B96AB845C3E0F55DB /* Debug */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

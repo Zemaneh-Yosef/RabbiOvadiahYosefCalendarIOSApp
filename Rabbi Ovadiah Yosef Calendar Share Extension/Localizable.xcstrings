@@ -1,0 +1,66 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Cancel" : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לבטל"
+          }
+        }
+      }
+    },
+    "Couldn't find a place in what was shared." : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לא נמצא מקום במה ששותף."
+          }
+        }
+      }
+    },
+    "Finding the place…" : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מחפש את המקום…"
+          }
+        }
+      }
+    },
+    "Rabbi Ovadia Yosef Calendar" : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "זמני יוסף"
+          }
+        }
+      }
+    },
+    "Use This Place" : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "השתמש במקום הזה"
+          }
+        }
+      }
+    },
+    "Use this place for the zmanim?" : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "להשתמש במקום הזה לזמנים?"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}
