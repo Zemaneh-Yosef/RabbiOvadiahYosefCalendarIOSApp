@@ -108,6 +108,16 @@
     " מפטירין:" : {
 
     },
+    "%lld Minutes" : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld דקות"
+          }
+        }
+      }
+    },
     "--:--:--" : {
       "shouldTranslate" : false
     },
