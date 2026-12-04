@@ -59,6 +59,8 @@ struct ZmanimView: View {
     @State var isBannerHidden = false
     @State var isFirstTimeForShabbatBanner = true
     @State private var zmanInfoRequest: ZmanInfoRequest? = nil
+    /// The walkthrough of the list after the first setup (see ZmanimShowcase).
+    @State private var showcaseStep = ZmanimShowcase.Step.none
     @State private var pendingZmanInfoAction: ZmanEntryInfoView.Action? = nil
     /// The weather / terrain / haze data (ROYZmanim): what the list header says while it loads, and whether with a spinner.
     @State private var dataStatus: String? = nil
@@ -1748,6 +1750,25 @@ struct ZmanimView: View {
         showNextView = true
     }
 
+    /// Shows the walkthrough's first step if the first setup just finished and the Talit/Tefilin row is in the list (after
+    /// the list is laid out, as Android's 500 ms).
+    private func startShowcaseIfNeeded() {
+        guard showcaseStep == .none, defaults.bool(forKey: ZmanimShowcase.pendingKey), !shabbatMode, !useWeeklyView,
+              defaults.object(forKey: "showZmanDialogs") as? Bool ?? true,
+              zmanimList.contains(where: { $0.type == .misheyakir60Zman }),
+              !zmanimList.contains(where: { $0.type == .misheyakir66Zman }) else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            guard showcaseStep == .none, defaults.bool(forKey: ZmanimShowcase.pendingKey) else { return }
+            withAnimation { showcaseStep = .tapTalit }
+        }
+    }
+
+    /// Done or skipped: not shown again.
+    private func finishShowcase() {
+        withAnimation { showcaseStep = .none }
+        defaults.set(false, forKey: ZmanimShowcase.pendingKey)
+    }
+
     /// Gives the sidebar (a wide iPad) the day shown here.
     private func publishDailySummary() {
         let summary = DailySummary.shared
@@ -2224,9 +2245,17 @@ struct ZmanimView: View {
                     if shabbatMode || !(defaults.object(forKey: "showZmanDialogs") as? Bool ?? true) {
                         return //do not show the dialogs
                     }
+                    if showcaseStep == .tapEither && showcaseStep.highlights(zmanEntry.type) {
+                        finishShowcase() // the explanation opens below: the walkthrough is done
+                    }
                     if zmanEntry.type == .misheyakir60Zman && !zmanimList.contains(where: { $0.type == .misheyakir66Zman }) {
                         withAnimation {
                             updateZmanimList(add66Misheyakir: true)
+                        }
+                        if showcaseStep == .tapTalit { // the second opinion was added: highlight both rows
+                            DispatchQueue.main.asyncAfter(deadline: .now() + ZmanimShowcase.waitForSecondRow) {
+                                withAnimation { showcaseStep = .tapEither }
+                            }
                         }
                     } else if zmanEntry.type == .alotHashacharZman && jewishCalendar.isRegularTaanis() && !jewishCalendar.isTishaBav() {
                         zmanInfoRequest = ZmanInfoRequest(type: zmanEntry.type, title: zmanEntry.title, zman: zmanEntry.zman, alternateType: .fastStartsNonTishaBavZman)
@@ -2260,8 +2289,17 @@ struct ZmanimView: View {
                 }
                 .id(zmanEntry.title)
                 .background(ScrollViewFinder { autoScroller.scrollView = $0 })// lets Shabbat mode scroll the list
+                .anchorPreference(key: ShowcaseRowsKey.self, value: .bounds) { showcaseStep.highlights(zmanEntry.type) ? [$0] : [] }
             }
             .listStyle(.plain)
+            .overlayPreferenceValue(ShowcaseRowsKey.self) { anchors in
+                GeometryReader { proxy in
+                    if showcaseStep != .none, !anchors.isEmpty {
+                        let rows = anchors.map { proxy[$0] }.reduce(CGRect.null) { $0.union($1) }
+                        ShowcaseOverlay(hole: rows.insetBy(dx: -6, dy: -4), text: showcaseStep.text, onSkip: finishShowcase)
+                    }
+                }
+            }
             .id(forceUpdate)
             .sheet(item: $zmanInfoRequest, onDismiss: runPendingZmanInfoAction) { request in
                 ZmanEntryInfoView(
@@ -2764,6 +2802,8 @@ struct ZmanimView: View {
                     .environment(\.isEnabled, true)
             }
         }
+        .onAppear { startShowcaseIfNeeded() }
+        .onChange(of: zmanimList) { _ in startShowcaseIfNeeded() }
         .onReceive(NotificationCenter.default.publisher(for: ROYZmanim.storedDataDidLoad)) { _ in
             zmanimDataDidLoad() // drawn with standard air until the stored data were read: draw it with them
         }
