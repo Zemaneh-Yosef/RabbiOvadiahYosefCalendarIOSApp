@@ -705,7 +705,9 @@ struct SiddurChooserView: View {
             }
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
-                    NavigationLink(destination: JerDirectionView().applyToolbarHidden()) {
+                    NavigationLink(destination: JerDirectionView().applyToolbarHidden()
+                        .onAppear { DailySummary.shared.setCovered("3:jerDirection", true) }// the iPad sidebar slides away
+                        .onDisappear { DailySummary.shared.setCovered("3:jerDirection", false) }) {
                         Image(systemName: "location.circle")
                     }
                 }
@@ -810,12 +812,14 @@ struct SiddurChooserView: View {
         //NavigationLink("", isActive: $showSiddur) { SiddurView(prayer: siddurPrayer).applyToolbarHidden() }.hidden()// TODO fix
         NavigationLink("", isActive: $showSiddur) { UIKitSiddurControllerView().navigationBarTitleDisplayMode(.inline)// fix for iOS 15/16
             .applyToolbarHidden() }.hidden()// Temp
+            .coversDailySummary("3:siddur", showSiddur)// the iPad sidebar slides away
         NavigationLink("", isActive: $showTehilimList) {
             TehilimSelectionView() { chosenChapter in
                 GlobalStruct.tehilimToScrollTo = chosenChapter
                 openSiddurView()
             }
         }.hidden()
+        .coversDailySummary("3:tehilim", showTehilimList)
         if showAllPrayers {
             HStack {
                 Button {

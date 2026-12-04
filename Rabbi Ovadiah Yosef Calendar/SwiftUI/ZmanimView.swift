@@ -63,6 +63,8 @@ struct ZmanimView: View {
     /// The weather / terrain / haze data (ROYZmanim): what the list header says while it loads, and whether with a spinner.
     @State private var dataStatus: String? = nil
     @State private var dataStatusIsLoading = false
+    /// The place whose status pill the user closed: it stays closed for that place (Android's mRefractionDismissedPlace).
+    @State private var dataStatusDismissedPlace: String?
     /// The shown day's visible sunrise is being computed with newly loaded data.
     @State private var calculatingVisibleSunrise = false
     /// The load running now (place and settings), so the same load isn't started twice.
@@ -676,7 +678,7 @@ struct ZmanimView: View {
         let calendar = ROYZmanim.calendar(geoLocation: zmanimCalendar.geoLocation, defaults: defaults)
         let context = ObjectIdentifier(calendar.context)
         if let failedAt = ROYZmanim.lastFailure(geoLocation: zmanimCalendar.geoLocation), failedAt != lastFailureShown,
-           Date().timeIntervalSince1970 * 1000 - failedAt < 60_000, !shabbatMode {
+           Date().timeIntervalSince1970 * 1000 - failedAt < 60_000, !shabbatMode, dataStatusDismissedPlace != dataStatusPlace {
             // once: the download failed, and the times shown are from the saved data (Android's refraction_update_failed)
             lastFailureShown = failedAt
             dataStatus = ROYZmanim.updateFailedText
@@ -717,7 +719,7 @@ struct ZmanimView: View {
 
     /// The list header's status line from the data's state: downloading, computing the visible sunrise, or nothing.
     func refreshDataStatus() {
-        guard (lat != 0 || long != 0) && !shabbatMode else {
+        guard (lat != 0 || long != 0) && !shabbatMode && dataStatusDismissedPlace != dataStatusPlace else {
             dataStatus = nil
             dataStatusIsLoading = false
             return
@@ -736,6 +738,15 @@ struct ZmanimView: View {
         }
     }
     
+    private var dataStatusPlace: String { "\(lat),\(long)" }
+
+    /// Tapping the pill: closes it for this place.
+    private func dismissDataStatus() {
+        dataStatusDismissedPlace = dataStatusPlace
+        withAnimation { dataStatus = nil }
+        dataStatusIsLoading = false
+    }
+
     func setNextUpcomingZman() {
         var theZman: Date? = nil
         var zmanim = Array<ZmanListEntry>()
@@ -1752,6 +1763,7 @@ struct ZmanimView: View {
         summary.haftarahSource = haftarah.source
         summary.makam = getThisWeeksMakam()
         summary.locationInfoMessage = locationInfoMessage
+        summary.dismissDataStatus = dismissDataStatus
         summary.changeLocation = changeLocation
         summary.setElevation = setElevation
         summary.shareLocation = { showShareSheet = true }
@@ -2067,20 +2079,8 @@ struct ZmanimView: View {
                                     }
                             
                                 if let dataStatus {// the weather / terrain / haze data loading (Android's refraction status banner)
-                                    HStack(spacing: 6) {
-                                        if dataStatusIsLoading {
-                                            ProgressView()
-                                                .controlSize(.small)
-                                        }
-                                        Text(dataStatus)
-                                            .font(.caption)
-                                            .foregroundColor(.secondary)
-                                            .multilineTextAlignment(.center)
-                                            .lineLimit(2)
-                                            .minimumScaleFactor(0.8)
-                                    }
-                                    .frame(maxWidth: .infinity, alignment: .center)
-                                    .transition(.opacity)
+                                    DataStatusPill(text: dataStatus, isLoading: dataStatusIsLoading, onDismiss: dismissDataStatus)
+                                        .transition(.opacity)
                                 }
                             
                                 VStack {// Dates and weekday
@@ -2922,6 +2922,7 @@ struct ZmanimView: View {
                     EmptyView()
                 }
             }.hidden()
+            .coversDailySummary("2:zmanim", showNextView)// the iPad sidebar slides away
         }
     }
 }
