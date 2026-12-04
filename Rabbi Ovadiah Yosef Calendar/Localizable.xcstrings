@@ -616,6 +616,26 @@
         }
       }
     },
+    "Praying alone: the parts said only with a minyan are hidden" : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תפילה ביחיד: החלקים שנאמרים רק במניין מוסתרים"
+          }
+        }
+      }
+    },
+    "Praying with a minyan" : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תפילה במניין"
+          }
+        }
+      }
+    },
     "Rambam Yomi 3 Chapters: " : {
       "extractionState" : "manual",
       "localizations" : {
@@ -695,6 +715,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "שנ׳"
+          }
+        }
+      }
+    },
+    "Siddur for a man" : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "סידור לגבר"
+          }
+        }
+      }
+    },
+    "Siddur for a woman" : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "סידור לאשה"
           }
         }
       }
