@@ -29,6 +29,7 @@ struct ContentView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     /// Set up (a place chosen): before that the zmanim tab shows the welcome screens and there is no day to summarize.
     @AppStorage("isSetup", store: UserDefaults.getMyUserDefaults()) private var isSetup = false
+    @ObservedObject private var summary = DailySummary.shared
     
     @ViewBuilder
     private func tabContent(title: String) -> some View {
@@ -78,12 +79,17 @@ struct ContentView: View {
     var body: some View {
         if isSetup && DailySummary.isShown(horizontalSizeClass) {
             // a wide iPad: the day's summary beside every tab (the Android app's wide-screen sidebar)
+            // it slides away while a full-screen view (the siddur, the netz countdown, settings, ...) is open
             HStack(spacing: 0) {
-                DailySummaryView(showZmanim: { selectedTab = 2 })
-                    .frame(width: 320)
-                Divider()
+                if !summary.isCovered(tab: selectedTab) {
+                    DailySummaryView(showZmanim: { selectedTab = 2 })
+                        .frame(width: 320)
+                        .transition(.move(edge: .leading))
+                    Divider()
+                }
                 tabs
             }
+            .animation(.easeInOut(duration: 0.3), value: summary.isCovered(tab: selectedTab))
         } else {
             tabs
         }

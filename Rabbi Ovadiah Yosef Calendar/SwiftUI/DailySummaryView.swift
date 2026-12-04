@@ -32,6 +32,20 @@ final class DailySummary: ObservableObject {
     /// Opens the month's explanation on the zemanim tab.
     var showMonthInfo: (() -> Void)?
 
+    /// The full-screen views open now (the siddur, the netz countdown, settings, ...), as "tab:opener" (e.g. "2:zmanim"):
+    /// while one is open in the selected tab the sidebar slides away, so the view has the whole screen.
+    @Published private(set) var coveringViews: Set<String> = []
+
+    /// `opener` ("tab:name", one per presenting flag) shows or closes its full-screen view.
+    func setCovered(_ opener: String, _ covered: Bool) {
+        if covered { coveringViews.insert(opener) } else { coveringViews.remove(opener) }
+    }
+
+    /// Whether a full-screen view is open in `tab`.
+    func isCovered(tab: Int) -> Bool {
+        coveringViews.contains { $0.hasPrefix("\(tab):") }
+    }
+
     /// Whether the sidebar is used: an iPad at a regular width.
     static func isShown(_ sizeClass: UserInterfaceSizeClass?) -> Bool {
         UIDevice.current.userInterfaceIdiom == .pad && sizeClass == .regular
@@ -205,5 +219,13 @@ struct DataStatusPill: View {
             c.append(green[i] + (pulseGreen[i] - green[i]) * f)
         }
         return Color(red: c[0], green: c[1], blue: c[2])
+    }
+}
+
+extension View {
+    /// While `isPresented`, the iPad sidebar slides away (see `DailySummary.coveringViews`).
+    func coversDailySummary(_ opener: String, _ isPresented: Bool) -> some View {
+        onChange(of: isPresented) { DailySummary.shared.setCovered(opener, $0) }
+            .onDisappear { if !isPresented { DailySummary.shared.setCovered(opener, false) } }
     }
 }
