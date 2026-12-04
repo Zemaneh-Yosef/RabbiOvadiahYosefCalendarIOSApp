@@ -11,6 +11,7 @@ import UIKit
 import SwiftUI
 import CoreLocation
 import UniformTypeIdentifiers
+import MapKit
 
 final class ShareViewController: UIViewController {
     override func viewDidLoad() {
@@ -45,7 +46,9 @@ struct SharedPlace: Equatable {
         d.set(name, forKey: "locationName")
         d.set(latitude, forKey: "lat")
         d.set(longitude, forKey: "long")
-        d.set(timeZone.identifier, forKey: "timezone")
+        // as the app's TimeZone.corrected(): the Jerusalem area's lookups can come back as Hebron or Gaza
+        let zone = ["Asia/Hebron", "Asia/Gaza"].contains(timeZone.identifier) ? "Asia/Jerusalem" : timeZone.identifier
+        d.set(zone, forKey: "timezone")
         d.set(true, forKey: "useZipcode")
         d.set(false, forKey: "useAdvanced")
         for i in 1...5 { d.set(false, forKey: "useLocation\(i)") }
@@ -54,36 +57,109 @@ struct SharedPlace: Equatable {
 
     // MARK: Finding it
 
-    /// The shared text and link, then the place: from coordinates in a maps link, else by looking up the text.
+    /// The place in what was shared: a map item (Apple Maps), coordinates in a maps link or card (a short link is followed
+    /// first), else the shared text or a name in a link looked up as Search For A Place does.
     static func find(in items: [NSExtensionItem]) async -> SharedPlace? {
-        var texts: [String] = []
+        var texts: [String] = []     // plain text (a name or address to look up)
+        var cards: [String] = []     // vCards (Apple Maps' location card): only their links and coordinates are used
         var urls: [URL] = []
         for provider in items.flatMap({ $0.attachments ?? [] }) {
+            // Apple Maps shares the place itself: its coordinates, name and time zone
+            if provider.canLoadObject(ofClass: MKMapItem.self), let item = await loadMapItem(provider),
+               let place = await place(from: item) {
+                return place
+            }
             if provider.hasItemConformingToTypeIdentifier(UTType.url.identifier),
-               let url = try? await provider.loadItem(forTypeIdentifier: UTType.url.identifier) as? URL {
+               let url = await loadURL(provider) {
                 urls.append(url)
+            }
+            if provider.hasItemConformingToTypeIdentifier(UTType.vCard.identifier),
+               let card = await loadText(provider, UTType.vCard.identifier) {
+                cards.append(card)
             } else if provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier),
-                      let text = try? await provider.loadItem(forTypeIdentifier: UTType.plainText.identifier) as? String {
+                      let text = await loadText(provider, UTType.plainText.identifier) {
                 texts.append(text)
             }
         }
-        // links inside the text (Google Maps shares "Name\nhttps://…")
-        for text in texts {
-            for word in text.split(whereSeparator: \.isWhitespace) where word.hasPrefix("http") {
-                if let url = URL(string: String(word)) { urls.append(url) }
-            }
-        }
+        // links inside the text or the card (Google Maps shares "Name\nhttps://…")
+        for text in texts + cards { urls += links(in: text) }
         for url in urls {
             if let c = coordinates(in: url), let place = await reverse(c, name: name(in: url)) { return place }
         }
-        // the words that aren't links, else a name or address in a link
-        let query = texts.joined(separator: " ").split(whereSeparator: \.isWhitespace)
-            .filter { !$0.hasPrefix("http") }.joined(separator: " ")
-        for q in [query] + urls.compactMap(name(in:)) where !q.isEmpty {
+        for card in cards {
+            if let c = coordinates(in: card), let place = await reverse(c, name: nil) { return place }
+        }
+        // a short link (maps.apple/p/…, maps.app.goo.gl/…) has no coordinates: follow it to the full link
+        var followed: [URL] = []
+        for url in urls where isShortLink(url) {
+            if let full = await resolve(url) {
+                followed.append(full)
+                if let c = coordinates(in: full), let place = await reverse(c, name: name(in: full)) { return place }
+            }
+        }
+        // the shared words that aren't links, else a name or address in a link
+        let query = texts.joined(separator: " ").replacingOccurrences(of: #"https?://\S+"#, with: " ", options: .regularExpression)
+            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        for q in [query] + (urls + followed).compactMap(name(in:)) where !q.isEmpty {
             if let c = coordinates(in: q), let place = await reverse(c, name: nil) { return place }
             if let place = await geocode(q) { return place }
         }
         return nil
+    }
+
+    private static func loadMapItem(_ provider: NSItemProvider) async -> MKMapItem? {
+        await withCheckedContinuation { done in
+            _ = provider.loadObject(ofClass: MKMapItem.self) { item, _ in done.resume(returning: item as? MKMapItem) }
+        }
+    }
+
+    private static func place(from item: MKMapItem) async -> SharedPlace? {
+        let c = item.placemark.coordinate
+        guard CLLocationCoordinate2DIsValid(c), c.latitude != 0 || c.longitude != 0 else { return nil }
+        let place = await reverse(c, name: item.name)
+        guard var place else { return nil }
+        if displayName(item.placemark) == nil, let name = item.name { place.name = name }
+        if let tz = item.timeZone { place.timeZone = tz }
+        return place
+    }
+
+    /// A URL item, which apps send as a URL, its text or its bytes.
+    private static func loadURL(_ provider: NSItemProvider) async -> URL? {
+        let item = try? await provider.loadItem(forTypeIdentifier: UTType.url.identifier)
+        if let url = item as? URL { return url }
+        if let s = item as? String { return URL(string: s) }
+        if let d = item as? Data, let s = String(data: d, encoding: .utf8) { return URL(string: s) }
+        return nil
+    }
+
+    private static func loadText(_ provider: NSItemProvider, _ type: String) async -> String? {
+        let item = try? await provider.loadItem(forTypeIdentifier: type)
+        if let s = item as? String { return s }
+        if let a = item as? NSAttributedString { return a.string }
+        if let d = item as? Data { return String(data: d, encoding: .utf8) }
+        if let url = item as? URL, url.isFileURL { return try? String(contentsOf: url, encoding: .utf8) }
+        return nil
+    }
+
+    /// Every http(s) link in a text.
+    static func links(in text: String) -> [URL] {
+        guard let re = try? NSRegularExpression(pattern: #"https?://[^\s"<>]+"#) else { return [] }
+        return re.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap {
+            Range($0.range, in: text).flatMap { URL(string: String(text[$0])) }
+        }
+    }
+
+    static func isShortLink(_ url: URL) -> Bool {
+        guard let host = url.host?.lowercased() else { return false }
+        return host == "maps.apple" || host.hasSuffix("goo.gl") || (host == "maps.apple.com" && url.path.hasPrefix("/p/"))
+    }
+
+    /// Where a short link leads (following its redirects); nil when it can't be reached.
+    private static func resolve(_ url: URL) async -> URL? {
+        var request = URLRequest(url: url, timeoutInterval: 10)
+        request.httpMethod = "GET"
+        guard let (_, response) = try? await URLSession.shared.data(for: request) else { return nil }
+        return response.url
     }
 
     /// "lat,long" in a maps link (Apple Maps ll / coordinate / sll / q, Google Maps q / query / @lat,long).
