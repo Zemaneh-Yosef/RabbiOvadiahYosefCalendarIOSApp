@@ -2764,6 +2764,9 @@ struct ZmanimView: View {
                     .environment(\.isEnabled, true)
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: ROYZmanim.storedDataDidLoad)) { _ in
+            zmanimDataDidLoad() // drawn with standard air until the stored data were read: draw it with them
+        }
         .onReceive(NotificationCenter.default.publisher(for: ROYZmanim.statusDidChange)) { _ in
             refreshDataStatus()
         }

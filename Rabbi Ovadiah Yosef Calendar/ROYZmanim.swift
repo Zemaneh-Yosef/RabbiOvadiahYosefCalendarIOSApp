@@ -66,14 +66,51 @@ enum ROYZmanim {
                                  haze: defaults.useHazeTzet)
     }
 
-    /// A calendar for a place on a date (default: today there), without network. See the type's comment.
+    /// Set by the app (not the widget or the watch): on the main thread, a place's stored data aren't read there (that took
+    /// seconds at launch, decoding the saved weather and terrain): see `calendar(geoLocation:date:defaults:)`.
+    static var readsStoredDataInBackground = false
+    /// Posted on the main thread when a place's stored data were read in the background: what was drawn with standard air
+    /// can be drawn again.
+    static let storedDataDidLoad = Notification.Name("ROYZmanimStoredDataDidLoad")
+    private static let warmingLock = NSLock()
+    private static var warming: Set<String> = []
+
+    /// A calendar for a place on a date (default: today there), without network. See the type's comment. In the app, on the
+    /// main thread, while the place's stored data aren't in memory yet: a calendar with standard air at once, and the data
+    /// are read in the background, then `storedDataDidLoad` is posted.
     static func calendar(geoLocation: GeoLocation, date: Date? = nil, defaults: UserDefaults = UserDefaults.getMyUserDefaults()) -> ROYZmanimCalendar {
         let day = LocalDate(date: date ?? Date(), timeZone: geoLocation.getTimeZone())
-        let calendar = provider.cachedCalendar(for: geoLocation, date: day, settings: settings(defaults: defaults))
+        let settings = settings(defaults: defaults)
+        let calendar: ROYZmanimCalendar
+        if readsStoredDataInBackground && Thread.isMainThread && !provider.isInMemory(geoLocation, settings: settings) {
+            readStoredData(geoLocation, settings)
+            calendar = provider.standardCalendar(for: geoLocation, date: day, settings: settings)
+        } else {
+            calendar = provider.cachedCalendar(for: geoLocation, date: day, settings: settings)
+        }
         if let table = SyncedZmanim.stored(in: defaults), table.matches(geoLocation) {
             calendar.syncedDays = { table.days[$0.description] }
         }
         return calendar
+    }
+
+    /// Reads a place's stored data into memory off the main thread (once at a time per place and settings), then posts
+    /// `storedDataDidLoad`.
+    private static func readStoredData(_ geoLocation: GeoLocation, _ settings: ROYZmanimSettings) {
+        let key = "\(geoLocation.getLatitude()),\(geoLocation.getLongitude())|\(settings.hashValue)"
+        warmingLock.lock()
+        let started = warming.insert(key).inserted
+        warmingLock.unlock()
+        guard started else { return }
+        DispatchQueue.global(qos: .userInitiated).async {
+            _ = provider.cachedContext(for: geoLocation, settings: settings)
+            warmingLock.lock()
+            warming.remove(key)
+            warmingLock.unlock()
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(name: storedDataDidLoad, object: nil)
+            }
+        }
     }
 
     /// Loads the place's data (the stored data while current, else the network). Never throws: missing data is standard air.

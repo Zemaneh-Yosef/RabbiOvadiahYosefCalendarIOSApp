@@ -85,6 +85,16 @@ public final class ROYZmanimProvider: @unchecked Sendable {
         return c
     }
 
+    /// Whether the place's data are in memory, so ``cachedContext(for:settings:)`` returns at once (no stored files to read).
+    public func isInMemory(_ geo: GeoLocation, settings: ROYZmanimSettings) -> Bool {
+        entry(Self.key(geo, settings)) != nil
+    }
+
+    /// A calendar with standard air (no weather, terrain or haze), for the moment before the stored data are read.
+    public func standardCalendar(for geo: GeoLocation, date: LocalDate, settings: ROYZmanimSettings) -> ROYZmanimCalendar {
+        ROYZmanimCalendar(geoLocation: geo, context: .standard(settings), localDate: date)
+    }
+
     public func cachedCalendar(for geo: GeoLocation, date: LocalDate, settings: ROYZmanimSettings) -> ROYZmanimCalendar {
         ROYZmanimCalendar(geoLocation: geo, context: cachedContext(for: geo, settings: settings), localDate: date)
     }
