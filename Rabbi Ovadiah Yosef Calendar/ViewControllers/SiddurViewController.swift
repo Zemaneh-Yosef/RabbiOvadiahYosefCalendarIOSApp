@@ -129,33 +129,48 @@ class SiddurViewController: UIViewController, CLLocationManagerDelegate, WKNavig
     private let minyanButton = UIButton(type: .system)
     /// Whether the prayer is for the next day ("+1"), kept from the first load since the name is cleaned after it.
     private var isForNextDay: Bool?
+    private lazy var switches = UIStackView(arrangedSubviews: [womanButton, minyanButton])
+    private var barIsInNavigationBar = false
 
     override func viewDidLoad() {
         super.viewDidLoad()
         if SiddurViewController.hideBackButton {
-            back.isHidden = true
+            barIsInNavigationBar = true
+            back.removeFromSuperview()
+            dropdown.removeFromSuperview()
+            webView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor).isActive = true
+            dropdown.titleLabel?.lineBreakMode = .byTruncatingTail
         }
         addSiddurSwitches()
         loadSiddur()
     }
 
+    private var navigationBarItem: UINavigationItem? {
+        var controller: UIViewController = self
+        while let parent = controller.parent, !(parent is UINavigationController) {
+            controller = parent
+        }
+        return controller.parent == nil ? nil : controller.navigationItem
+    }
+
     private func addSiddurSwitches() {
-        // at the top, to the right of the prayer's section menu
-        let switches = UIStackView(arrangedSubviews: [womanButton, minyanButton])
         switches.spacing = 4
         switches.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(switches)
         for button in [womanButton, minyanButton] {
             button.widthAnchor.constraint(equalToConstant: 36).isActive = true
             button.heightAnchor.constraint(equalToConstant: 36).isActive = true
         }
-        let besideMenu = switches.leftAnchor.constraint(equalTo: dropdown.rightAnchor, constant: 8)
-        besideMenu.priority = .defaultHigh// a long menu title: stay on screen
-        NSLayoutConstraint.activate([
-            besideMenu,
-            switches.centerYAnchor.constraint(equalTo: dropdown.centerYAnchor),
-            switches.rightAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.rightAnchor, constant: -8),
-        ])
+        if !barIsInNavigationBar {
+            // at the top, to the right of the prayer's section menu
+            view.addSubview(switches)
+            let besideMenu = switches.leftAnchor.constraint(equalTo: dropdown.rightAnchor, constant: 8)
+            besideMenu.priority = .defaultHigh// a long menu title: stay on screen
+            NSLayoutConstraint.activate([
+                besideMenu,
+                switches.centerYAnchor.constraint(equalTo: dropdown.centerYAnchor),
+                switches.rightAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.rightAnchor, constant: -8),
+            ])
+        }
         womanButton.addAction(UIAction { [weak self] _ in
             guard let self else { return }
             defaults.set(!defaults.bool(forKey: SiddurMaker.isWomanKey), forKey: SiddurMaker.isWomanKey)
@@ -394,6 +409,10 @@ class SiddurViewController: UIViewController, CLLocationManagerDelegate, WKNavig
     // Update scrollbar when view loads
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        if barIsInNavigationBar, let item = navigationBarItem {
+            item.titleView = dropdown
+            item.rightBarButtonItem = UIBarButtonItem(customView: switches)
+        }
         updateScrollIndicator()
         if presentedViewController == nil {
             idleTimerWasDisabled = UIApplication.shared.isIdleTimerDisabled
