@@ -2811,6 +2811,9 @@ struct ZmanimView: View {
         .onReceive(NotificationCenter.default.publisher(for: ROYZmanim.storedDataDidLoad)) { _ in
             zmanimDataDidLoad() // drawn with standard air until the stored data were read: draw it with them
         }
+        .onReceive(NotificationCenter.default.publisher(for: ROYZmanimContext.deferredTracesDidFinish)) { _ in
+            zmanimDataDidLoad(computedVisibleSunrise: true)
+        }
         .onReceive(NotificationCenter.default.publisher(for: ROYZmanim.statusDidChange)) { _ in
             refreshDataStatus()
         }

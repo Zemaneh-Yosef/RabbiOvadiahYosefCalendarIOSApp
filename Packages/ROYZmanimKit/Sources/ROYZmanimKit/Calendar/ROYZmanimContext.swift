@@ -27,6 +27,7 @@ public final class ROYZmanimContext: @unchecked Sendable {
         var tracers: [String: ROYSPACalculator] = [:]
         var visible: [String: Double] = [:]
         var baseLevels: [String: SetBaseLevel?] = [:]
+        var deferred: Set<String> = []
     }
     private let traces: Traces
     private let lock = NSLock()
@@ -171,6 +172,35 @@ public final class ROYZmanimContext: @unchecked Sendable {
     func hazeDelay(_ key: String, _ make: () -> StarNightfall.HazeDelay) -> StarNightfall.HazeDelay {
         Self.cached(lock, { hazeDelays[key] }, { hazeDelays[key] = $0 }, make)
     }
+
+    public static var defersMainThreadTraces = false
+    public static let deferredTracesDidFinish = Notification.Name("ROYZmanimDeferredTracesDidFinish")
+    private static let traceQueue = DispatchQueue(label: "ROYZmanimContext.traces", qos: .userInitiated)
+
+    var defersTraces: Bool { Self.defersMainThreadTraces && Thread.isMainThread }
+
+    func traceInBackground(_ key: String, _ trace: @escaping () -> Void) {
+        traces.lock.lock()
+        let started = traces.deferred.insert(key).inserted
+        traces.lock.unlock()
+        guard started else { return }
+        Self.traceQueue.async { [traces] in
+            trace()
+            traces.lock.lock()
+            traces.deferred.remove(key)
+            let done = traces.deferred.isEmpty
+            traces.lock.unlock()
+            if done {
+                DispatchQueue.main.async { NotificationCenter.default.post(name: Self.deferredTracesDidFinish, object: nil) }
+            }
+        }
+    }
+
+    func hasBaseLevel(_ key: String) -> Bool {
+        traces.lock.lock(); defer { traces.lock.unlock() }
+        return traces.baseLevels.keys.contains(key)
+    }
+
     func hasVisibleSunrise(_ key: String) -> Bool {
         traces.lock.lock(); defer { traces.lock.unlock() }
         if traces.visible[key] != nil { return true }
