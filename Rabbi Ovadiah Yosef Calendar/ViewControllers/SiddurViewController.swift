@@ -122,7 +122,7 @@ class SiddurViewController: UIViewController, CLLocationManagerDelegate, WKNavig
         defaults.bool(forKey: "JustifyText") ? sender.setImage(.init(systemName: "text.justify"), for: .normal) : sender.setImage(.init(systemName: "text.alignright"), for: .normal)
         webView.evaluateJavaScript("document.documentElement.style.setProperty('text-align', '\(defaults.bool(forKey: "JustifyText") ? "justify" : "right")');")
     }
-    @IBOutlet weak var dropdown: UIButton!
+    @IBOutlet var dropdown: UIButton!
     @IBOutlet weak var justify: UIButton!
     /// Man / woman and minyan / alone switches (like the Android siddur's toolbar icons); each rebuilds the siddur.
     private let womanButton = UIButton(type: .system)
