@@ -24,6 +24,10 @@ enum ZmanimDataSwitch {
 
     static let allKeys = [useRefractionData, useTerrainData, useHazeTzet]
     static let defaultValue = true
+
+    /// Humidity: water vapour in the weather's refraction (dew points from Open-Meteo, downloaded only while on). Off by
+    /// default, unlike the switches above: the same key and default as Android's and the website's refrHumidity.
+    static let refrHumidity = "refrHumidity"
 }
 
 extension UserDefaults {
@@ -33,6 +37,8 @@ extension UserDefaults {
     var useTerrainData: Bool { dataSwitch(ZmanimDataSwitch.useTerrainData) }
     /// See `ZmanimDataSwitch.useHazeTzet`. On unless the user turned it off.
     var useHazeTzet: Bool { dataSwitch(ZmanimDataSwitch.useHazeTzet) }
+    /// See `ZmanimDataSwitch.refrHumidity`. Off unless the user turned it on.
+    var useHumidity: Bool { bool(forKey: ZmanimDataSwitch.refrHumidity) }
 
     /// `bool(forKey:)` would read a switch that was never touched as off, so this reads the stored value or the default.
     private func dataSwitch(_ key: String) -> Bool {

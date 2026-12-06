@@ -1082,10 +1082,14 @@ open class ROYSPACalculator: SPACalculator {
         return ms
     }
 
+    /// Whether the air for this event is a forecast path profile the guardrails accept. A server climatology path
+    /// (source "climatology-…", or a key "srv|climatology…" from data stored before specs carried their source) is not:
+    /// a climatology lacks the shallow dawn inversion, so the correction applies to it (the website's _airIsPath).
     private func airIsPath(_ date: LocalDate, _ ev: SolarEvent, _ g: GeoLocation) -> Bool {
         guard let provider = atmosphereProvider else { return false }
         let pd = PlainDate(date), place = ProviderPlace(g)
         guard let spec = provider.atmosphere(on: pd, event: ev, at: place) else { return false }
+        if spec.source?.hasPrefix("climatology") == true || spec.key?.hasPrefix("srv|climatology") == true { return false }
         return spec.isPath && AtmosphereGuard.specProblem(spec) == nil && AtmosphereGuard.anomalyProblem(spec, month: pd.month, place: place) == nil
     }
 

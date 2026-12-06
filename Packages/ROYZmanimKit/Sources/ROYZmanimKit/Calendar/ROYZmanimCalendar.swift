@@ -194,6 +194,10 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
     // MARK: Visible sunrise
 
     /// The place and date of the visible sunrise (ending with the date, for the store's pruning).
+    /// The netz's options: the first glimpse, with Keller & Hall's dawn-inversion correction (on by default, as on the
+    /// website's getNetz since 2 December 2026).
+    static let firstGlimpse = VisibleOptions(inversionCorrection: true)
+
     private var visibleKey: String { "\(placeKey)|\(PlainDate(localDate).description)" }
 
     /// The visible sunrise over the terrain horizon; nil without terrain data or when the Sun isn't seen to rise. Ray
@@ -207,7 +211,7 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
             context.traceInBackground(visibleKey) { _ = calendar.getHaNetz() }
             return nil
         }
-        let ms = context.visibleSunrise(visibleKey) { tracer.getVisibleSunrise(date, geo, horizon, VisibleOptions()) }
+        let ms = context.visibleSunrise(visibleKey) { tracer.getVisibleSunrise(date, geo, horizon, Self.firstGlimpse) }
         return ms.isFinite ? Date(timeIntervalSince1970: ms.rounded() / 1000) : nil
     }
 

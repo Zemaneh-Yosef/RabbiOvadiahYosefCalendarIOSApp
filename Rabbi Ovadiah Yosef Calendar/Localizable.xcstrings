@@ -197,6 +197,26 @@
         }
       }
     },
+    "Humidity in the Refraction" : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לחות בחישוב השבירה"
+          }
+        }
+      }
+    },
+    "Include water vapor in the refraction of the weather. Moves sunrise and sunset by a few seconds at most. Dew points by Open-Meteo.com." : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הכללת אדי מים בחישוב השבירה לפי מזג האוויר. משנה את הזריחה והשקיעה בשניות ספורות לכל היותר. נקודות טל מ־Open-Meteo.com."
+          }
+        }
+      }
+    },
     "[Tap to dismiss]" : {
       "extractionState" : "manual",
       "localizations" : {

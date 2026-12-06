@@ -30,6 +30,7 @@ struct ZmanimSettingsView: View {
     @AppStorage(ZmanimDataSwitch.useRefractionData, store: defaults) private var useRefractionData: Bool = ZmanimDataSwitch.defaultValue
     @AppStorage(ZmanimDataSwitch.useTerrainData, store: defaults) private var useTerrainData: Bool = ZmanimDataSwitch.defaultValue
     @AppStorage(ZmanimDataSwitch.useHazeTzet, store: defaults) private var useHazeTzet: Bool = ZmanimDataSwitch.defaultValue
+    @AppStorage(ZmanimDataSwitch.refrHumidity, store: defaults) private var useHumidity: Bool = false
     // The effective elevation setting; the user's own choice is kept apart from it (see ElevationSetting)
     @AppStorage(ElevationSetting.effectiveKey, store: defaults) private var useElevation: Bool = false
     @State private var hasElevationChoice = defaults.useElevationUserChoice != nil
@@ -101,6 +102,17 @@ struct ZmanimSettingsView: View {
                 Text("Weather, Terrain & Haze").textCase(nil)
             } footer: {
                 Text("Compute sunrise and sunset through the actual air of the day (Open-Meteo and the ROYZmanim refraction server). Weather data by Open-Meteo.com.")
+            }
+            Section {
+                Toggle(isOn: $useHumidity) {
+                    Label("Humidity in the Refraction", systemImage: "drop")
+                }
+                .disabled(!useRefractionData)
+                .onChange(of: useHumidity) { _ in
+                    dataSwitchChanged()
+                }
+            } footer: {
+                Text("Include water vapor in the refraction of the weather. Moves sunrise and sunset by a few seconds at most. Dew points by Open-Meteo.com.")
             }
             Section {
                 Toggle(isOn: $useTerrainData) {
