@@ -63,7 +63,8 @@ enum ROYZmanim {
                                  inIsrael: inIsrael ?? defaults.bool(forKey: "inIsrael"),
                                  weather: defaults.useRefractionData,
                                  terrain: defaults.useTerrainData,
-                                 haze: defaults.useHazeTzet)
+                                 haze: defaults.useHazeTzet,
+                                 humidity: defaults.useHumidity)
     }
 
     /// Set by the app (not the widget or the watch): on the main thread, a place's stored data aren't read there (that took

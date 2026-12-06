@@ -87,7 +87,8 @@ public final class ROYZmanimContext: @unchecked Sendable {
                 for q in profile { mix(q.azimuthDeg); mix(q.distanceKm ?? .nan); mix(q.heightM ?? .nan); mix(q.elevationDeg ?? .nan) }
             }
         }
-        return "\(weather)#\(String(h, radix: 16))|\(settings.humidity)|\(settings.seaSurfaceLayer)"
+        // "inv1": netz with the inversion correction (times stored before it are traced again)
+        return "\(weather)#\(String(h, radix: 16))|\(settings.humidity)|\(settings.seaSurfaceLayer)|inv1"
     }
 
     /// No data at all: standard air.

@@ -98,7 +98,8 @@ final class ServerPathAtmosphere: @unchecked Sendable {
     func spec(_ date: PlainDate, _ event: SolarEvent) -> AtmosphereSpec? {
         lock.lock(); defer { lock.unlock() }
         guard let e = byKey["\(date)|\(event.rawValue)"] else { return nil }
-        return AtmosphereSpec(path: e.path, key: e.key)
+        // with its source: the inversion correction applies to climatology air (ROYSPACalculator.airIsPath)
+        return AtmosphereSpec(source: e.source, path: e.path, key: e.key)
     }
 
     func sourceOf(_ date: PlainDate, _ event: SolarEvent) -> String? {

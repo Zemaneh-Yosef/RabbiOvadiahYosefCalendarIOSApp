@@ -72,6 +72,7 @@ class WCSessionManager: NSObject, WCSessionDelegate, ObservableObject {
         settings[ZmanimDataSwitch.useRefractionData] = defaults.useRefractionData // these default to on, so not bool(forKey:)
         settings[ZmanimDataSwitch.useTerrainData] = defaults.useTerrainData
         settings[ZmanimDataSwitch.useHazeTzet] = defaults.useHazeTzet
+        settings[ZmanimDataSwitch.refrHumidity] = defaults.useHumidity
         if let userChoice = defaults.useElevationUserChoice { // left out when the user never chose (the watch then removes it)
             settings[ElevationSetting.userChoiceKey] = userChoice
         }

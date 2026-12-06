@@ -10,6 +10,8 @@ let WAVE_CLEARANCE_M = 0.5
 let COL_Z1 = 3000.0, COL_D1 = 2.0, COL_D2 = 20.0, COL_ZEXACT = 3.0
 let COL_N1 = Int(COL_Z1 / COL_D1)
 let COL_N2 = Int(ceil((PATH_TOP_M + 2000 - COL_Z1) / COL_D2))
+/// Heights per page of a column table (a power of two): N and dN/dz side by side, allocated when first written.
+let COL_PAGE_BITS = 6, COL_PAGE = 1 << COL_PAGE_BITS
 
 /// ln(vapour pressure) at every level, or nil when no level carries humidity.
 func vapourColumn(_ pts: [(z: Double, T: Double)], _ levels: [ProfileLevel]) -> [Double]? {
@@ -29,26 +31,35 @@ func vapourColumn(_ pts: [(z: Double, T: Double)], _ levels: [ProfileLevel]) -> 
     }
 }
 
-/// One column's lazily filled table of N and dN/dz (2 m steps to 3 km, 20 m above), plus its exact model.
+/// One column's lazily filled table of N and dN/dz (2 m steps to 3 km, 20 m above), plus its exact model. The rays touch
+/// about a tenth of its ~4,500 heights, so its memory is taken a page of COL_PAGE heights at a time as they reach them (the
+/// website's ColumnTable since 1 December 2026): a whole table was ~70 KB per column, 9 columns per sunrise or sunset, mostly
+/// never written. Height i is at pages[i >> COL_PAGE_BITS][2k] (N) and [2k + 1] (dN/dz), k = i % COL_PAGE; an empty page
+/// has no height filled yet.
 final class ColumnTable {
     let size = COL_N1 + COL_N2 + 2
-    var n: [Double]
-    var dn: [Double]
+    private var pages: [[Double]]
     var filled: [Bool]
     let exact: (Double) -> (Double, Double)
 
     init(exact: @escaping (Double) -> (Double, Double)) {
         self.exact = exact
-        n = [Double](repeating: 0, count: size)
-        dn = [Double](repeating: 0, count: size)
+        pages = [[Double]](repeating: [], count: (size + COL_PAGE - 1) / COL_PAGE)
         filled = [Bool](repeating: false, count: size)
     }
 
     func fill(_ i: Int) {
         let z = i <= COL_N1 ? Double(i) * COL_D1 : COL_Z1 + Double(i - COL_N1) * COL_D2
         let v = exact(z)
-        n[i] = v.0; dn[i] = v.1; filled[i] = true
+        let p = i >> COL_PAGE_BITS, k = (i & (COL_PAGE - 1)) << 1
+        if pages[p].isEmpty { pages[p] = [Double](repeating: 0, count: 2 * COL_PAGE) }
+        pages[p][k] = v.0; pages[p][k + 1] = v.1; filled[i] = true
     }
+
+    /// N at a filled height.
+    @inline(__always) func n(_ i: Int) -> Double { pages[i >> COL_PAGE_BITS][(i & (COL_PAGE - 1)) << 1] }
+    /// dN/dz at a filled height.
+    @inline(__always) func dn(_ i: Int) -> Double { pages[i >> COL_PAGE_BITS][((i & (COL_PAGE - 1)) << 1) + 1] }
 
     /// N and dN/dz at z (columnInto).
     @inline(__always) func at(_ z: Double) -> (Double, Double) {
@@ -60,7 +71,8 @@ final class ColumnTable {
         if !filled[i] { fill(i) }
         if !filled[i + 1] { fill(i + 1) }
         let f = x - fi
-        return (n[i] + (n[i + 1] - n[i]) * f, dn[i] + (dn[i + 1] - dn[i]) * f)
+        let n0 = n(i), d0 = dn(i)
+        return (n0 + (n(i + 1) - n0) * f, d0 + (dn(i + 1) - d0) * f)
     }
 }
 
@@ -179,7 +191,7 @@ public final class PathMedium: Medium {
         var i = COL_N1 + COL_N2 + 1
         while i >= 0 {
             if !t.filled[i] { t.fill(i) }
-            if !(1 + t.n[i] + rMax * t.dn[i] >= 0) { break }
+            if !(1 + t.n(i) + rMax * t.dn(i) >= 0) { break }
             i -= 1
         }
         let lowest = i + 1

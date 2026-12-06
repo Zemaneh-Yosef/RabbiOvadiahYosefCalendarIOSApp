@@ -134,6 +134,7 @@ public struct PathProfile: Codable, Sendable, Hashable {
 ///    heightM), `heightM` (the height the values apply at; default the observer's real height), optional
 ///    `dewPointC` / `relativeHumidity` (used only with humidity on), `source` ('forecast' | 'normals' | ...,
 ///    display only);
+///    path air may carry `source` too: the server's 'forecast' or 'climatology-…' (airIsPath reads it);
 ///  - path air: `path` (columns at increasing distances along the Sun's azimuth, the first at or near the
 ///    observer) and an optional cache `key`.
 /// JS tells them apart by whether the `path` key is present; here by `path != nil` (`isPath`).
