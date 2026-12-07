@@ -53,6 +53,16 @@ public enum SkyColors {
         return SkyRGB(ch(x.r, y.r), ch(x.g, y.g), ch(x.b, y.b))
     }
 
+    /// a + (b - a) * f per channel of two opaque 0xAARRGGBB colours, opaque (the Android app's SkyColors.mix: worked in
+    /// single precision, halves rounded up).
+    static func mix(argb a: UInt32, _ b: UInt32, _ f: Float) -> UInt32 {
+        func ch(_ shift: UInt32) -> UInt32 {
+            let x = Float(a >> shift & 0xff), y = Float(b >> shift & 0xff)
+            return UInt32((x + (y - x) * f + 0.5).rounded(.down)) << shift
+        }
+        return 0xff00_0000 | ch(16) | ch(8) | ch(0)
+    }
+
     /// Refraction (deg) of a body at true altitude `h` (deg), standard air: Sæmundsson (1986). Meant for h above about -1.
     public static func refractionTrue(_ h: Double) -> Double { 1.02 / tan((h + 10.3 / (h + 5.11)) * DEG) / 60 }
 
