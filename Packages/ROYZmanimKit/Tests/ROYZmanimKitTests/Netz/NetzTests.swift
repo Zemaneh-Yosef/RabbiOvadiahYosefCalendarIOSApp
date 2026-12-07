@@ -3,20 +3,14 @@ import KosherSwift
 @testable import ROYZmanimKit
 
 /// The Netz countdown screen's non-UI parts: against the website's own code (Fixtures/netz.json, generate-netz.mjs) where
-/// it has them (the sky, the refraction the Sun is drawn with, the vantage spot, the tile maths), else against the
+/// it has them (the Sun's size, the refraction the Sun is drawn with, the vantage spot, the tile maths), else against the
 /// geometry they draw (the panorama's ridge at the standard-air elevation angle) and the Android app's rules.
 final class NetzTests: XCTestCase {
     static let fixture = Fixtures.json("netz.json")
 
     // MARK: Website parity
 
-    func testSkyMatchesWebsite() {
-        for s in Self.fixture["sky"].array {
-            let sky = SkyColors.at(depressionDeg: s["depression"].d)
-            XCTAssertEqual(sky.zenith.hex, s["sky"].s, "sky at \(s["depression"].d)")
-            XCTAssertEqual(sky.horizon.hex, s["horizon"].s, "horizon at \(s["depression"].d)")
-            XCTAssertEqual(sky.dark, s["dark"].d, accuracy: 1e-12, "dark at \(s["depression"].d)")
-        }
+    func testSunRadiusMatchesWebsite() {
         XCTAssertEqual(SkyColors.sunRadiusDeg, Self.fixture["sunRadius"].d)
     }
 

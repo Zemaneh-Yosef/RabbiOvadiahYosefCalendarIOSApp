@@ -38,7 +38,7 @@ public enum NetzScene {
     /// The panorama for a screen of `screenWidth` x `screenHeight` px, aimed at the counted sunrise (`rise`: the Sun's
     /// true altitude and azimuth then), from the vantage point that sees it (else the place itself, its eye on the ground).
     public static func view(lat: Double, lon: Double, set: HorizonSet?, vantage: HorizonSetPoint?, rise: (alt: Double, az: Double),
-                            screenWidth: Int, screenHeight: Int) -> PanoramaView {
+                            screenWidth: Int, screenHeight: Int, air: SkyAir = .typical) -> PanoramaView {
         let renderW = max(1, min(screenWidth, maxRenderWidth))
         let renderH = max(1, Int(Int64(screenHeight) * Int64(renderW) / Int64(max(1, screenWidth))))
         let aspect = Double(renderW) / Double(renderH)
@@ -48,7 +48,7 @@ public enum NetzScene {
                             horizonFraction: horizonFraction,
                             hFovDeg: max(minFovDeg, min(maxFovDeg, baseFovDeg * aspect)),
                             width: renderW, height: renderH,
-                            horizon: vantage?.sunrise, terrainKey: SunriseVantage.terrainKey(set))
+                            horizon: vantage?.sunrise, terrainKey: SunriseVantage.terrainKey(set), air: air)
     }
 
     /// The air the calendar computes the vantage point's visible sunrise in (the website's airFor: the calculator's
@@ -62,6 +62,55 @@ public enum NetzScene {
                                timeZone: geoLocation.getTimeZone())
         let view = calc.getRefractionFor(date, spot, .sunrise, ObserverHeight(heightM: vantage.height, groundM: vantage.ground))
         return NetzAir(view, vantage: vantage, aroundAzDeg: aroundAzDeg)
+    }
+
+    /// Columns of the grid the sky is worked out on (rows: as many as keep the cells square-ish).
+    public static let skyColumns = 24
+
+    /// The sky (PhysicalSky) at a moment, seen as a picture of `widthPx` x `heightPx` aimed at `headingDeg` sees it (the
+    /// Android app's NetzActivity.drawSky): the Sun and the Moon as seen from `lat`, `lon`, the day's air, the light
+    /// pollution (the haze data's sky average) and the eye's height. Worked out on a small grid, to be stretched over the
+    /// picture. Builds the air's tables the first time: call it off the main thread.
+    public static func sky(at date: Date, lat: Double, lon: Double, timeZone: TimeZone, air: SkyAir, elevationM: Double,
+                           lightPollutionBlp: Double?, widthPx: Int, heightPx: Int, headingDeg: Double, centreAltDeg: Double,
+                           horizonFraction: Double, fovDeg: Double) -> SkyImage {
+        let s = sun(at: date, lat: lat, lon: lon)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let sky = PhysicalSky(sunAltDeg: SkyColors.apparentAltitude(s.alt), sunAzDeg: s.az, air: air, elevationM: elevationM,
+                              lightPollutionBlp: lightPollutionBlp, year: calendar.component(.year, from: date),
+                              moon: SkyMoon.at(date, lat: lat, lon: lon, heightM: elevationM))
+        let w = max(1, widthPx), h = max(1, heightPx)
+        let rows = max(skyColumns / 2, min(skyColumns * 3, skyColumns * h / w))
+        return sky.render(cols: skyColumns, rows: rows, widthPx: w, heightPx: h, headingDeg: headingDeg,
+                          centreAltDeg: centreAltDeg, horizonFraction: horizonFraction, fovDeg: fovDeg)
+    }
+
+    /// The Sun's centre below the horizon when the haze is read for a sunrise or sunset.
+    public static let sunAtHorizonDepressionDeg = 0.833
+
+    /// The air at a date's sunrise or sunset (the Android app's NetzActivity.airAt): the haze (aerosol optical depth) when
+    /// the Sun is at the horizon, what it is made of and how high it is mixed (with the haze data, within the forecast's
+    /// days), the near-ground humidity and temperature of the weather the times are computed with, and the ozone (its
+    /// climatology, always). Whatever is missing is left typical. Fetches the haze's make-up: call it off the main thread.
+    public static func skyAir(context: ROYZmanimContext, lat: Double, lon: Double, date: LocalDate, event: SolarEvent,
+                              at instant: Date?, environment: DataEnvironment) async -> SkyAir {
+        let day = PlainDate(date)
+        let ozone = SkyAir.ozoneClimatologyDu(lat: lat, lon: lon, dayOfYear: day.dayOfYear)
+        guard context.atmosphereProvider != nil || context.haze != nil else {
+            var air = SkyAir.typical
+            air.ozoneDu = SkyAir.of(aod: nil, spec: nil, ozoneDu: ozone).ozoneDu
+            return air
+        }
+        let aod = context.haze.flatMap {
+            StarNightfall.hazeOn($0, day, HazeMoment(depressionDeg: sunAtHorizonDepressionDeg, rising: event == .sunrise))?.aod
+        }
+        let spec = context.atmosphereProvider?.atmosphere(on: day, event: event, at: ProviderPlace(latitude: lat, longitude: lon))
+        var haze: SkyAirClient.Haze?
+        if context.haze != nil, let instant = instant {
+            haze = await SkyAirClient.at(environment, lat: lat, lon: lon, instant: instant)
+        }
+        return SkyAir.of(aod: aod, spec: spec, haze: haze, ozoneDu: ozone)
     }
 
     /// Where the Sun's disc is drawn at a moment (nil when it is out of sight, below -1.5 degrees apparent): where it is
