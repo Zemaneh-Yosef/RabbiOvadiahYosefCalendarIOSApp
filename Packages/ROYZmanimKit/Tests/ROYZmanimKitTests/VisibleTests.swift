@@ -89,4 +89,32 @@ final class VisibleTests: XCTestCase {
             compare(th, v["thresholds"], "view \(v["air"].s)")
         }
     }
+
+    /// The refraction view's ridgeOf reduces a server point exactly as the thresholds do (the horizon view's ridge).
+    func testRidgeOfMatchesThresholds() {
+        let geo = TestAir.geo(places["Jerusalem"]!)
+        let d = TestAir.date("2026-03-20")
+        for set in ["point", "vantage"] {
+            for p in sets[set]!.points {
+                for ev in [SolarEvent.sunrise, .sunset] {
+                    guard let profile = p.horizon(ev), profile.count >= 2 else { continue }
+                    let c = TestAir.calc(geo, "standard")
+                    let spot = GeoLocation(locationName: "", latitude: p.lat, longitude: p.lon, elevation: max(0, p.height), timeZone: geo.getTimeZone())
+                    let observer = ObserverHeight(heightM: p.height, groundM: p.ground)
+                    let view = c.getRefractionFor(d, spot, ev, observer)
+                    let th = c.getHorizonThresholds(d, spot, profile, ev, observer)
+                    let ordered = profile.enumerated().sorted {
+                        let a = ($0.element.azimuthDeg.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
+                        let b = ($1.element.azimuthDeg.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
+                        return a != b ? a < b : $0.offset < $1.offset
+                    }
+                    XCTAssertEqual(ordered.count, th.apparentDeg.count)
+                    for (k, e) in ordered.enumerated() where e.element.isDem {
+                        assertClose(view.ridgeOf(e.element), th.apparentDeg[k], 1e-9, "ridge deg", "\(set) \(ev) az \(e.element.azimuthDeg)")
+                    }
+                }
+            }
+        }
+        XCTAssertFalse(TestAir.calc(geo, "standard").getRefractionFor(d, geo, .sunrise).provided)
+    }
 }
