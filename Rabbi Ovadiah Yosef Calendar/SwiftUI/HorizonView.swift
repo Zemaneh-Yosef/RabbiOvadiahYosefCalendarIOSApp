@@ -881,12 +881,12 @@ struct HorizonView: View {
             let r = CGFloat(max(4, f * tan(SkyColors.sunRadiusDeg * .pi / 180))) * scale
             let ry = r * CGFloat(max(0.5, min(1, s.drawnHalfHeight / SkyColors.sunRadiusDeg)))
             let centre = CGPoint(x: CGFloat(p.x) * scale, y: CGFloat(p.y) * scale)
-            let glow = Gradient(colors: [Color(red: 1, green: 0.84, blue: 0.4, opacity: 0.6), Color(red: 1, green: 0.84, blue: 0.4, opacity: 0)])
+            let glow = Gradient(colors: [Color(red: 1, green: 0xc8 / 255.0, blue: 0x61 / 255.0, opacity: 0x99 / 255.0),
+                                         Color(red: 1, green: 0xc8 / 255.0, blue: 0x61 / 255.0, opacity: 0)])
             c.fill(Path(ellipseIn: CGRect(x: centre.x - r * 4, y: centre.y - r * 4, width: r * 8, height: r * 8)),
-                   with: .radialGradient(glow, center: centre, startRadius: r * 0.9, endRadius: r * 4))
+                   with: .radialGradient(glow, center: centre, startRadius: 0, endRadius: r * 4))
             c.fill(Path(ellipseIn: CGRect(x: centre.x - r, y: centre.y - ry, width: 2 * r, height: 2 * ry)),
-                   with: .radialGradient(Gradient(colors: [Color(red: 1, green: 0.98, blue: 0.91), Color(red: 1, green: 0.69, blue: 0.18)]),
-                                         center: centre, startRadius: r * 0.55, endRadius: r))
+                   with: .color(Color(red: 1, green: 0xe6 / 255.0, blue: 0xa3 / 255.0)))
         }
 
         // the terrain as lit now: dimmer, and greyer in night vision
