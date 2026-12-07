@@ -30,8 +30,6 @@ public enum HorizonScene {
     public static let maxGapDeg = 0.5
     /// The widest gap between server points the visible times interpolate across (their maxGapDeg).
     public static let maxInterpolationGapDeg = 10.0
-    /// The widest gap the visible times over a horizon set find a threshold across (the calculator's maxGapDeg for sets).
-    public static let setGapDeg = 0.5
     /// A picture's ridge this far from the server's toward the Sun is shown as a warning.
     public static let drawnRidgeWarnDeg = 0.1
     /// The Sun is moved by all of the day's anchor up to this far above the ridge, by none of it from the next.
@@ -60,10 +58,16 @@ public enum HorizonScene {
     /// An angle's difference brought into -180..180.
     public static func wrapDeg(_ d: Double) -> Double { (d.truncatingRemainder(dividingBy: 360) + 540).truncatingRemainder(dividingBy: 360) - 180 }
 
-    /// The vantage point of the horizon set that serves this event in this direction (the website's spotFor).
+    /// The vantage point of the horizon set that serves this event in this direction (the Android app's vantageFor): the one
+    /// whose `wins` range holds it, else the first with a horizon for the event, else the first.
     public static func vantage(_ set: HorizonSet?, _ event: SolarEvent, azDeg: Double) -> HorizonSetPoint? {
-        guard let set = set else { return nil }
-        return SunriseVantage.spot(set, event, azDeg: norm(azDeg))
+        guard let set = set, !set.points.isEmpty else { return nil }
+        for p in set.points {
+            for w in p.wins?[event.rawValue] ?? [] where w.count >= 2 {
+                if w[0] <= w[1] ? azDeg >= w[0] && azDeg <= w[1] : azDeg >= w[0] || azDeg <= w[1] { return p }
+            }
+        }
+        return set.points.first { $0.horizon(event) != nil } ?? set.points[0]
     }
 
     /// The calendar's air (getRefractionFor) and, with `thresholds`, its thresholds for a vantage point's horizon toward an
@@ -294,7 +298,7 @@ public final class HorizonCheck: @unchecked Sendable {
         return v
     }
 
-    /// The threshold toward a direction, interpolated as the visible times over a horizon set do (across at most setGapDeg);
+    /// The threshold toward a direction, interpolated as the visible times over a horizon set do (across at most maxInterpolationGapDeg, as the Android app's);
     /// nil where they would find no horizon.
     public func thresholdAt(_ a0: Double) -> Double? {
         guard let th = thresholds, th.azimuthDeg.count >= 2 else { return nil }
@@ -308,7 +312,7 @@ public final class HorizonCheck: @unchecked Sendable {
         }
         let gap = HorizonScene.norm(az[hi] - az[lo])
         if gap == 0 { return max(thr[lo], thr[hi]) }
-        if gap > HorizonScene.setGapDeg { return nil }
+        if gap > HorizonScene.maxInterpolationGapDeg { return nil }
         return thr[lo] + (thr[hi] - thr[lo]) * HorizonScene.norm(a - az[lo]) / gap
     }
 }

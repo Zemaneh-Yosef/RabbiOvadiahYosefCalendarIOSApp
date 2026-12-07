@@ -98,7 +98,12 @@ final class HorizonViewModel: ObservableObject {
     @Published private(set) var status: String?
 
     let defaults = UserDefaults.getMyUserDefaults()
-    var geo: GeoLocation { GlobalStruct.geoLocation }
+    /// The place at elevation 0, as the Android app's (the eye's height comes from the horizon's vantage point).
+    var geo: GeoLocation {
+        let g = GlobalStruct.geoLocation
+        return GeoLocation(locationName: g.getLocationName(), latitude: g.getLatitude(), longitude: g.getLongitude(), elevation: 0,
+                           timeZone: g.getTimeZone())
+    }
     var timeZone: TimeZone { geo.getTimeZone() }
     private(set) var context: ROYZmanimContext?
     /// The server's horizon the picture faces (for the gold line) and the one toward the Sun.
