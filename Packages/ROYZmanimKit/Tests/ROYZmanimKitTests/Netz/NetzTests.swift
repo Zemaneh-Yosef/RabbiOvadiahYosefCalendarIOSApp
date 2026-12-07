@@ -75,7 +75,7 @@ final class NetzTests: XCTestCase {
         let tomorrow = NetzDay(sunrise: t0 + 86400 + 60, fromTerrain: true, chatzot: t0 + 86400 + 6 * 3600, hatzotHalayla: t0 + 18 * 3600)
 
         func shown(_ now: Date) -> (NetzPhase, Int?) {
-            let p = NetzCountdown.phase(today: today, tomorrow: tomorrow, now: now)
+            let p = NetzCountdown.phase(today: today, tomorrow: tomorrow, now: now, beforeNoon: true)
             return (p, NetzCountdown.clock(p, now: now)?.totalSeconds)
         }
         // before sunrise: down, the seconds left rounded up, reaching 0 at the moment itself
@@ -97,10 +97,10 @@ final class NetzTests: XCTestCase {
         XCTAssertEqual(p.day, tomorrow); XCTAssertFalse(p.countingUp); XCTAssertEqual(s, 18 * 3600 + 60)
         // no sunrise today (polar): tomorrow's; neither: no clock
         let none = NetzDay(sunrise: nil, fromTerrain: false, chatzot: t0, hatzotHalayla: nil)
-        XCTAssertEqual(NetzCountdown.phase(today: none, tomorrow: tomorrow, now: t0).day, tomorrow)
-        XCTAssertNil(NetzCountdown.clock(NetzCountdown.phase(today: none, tomorrow: none, now: t0), now: t0))
+        XCTAssertEqual(NetzCountdown.phase(today: none, tomorrow: tomorrow, now: t0, beforeNoon: true).day, tomorrow)
+        XCTAssertNil(NetzCountdown.clock(NetzCountdown.phase(today: none, tomorrow: none, now: t0, beforeNoon: true), now: t0))
         // the sky is never earlier than hatzot halayla before the counted sunrise
-        let early = NetzCountdown.phase(today: today, tomorrow: tomorrow, now: t0 - 8 * 3600)
+        let early = NetzCountdown.phase(today: today, tomorrow: tomorrow, now: t0 - 8 * 3600, beforeNoon: true)
         XCTAssertEqual(NetzCountdown.skyTime(early, now: t0 - 8 * 3600), today.hatzotHalayla)
         XCTAssertEqual(NetzCountdown.skyTime(early, now: t0 - 3600), t0 - 3600)
         XCTAssertEqual(SunriseKind(stored: "fullReveal"), .fullReveal)
@@ -239,7 +239,7 @@ final class NetzTests: XCTestCase {
         XCTAssertEqual(fromSpot.terrainKey, "ce251f1e25_4f4ce687ec")
         XCTAssertEqual(fromSpot.horizon, spot.sunrise)
 
-        // the disc at a moment: where the Sun is seen in standard air, flattened near the horizon; none far below it
+        // the disc at a moment: where the Sun is seen in standard air, moved by the offset; none far below the horizon
         let tiles = SyntheticTiles(lat: 31.778, lon: 35.235) { _ in 0 }
         let ms = StarNightfall.morningSunAt(PlainDate(string: "2026-12-03")!, 31.778, 35.235, 0.5)
         let at = Date(timeIntervalSince1970: ms / 1000)
@@ -247,51 +247,41 @@ final class NetzTests: XCTestCase {
         let pv = PanoramaView(lat: 31.778, lon: 35.235, eyeM: 760, headingDeg: sun.az, centreAltDeg: 0, horizonFraction: 0.82,
                               hFovDeg: 4, width: 40, height: 120)
         let pano = try await XCTUnwrapAsync(await PanoramaRenderer.render(tiles, pv))
-        let disc = try XCTUnwrap(NetzScene.sunDisc(at: at, in: pano, vantage: nil, air: nil))
-        let seenTop = 0.5 + SkyColors.sunRadiusDeg + SkyColors.refractionTrue(0.5 + SkyColors.sunRadiusDeg)
-        let seenBottom = 0.5 - SkyColors.sunRadiusDeg + SkyColors.refractionTrue(0.5 - SkyColors.sunRadiusDeg)
-        let centre = try XCTUnwrap(pv.project(azDeg: sun.az, altDeg: (seenTop + seenBottom) / 2))
+        let disc = try XCTUnwrap(NetzScene.sunDisc(at: at, in: pano, lat: 31.778, lon: 35.235, offsetDeg: 0.1))
+        let centre = try XCTUnwrap(pv.project(azDeg: sun.az, altDeg: SkyColors.apparentAltitude(sun.alt) + 0.1))
         XCTAssertEqual(disc.x, centre.x, accuracy: 1e-6)
         XCTAssertEqual(disc.y, centre.y, accuracy: 1e-6)
-        XCTAssertLessThan(disc.radiusY, disc.radius)
-        XCTAssertNil(NetzScene.sunDisc(at: at - 3600, in: pano, vantage: nil, air: nil))
+        XCTAssertEqual(disc.radiusY, disc.radius)
+        XCTAssertNil(NetzScene.sunDisc(at: at - 3600, in: pano, lat: 31.778, lon: 35.235, offsetDeg: 0))
     }
 
-    func testCalendarsAirLowersTheDiscByWhatThePictureLeavesOut() async throws {
-        let geo = GeoLocation(locationName: "Jerusalem", latitude: 31.778, longitude: 35.235, elevation: 754,
-                              timeZone: TimeZone(identifier: "Asia/Jerusalem")!)
-        let set = Fixtures.horizon("horizon-jerusalem-point.json")
-        let context = ROYZmanimContext(settings: ROYZmanimSettings(inIsrael: true), horizon: set)
-        let plain = PlainDate(string: "2026-12-03")!
-        let vantage = try XCTUnwrap(NetzScene.vantage(set, sunriseAzDeg: 116))
-        let air = NetzScene.air(context: context, geoLocation: geo, vantage: vantage, date: plain.localDate, aroundAzDeg: 116)
-
-        // the table follows the calculator's own air
-        let spot = GeoLocation(locationName: "", latitude: vantage.lat, longitude: vantage.lon, elevation: vantage.height, timeZone: geo.getTimeZone())
-        let view = context.calculator(for: geo).getRefractionFor(plain.localDate, spot, .sunrise,
-                                                                 ObserverHeight(heightM: vantage.height, groundM: vantage.ground))
-        for t in [-1.2, -0.31, 0, 0.42, 3.333, 9.9] {
-            XCTAssertEqual(try XCTUnwrap(air.apparent(t)), view.apparentOf(t), accuracy: 2e-4, "apparent at \(t)")
-        }
-        XCTAssertNil(air.apparent(12))
-        let entry = try XCTUnwrap(SunriseVantage.entry(vantage, .sunrise, azDeg: 116))
-        XCTAssertEqual(try XCTUnwrap(air.elevation(of: entry)), view.elevationOf(entry.heightM!, entry.distanceKm! * 1000), accuracy: 1e-12)
-        XCTAssertNil(air.elevation(of: try XCTUnwrap(SunriseVantage.entry(vantage, .sunrise, azDeg: 70))), "only around the sunrise")
-
-        // the disc: seen in that air, lowered by the ridge's elevation in it less its drawn (standard-air) angle
-        let ms = StarNightfall.morningSunAt(plain, vantage.lat, vantage.lon, 1.2)
+    /// The Android app's sunOffset: at the counted sunrise the drawn Sun's top (any peak) or bottom (full reveal) is on the
+    /// drawn ridge, moved at most a degree; nothing without a terrain sunrise.
+    func testSunOffsetPutsTheLimbOnTheDrawnRidge() async throws {
+        let lat = 31.778, lon = 35.235
+        let ms = StarNightfall.morningSunAt(PlainDate(string: "2026-12-03")!, lat, lon, 0.3)
         let at = Date(timeIntervalSince1970: ms / 1000)
-        let sun = NetzScene.sun(at: at, lat: vantage.lat, lon: vantage.lon)
-        let pv = PanoramaView(lat: vantage.lat, lon: vantage.lon, eyeM: vantage.height, headingDeg: sun.az, centreAltDeg: 0,
-                              horizonFraction: 0.82, hFovDeg: 4, width: 40, height: 120)
-        let pano = try await XCTUnwrapAsync(await PanoramaRenderer.render(SyntheticTiles(lat: vantage.lat, lon: vantage.lon) { _ in 700 }, pv))
-        let disc = try XCTUnwrap(NetzScene.sunDisc(at: at, in: pano, vantage: vantage, air: air))
-        let e = try XCTUnwrap(SunriseVantage.entryAny(vantage, azDeg: sun.az))
-        let offset = air.elevation(of: e)! - SunriseVantage.elevationAngle(observerM: vantage.height, heightM: e.heightM!, distM: e.distanceKm! * 1000)
-        let r = SkyColors.sunRadiusDeg
-        let centre = (air.apparent(sun.alt + r)! + air.apparent(sun.alt - r)!) / 2 - offset
-        XCTAssertEqual(disc.y, try XCTUnwrap(pv.project(azDeg: sun.az, altDeg: centre)).y, accuracy: 1e-6)
-        XCTAssertLessThan(abs(offset), 0.2, "the calendar's air and standard air differ by little over a ridge 1 km out")
+        let rise = NetzScene.sun(at: at, lat: lat, lon: lon)
+        let pv = PanoramaView(lat: lat, lon: lon, eyeM: 760, headingDeg: rise.az, centreAltDeg: 0, horizonFraction: 0.82,
+                              hFovDeg: 4, width: 40, height: 120)
+        let pano = try await XCTUnwrapAsync(await PanoramaRenderer.render(SyntheticTiles(lat: lat, lon: lon) { _ in 700 }, pv))
+        let ridge = try XCTUnwrap(pano.skylineAlt(azDeg: rise.az))
+        let app = SkyColors.apparentAltitude(rise.alt), r = SkyColors.sunRadiusDeg
+        func clamped(_ x: Double) -> Double { max(-NetzScene.maxSunOffsetDeg, min(NetzScene.maxSunOffsetDeg, x)) }
+        XCTAssertEqual(NetzScene.sunOffset(in: pano, rise: rise, kind: .anyPeak, fromTerrain: true), clamped(ridge - r - app), accuracy: 1e-9)
+        XCTAssertEqual(NetzScene.sunOffset(in: pano, rise: rise, kind: .fullReveal, fromTerrain: true), clamped(ridge + r - app), accuracy: 1e-9)
+        XCTAssertLessThan(abs(ridge + r - app), NetzScene.maxSunOffsetDeg, "the full-reveal case is not clamped")
+        XCTAssertEqual(NetzScene.sunOffset(in: pano, rise: rise, kind: .anyPeak, fromTerrain: false), 0)
+    }
+
+    /// The countdown before chatzot is known (a partial day): up from the sunrise while the Sun is east, then down to tomorrow's.
+    func testPartialDayCountsUpUntilNoon() {
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+        let today = NetzDay(sunrise: t0, fromTerrain: true, chatzot: nil, hatzotHalayla: nil, partial: true)
+        let tomorrow = NetzDay(sunrise: t0 + 86400, fromTerrain: true, chatzot: nil, hatzotHalayla: nil, partial: true)
+        XCTAssertEqual(NetzCountdown.phase(today: today, tomorrow: tomorrow, now: t0 - 60, beforeNoon: true), NetzPhase(day: today, countingUp: false))
+        XCTAssertEqual(NetzCountdown.phase(today: today, tomorrow: tomorrow, now: t0 + 60, beforeNoon: true), NetzPhase(day: today, countingUp: true))
+        XCTAssertEqual(NetzCountdown.phase(today: today, tomorrow: tomorrow, now: t0 + 60, beforeNoon: false), NetzPhase(day: tomorrow, countingUp: false))
     }
 }
 

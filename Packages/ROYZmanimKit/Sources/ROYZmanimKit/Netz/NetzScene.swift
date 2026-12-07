@@ -1,6 +1,6 @@
 // NetzScene.swift — how the Netz countdown frames its picture: where the camera looks (the Android app's NetzActivity),
-// which vantage point and terrain it shows, and where the Sun's disc is drawn against the ridge (the website's
-// /horizon-3d view, assets/js/horizon-3d/index.js spotFor / sunAt / placeSun).
+// which vantage point and terrain it shows (the website's /horizon-3d view, assets/js/horizon-3d/index.js spotFor), and
+// where the Sun's disc is drawn against the ridge (NetzActivity's sunOffset).
 
 import Foundation
 import KosherSwift
@@ -49,19 +49,6 @@ public enum NetzScene {
                             hFovDeg: max(minFovDeg, min(maxFovDeg, baseFovDeg * aspect)),
                             width: renderW, height: renderH,
                             horizon: vantage?.sunrise, terrainKey: SunriseVantage.terrainKey(set), air: air)
-    }
-
-    /// The air the calendar computes the vantage point's visible sunrise in (the website's airFor: the calculator's
-    /// getRefractionFor, that day's weather along the path where there is some, else its standard model), tabled for the
-    /// Sun's directions around the counted sunrise (`aroundAzDeg`). Ray traces and the calculator's lock: call it off the
-    /// main thread, once per date and vantage point.
-    public static func air(context: ROYZmanimContext, geoLocation: GeoLocation, vantage: HorizonSetPoint, date: LocalDate,
-                           aroundAzDeg: Double) -> NetzAir {
-        let calc = context.calculator(for: geoLocation)
-        let spot = GeoLocation(locationName: "", latitude: vantage.lat, longitude: vantage.lon, elevation: max(0, vantage.height),
-                               timeZone: geoLocation.getTimeZone())
-        let view = calc.getRefractionFor(date, spot, .sunrise, ObserverHeight(heightM: vantage.height, groundM: vantage.ground))
-        return NetzAir(view, vantage: vantage, aroundAzDeg: aroundAzDeg)
     }
 
     /// Columns of the grid the sky is worked out on (rows: as many as keep the cells square-ish).
@@ -113,28 +100,24 @@ public enum NetzScene {
         return SkyAir.of(aod: aod, spec: spec, haze: haze, ozoneDu: ozone)
     }
 
-    /// Where the Sun's disc is drawn at a moment (nil when it is out of sight, below -1.5 degrees apparent): where it is
-    /// seen (refraction included, the lower edge lifted more than the upper), lowered by what the picture leaves out of
-    /// the ridge behind it (that ridge's elevation in the calendar's `air` less the standard-air angle it is drawn at), so
-    /// it clears the drawn ridge at the calendar's time. The ridge: the vantage point's server horizon there. Elsewhere,
-    /// or without `air`, the drawn ridge's standard air is taken as the calendar's (the website measures the drawn
-    /// terrain there; the drawn ridge already has standard air in it, and the calendar's isn't tabled that far out).
-    public static func sunDisc(at date: Date, in pano: Panorama, vantage: HorizonSetPoint?, air: NetzAir?) -> SunDisc? {
-        let v = pano.view, r0 = SkyColors.sunRadiusDeg
-        let (alt, az) = sun(at: date, lat: v.lat, lon: v.lon)
-        let seen: (Double) -> Double = { h in air?.apparent(h) ?? h + SkyColors.refractionTrue(max(h, -1)) }
-        let app = alt <= -1.5 ? alt : seen(alt)
-        if app < -1.5 { return nil }
-        let top = alt <= -1.5 ? alt + r0 : seen(alt + r0), bottom = alt <= -1.5 ? alt - r0 : seen(alt - r0)
-        var offset = 0.0
-        if let e = vantage.flatMap({ SunriseVantage.entryAny($0, azDeg: az) }), let d = e.distanceKm, let h = e.heightM,
-           let seenRidge = air?.elevation(of: e) {
-            let o = seenRidge - SunriseVantage.elevationAngle(observerM: pano.eyeM, heightM: h, distM: d * 1000)
-            if o.isFinite { offset = max(-maxSunOffsetDeg, min(maxSunOffsetDeg, o)) }
-        }
-        guard let c = v.project(azDeg: az, altDeg: (top + bottom) / 2 - offset) else { return nil }
-        let radius = max(5, v.focal * tan(r0 * DEG))
-        return SunDisc(x: c.x, y: c.y, radius: radius, radiusY: radius * max(0.5, (top - bottom) / 2 / r0))
+    /// How far the drawn Sun is moved (deg) so that at the counted sunrise its top (any peak) or bottom (full reveal) is
+    /// exactly on the drawn ridge (the Android app's NetzActivity sunOffset): the countdown's sunrise comes from the server's
+    /// horizon and the traced air, the picture from the tiles and standard refraction, so they can disagree by a little.
+    /// 0 without a terrain sunrise or a drawn ridge toward it.
+    public static func sunOffset(in pano: Panorama, rise: (alt: Double, az: Double), kind: SunriseKind, fromTerrain: Bool) -> Double {
+        guard fromTerrain, let ridge = pano.skylineAlt(azDeg: rise.az) else { return 0 }
+        let centre = kind == .fullReveal ? ridge + SkyColors.sunRadiusDeg : ridge - SkyColors.sunRadiusDeg
+        return max(-maxSunOffsetDeg, min(maxSunOffsetDeg, centre - SkyColors.apparentAltitude(rise.alt)))
+    }
+
+    /// Where the Sun's disc is drawn at a moment (nil when it is out of sight, at or below -1.5 degrees apparent): seen from
+    /// `lat`, `lon` in standard air, moved by `offsetDeg` (sunOffset), as the Android app's NetzActivity draws it.
+    public static func sunDisc(at date: Date, in pano: Panorama, lat: Double, lon: Double, offsetDeg: Double) -> SunDisc? {
+        let (alt, az) = sun(at: date, lat: lat, lon: lon)
+        let app = SkyColors.apparentAltitude(alt) + offsetDeg
+        guard app > -1.5, let c = pano.view.project(azDeg: az, altDeg: app) else { return nil }
+        let radius = max(5, pano.view.focal * tan(SkyColors.sunRadiusDeg * DEG))
+        return SunDisc(x: c.x, y: c.y, radius: radius, radiusY: radius)
     }
 
     /// Where the counted sunrise comes up over the drawn ridge (px), or nil outside the picture.
@@ -143,35 +126,4 @@ public enum NetzScene {
               p.x >= 0, p.x <= Double(pano.view.width) else { return nil }
         return (p.x, pano.skyline(atX: p.x))
     }
-}
-
-/// The calendar's air for the Sun's disc, tabled off the main thread (the calculator ray traces under a lock the visible
-/// sunrise may hold for a while): where a true altitude is seen, and the elevation of the vantage point's horizon entries.
-public struct NetzAir: Sendable {
-    static let fromDeg = -1.5, stepDeg = 0.05, count = 231         // -1.5 to 10 degrees
-    let apparentTable: [Double]
-    let ridge: [Double: Double]
-
-    /// Samples `view`; the horizon entries of `vantage` within `spanDeg` of `aroundAzDeg` (in either event's horizon).
-    public init(_ view: RefractionView, vantage: HorizonSetPoint?, aroundAzDeg: Double, spanDeg: Double = 6) {
-        apparentTable = (0..<Self.count).map { view.apparentOf(Self.fromDeg + Double($0) * Self.stepDeg) }
-        var r: [Double: Double] = [:]
-        for e in (vantage?.sunrise ?? []) + (vantage?.sunset ?? []) where SunriseVantage.azGap(e.azimuthDeg, aroundAzDeg) <= spanDeg {
-            guard let d = e.distanceKm, let h = e.heightM, r[e.azimuthDeg] == nil else { continue }
-            let v = view.elevationOf(h, d * 1000)
-            if v.isFinite { r[e.azimuthDeg] = v }
-        }
-        ridge = r
-    }
-
-    /// Where a true altitude (deg) is seen; nil outside the table.
-    public func apparent(_ trueDeg: Double) -> Double? {
-        let t = (trueDeg - Self.fromDeg) / Self.stepDeg
-        guard t >= 0, t <= Double(Self.count - 1) else { return nil }
-        let i = min(Self.count - 2, Int(t)), f = t - Double(i)
-        return apparentTable[i] + (apparentTable[i + 1] - apparentTable[i]) * f
-    }
-
-    /// The apparent elevation (deg) of a horizon entry in this air; nil where it wasn't tabled.
-    public func elevation(of entry: HorizonPoint) -> Double? { ridge[entry.azimuthDeg] }
 }
