@@ -85,7 +85,6 @@ final class HorizonViewModel: ObservableObject {
     var moments: HorizonMoments? { momentsOf.flatMap { $0.date == date ? $0.moments : nil } }
     @Published private(set) var freshNetz: Date?
     /// The vantage point the calendar's visible sunrise of the date is seen from (nil until traced).
-    private var winner: HorizonSetPoint?
     @Published private(set) var picture: NetzRender?
     @Published private(set) var sky: NetzSky?
     @Published private(set) var now = HorizonLook(heading: 90, fov: 30, centreAlt: 0)
@@ -246,13 +245,13 @@ final class HorizonViewModel: ObservableObject {
         // the terrain for the settled view, from the vantage point serving that direction
         let set = context.horizon
         let facing = HorizonScene.facing(drawn.heading)
-        let vantage = HorizonScene.vantage(set, facing, azDeg: drawn.heading, winner: winner)
+        let vantage = HorizonScene.vantage(set, facing, azDeg: drawn.heading)
         let profile = vantage?.horizon(facing)
         server = serverHorizon(vantage, facing)
         let eyeM = vantage.map { $0.height + eyeExtra }
         // the Sun is checked from the vantage point that serves its own direction, whichever way the picture faces
         let sunFacing = sun.map { HorizonScene.facing($0.az) } ?? facing
-        let sunVantage = sun.map { HorizonScene.vantage(set, sunFacing, azDeg: $0.az, winner: winner) } ?? vantage
+        let sunVantage = sun.map { HorizonScene.vantage(set, sunFacing, azDeg: $0.az) } ?? vantage
         sunServer = serverHorizon(sunVantage, sunFacing)
         let sunEyeM = sunVantage.map { $0.height + eyeExtra }
         sunSide = (sunFacing, sunVantage)
@@ -376,23 +375,20 @@ final class HorizonViewModel: ObservableObject {
         }
     }
 
-    /// The visible sunrise computed afresh, by the calendar's own calculator and options, and the vantage point it is seen
-    /// from (the Sun is then checked from it, so the calendar's own test is level at the time it lists).
+    /// The visible sunrise computed afresh, by the calendar's own calculator and options.
     private func updateFresh(context: ROYZmanimContext, contextId: Int) {
         let date = self.date, kind = self.kind, geo = self.geo
         let key = "\(date)|\(kind)|\(contextId)"
         guard key != freshKey else { return }
         freshKey = key
         freshNetz = nil
-        winner = nil
         freshTask?.cancel()
         freshTask = Task { [weak self] in
             let r = await Task.detached(priority: .utility) {
                 HorizonScene.freshSunrise(context: context, geoLocation: geo, date: date, kind: kind)
             }.value
             guard let self = self, !Task.isCancelled, self.freshKey == key else { return }
-            self.freshNetz = r?.time
-            self.winner = r?.point
+            self.freshNetz = r
             self.update()
         }
     }
@@ -438,9 +434,8 @@ final class HorizonViewModel: ObservableObject {
     /// The day's anchor: its base (the calendar's air for the vantage point serving the Sun's side at the calendar's
     /// sunrise / sunset), then the anchor itself, worked out once per base and picture vantage point with the first picture.
     private func updateAnchor(context: ROYZmanimContext, contextId: Int, event: SolarEvent, at instant: Date?, vantage: HorizonSetPoint?) {
-        let date = self.date, geo = self.geo, extra = eyeExtra, winner = self.winner
+        let date = self.date, geo = self.geo, extra = eyeExtra
         let key = "\(date)|\(event)|\(instant?.timeIntervalSince1970 ?? -1)|\(extra)|\(contextId)|\(SunriseVantage.terrainKey(context.horizon) ?? "")"
-            + "|\(winner.map { "\($0.lat),\($0.lon),\($0.height)" } ?? "")"
         if key != anchorKey {
             anchorKey = key
             anchorBase = nil
@@ -448,7 +443,7 @@ final class HorizonViewModel: ObservableObject {
             if let instant = instant {
                 anchorTask = Task { [weak self] in
                     let base = await Task.detached(priority: .utility) { () -> (HorizonCheck, ServerHorizon)? in
-                        guard let v = HorizonScene.anchorVantage(context: context, place: geo, event: event, at: instant, winner: winner) else { return nil }
+                        guard let v = HorizonScene.anchorVantage(context: context, place: geo, event: event, at: instant) else { return nil }
                         let c = HorizonScene.check(context: context, place: geo, date: date, event: event, vantage: v, eyeExtraM: extra, thresholds: false)
                         return (c, ServerHorizon(v.horizon(event)))
                     }.value
@@ -515,11 +510,10 @@ final class HorizonViewModel: ObservableObject {
         guard let m = marker else { markerKey = nil; if markerInfo != nil { markerInfo = nil }; return }
         let vantage = sunSide.flatMap { HorizonScene.facing(m) == $0.facing ? $0.vantage : nil }
         let key = "\(m)|\(context.map { ObjectIdentifier($0).hashValue } ?? 0)|\(picture?.panorama.view.hashValue ?? 0)|"
-            + "\(picture?.panorama.complete ?? false)|\(picture?.panorama.preview ?? false)|\(check.map { ObjectIdentifier($0).hashValue } ?? 0)|\(vantage.map { "\($0.lat),\($0.lon),\($0.height)" } ?? "")|\(winner.map { "\($0.lat),\($0.lon),\($0.height)" } ?? "")"
+            + "\(picture?.panorama.complete ?? false)|\(picture?.panorama.preview ?? false)|\(check.map { ObjectIdentifier($0).hashValue } ?? 0)|\(vantage.map { "\($0.lat),\($0.lon),\($0.height)" } ?? "")"
         guard key != markerKey else { return }
         markerKey = key
-        let info = HorizonScene.marker(azDeg: m, set: context?.horizon, pano: picture?.panorama, checkVantage: vantage, check: check,
-                                       winner: winner)
+        let info = HorizonScene.marker(azDeg: m, set: context?.horizon, pano: picture?.panorama, checkVantage: vantage, check: check)
         if info != markerInfo { markerInfo = info }
     }
 

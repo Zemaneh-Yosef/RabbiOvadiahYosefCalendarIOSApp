@@ -68,28 +68,6 @@ final class NetzTests: XCTestCase {
         XCTAssertEqual(HorizonScene.anchorShare(6, anchor), 0)
     }
 
-    /// The horizon view's own test of the calendar's sunrise: from the vantage point the listed time is seen from, the Sun's
-    /// top meets its threshold at that time (on dates with short nights, where the dawn-inversion correction does not move it).
-    func testHorizonViewCheckIsLevelAtListedSunrise() {
-        let set = Fixtures.horizon("horizon-jerusalem-vantage.json")
-        let context = ROYZmanimContext(settings: ROYZmanimSettings(inIsrael: true), horizon: set)
-        let tz = TimeZone(identifier: "Asia/Jerusalem")!
-        let geo = GeoLocation(locationName: "", latitude: 31.778, longitude: 35.2354, elevation: 754, timeZone: tz)
-        for date in [LocalDate(year: 2026, month: 3, day: 20), LocalDate(year: 2026, month: 6, day: 21)] {
-            guard let win = HorizonScene.freshSunrise(context: context, geoLocation: geo, date: date, kind: .anyPeak) else {
-                XCTFail("no sunrise \(date)"); continue
-            }
-            let az = NetzScene.sun(at: win.time, lat: geo.getLatitude(), lon: geo.getLongitude()).az
-            let v = HorizonScene.vantage(set, .sunrise, azDeg: az, winner: win.point)
-            XCTAssertEqual(v, win.point, "\(date)")
-            let check = HorizonScene.check(context: context, place: geo, date: date, event: .sunrise, vantage: v, eyeExtraM: 0, thresholds: true)
-            let st = check.sunTrue(win.time)
-            guard let thr = check.thresholdAt(st.az) else { XCTFail("no threshold \(date)"); continue }
-            // the any-peak limb is at most the top; it clears the threshold within the time's 1 ms rounding at the listed time
-            XCTAssertEqual(st.alt + check.air.sunRadiusDeg - thr, 0, accuracy: 0.005, "\(date)")
-        }
-    }
-
     func testTerrainKey() {
         XCTAssertEqual(SunriseVantage.terrainKey(Fixtures.horizon("horizon-jerusalem-vantage.json")), "ce251f1e25_4f4ce687ec")
         XCTAssertEqual(SunriseVantage.terrainKey(Fixtures.horizon("horizon-jerusalem-point.json")), "-_dd6e40573a")

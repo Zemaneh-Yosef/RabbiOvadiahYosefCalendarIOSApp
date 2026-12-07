@@ -60,19 +60,10 @@ public enum HorizonScene {
     /// An angle's difference brought into -180..180.
     public static func wrapDeg(_ d: Double) -> Double { (d.truncatingRemainder(dividingBy: 360) + 540).truncatingRemainder(dividingBy: 360) - 180 }
 
-    /// The vantage point of the horizon set that serves this event in this direction: the point whose visible sunrise the
-    /// calendar lists (`winner`) wherever its horizon gives the calendar a threshold, elsewhere the website's spotFor. The
-    /// spotFor pick (the point seeing lowest in standard air) need not be the one whose visible time wins in the day's air.
-    public static func vantage(_ set: HorizonSet?, _ event: SolarEvent, azDeg: Double, winner: HorizonSetPoint? = nil) -> HorizonSetPoint? {
+    /// The vantage point of the horizon set that serves this event in this direction (the website's spotFor).
+    public static func vantage(_ set: HorizonSet?, _ event: SolarEvent, azDeg: Double) -> HorizonSetPoint? {
         guard let set = set else { return nil }
-        if let w = winner, event == .sunrise, covers(w, event, azDeg: azDeg) { return w }
         return SunriseVantage.spot(set, event, azDeg: norm(azDeg))
-    }
-
-    /// Whether a vantage point's horizon gives the visible times a threshold toward a direction.
-    static func covers(_ point: HorizonSetPoint, _ event: SolarEvent, azDeg: Double) -> Bool {
-        let az = (point.horizon(event) ?? []).filter { $0.isDem && $0.distanceKm != nil }.map { norm($0.azimuthDeg) }.sorted()
-        return ServerHorizon.bracket(az, azDeg, maxGapDeg: setGapDeg) != nil
     }
 
     /// The calendar's air (getRefractionFor) and, with `thresholds`, its thresholds for a vantage point's horizon toward an
@@ -97,29 +88,26 @@ public enum HorizonScene {
 
     /// The vantage point serving the side of the sky the Sun is on at a moment (its direction from the place), for the
     /// day's anchor.
-    public static func anchorVantage(context: ROYZmanimContext, place: GeoLocation, event: SolarEvent, at instant: Date,
-                                     winner: HorizonSetPoint?) -> HorizonSetPoint? {
+    public static func anchorVantage(context: ROYZmanimContext, place: GeoLocation, event: SolarEvent, at instant: Date) -> HorizonSetPoint? {
         let calc = ROYSPACalculator.forZemanim(geoLocation: place, atmosphereProvider: nil)
         let geo = GeoLocation(locationName: "", latitude: place.getLatitude(), longitude: place.getLongitude(), elevation: 0,
                               timeZone: place.getTimeZone())
         let az = calc.sunTrue(julianDay(instant), geo).1
-        guard let v = vantage(context.horizon, event, azDeg: az, winner: winner), v.horizon(event) != nil else { return nil }
+        guard let v = vantage(context.horizon, event, azDeg: az), v.horizon(event) != nil else { return nil }
         return v
     }
 
     /// A date's visible sunrise of a kind traced afresh now, by the calendar's own calculator and options (the calendar may
-    /// show one stored by an earlier run: if the two differ, the stored one is stale), and the vantage point it is seen from
-    /// (the earliest of the set's points, as getVisibleSunrise takes it). nil without a horizon or a sunrise. A ray trace:
-    /// call it off the main thread.
-    public static func freshSunrise(context: ROYZmanimContext, geoLocation: GeoLocation, date: LocalDate, kind: SunriseKind) -> HorizonWinner? {
+    /// show one stored by an earlier run: if the two differ, the stored one is stale). nil without a horizon or a sunrise. A
+    /// ray trace: call it off the main thread.
+    public static func freshSunrise(context: ROYZmanimContext, geoLocation: GeoLocation, date: LocalDate, kind: SunriseKind) -> Date? {
         guard let set = context.horizon, !set.points.isEmpty else { return nil }
         let options = kind == .fullReveal
             ? VisibleOptions(limbPoints: 24, stepSeconds: 10, inversionCorrection: false, limb: "full")
             : ROYZmanimCalendar.firstGlimpse
         guard let first = context.tracer(for: geoLocation).getVisibleEvents(date, geoLocation, set, .sunrise, options).first,
               first.epochMs.isFinite else { return nil }
-        let point = set.points.first { $0.lat == first.lat && $0.lon == first.lon && $0.height == first.height }
-        return HorizonWinner(time: Date(timeIntervalSince1970: first.epochMs.rounded() / 1000), point: point)
+        return Date(timeIntervalSince1970: first.epochMs.rounded() / 1000)
     }
 
     static func julianDay(_ instant: Date) -> Double { instant.timeIntervalSince1970 / 86400 + JD_UNIX_EPOCH }
@@ -200,9 +188,9 @@ public enum HorizonScene {
     /// What a marked direction's ridge is: the drawn ridge's altitude and, where the server has the horizon there, its ridge as
     /// the calendar traces it (when the vantage point is `checkVantage`, the one `check` was made for) and how far and high it is.
     public static func marker(azDeg az: Double, set: HorizonSet?, pano: Panorama?, checkVantage: HorizonSetPoint?,
-                              check: HorizonCheck?, winner: HorizonSetPoint?) -> HorizonMarker {
+                              check: HorizonCheck?) -> HorizonMarker {
         let facing = facing(az)
-        let v = vantage(set, facing, azDeg: az, winner: winner)
+        let v = vantage(set, facing, azDeg: az)
         let p = ServerHorizon(v?.horizon(facing)).at(az)
         var m = HorizonMarker(azimuthDeg: az, drawnDeg: pano?.skylineAlt(azDeg: az))
         if let p = p {
@@ -354,12 +342,6 @@ public struct SunPlacement: Hashable, Sendable {
     }
 
     public var centre: Double { (top + bottom) / 2 }
-}
-
-/// The calendar's visible sunrise of a date and the vantage point it is seen from.
-public struct HorizonWinner: Sendable {
-    public let time: Date
-    public let point: HorizonSetPoint?
 }
 
 /// A marked direction's ridge: drawn, as the calendar traces it, and the server point's distance and height.
