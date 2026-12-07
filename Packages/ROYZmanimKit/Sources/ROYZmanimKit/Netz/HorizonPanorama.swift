@@ -1,7 +1,8 @@
 // HorizonPanorama.swift — the place's horizon toward the sunrise drawn from terrain tiles: a voxel-space renderer that
 // marches a ray per image column over the heightmap, near to far, painting each newly seen span with the satellite colour
-// (the Android app's classes/netz/HorizonPanorama.kt, commits a3c8dda and d54c282). Angles are apparent, with standard
-// air's refraction (k = 0.13) baked in, as the server picks its horizon points and as the Sun is drawn.
+// (the Android app's classes/netz/HorizonPanorama.kt, commits a3c8dda and d54c282; the haze by the day's air, efee2b7).
+// Angles are apparent, with standard air's refraction (k = 0.13) baked in, as the server picks its horizon points and as
+// the Sun is drawn.
 
 import Foundation
 
@@ -20,12 +21,15 @@ public struct PanoramaView: Hashable, Sendable {
     public var width: Int, height: Int
     public var horizon: [HorizonPoint]?
     public var terrainKey: String?
+    /// The air at the sunrise: sets how far off the haze hides the terrain, how much and in what colour (see SkyAir).
+    public var air: SkyAir
 
     public init(lat: Double, lon: Double, eyeM: Double?, headingDeg: Double, centreAltDeg: Double, horizonFraction: Double,
-                hFovDeg: Double, width: Int, height: Int, horizon: [HorizonPoint]? = nil, terrainKey: String? = nil) {
+                hFovDeg: Double, width: Int, height: Int, horizon: [HorizonPoint]? = nil, terrainKey: String? = nil,
+                air: SkyAir = .typical) {
         self.lat = lat; self.lon = lon; self.eyeM = eyeM; self.headingDeg = headingDeg; self.centreAltDeg = centreAltDeg
         self.horizonFraction = horizonFraction; self.hFovDeg = hFovDeg; self.width = width; self.height = height
-        self.horizon = horizon; self.terrainKey = terrainKey
+        self.horizon = horizon; self.terrainKey = terrainKey; self.air = air
     }
 
     /// The pinhole's focal length (px).
@@ -100,10 +104,7 @@ public enum PanoramaRenderer {
     static let K = 0.13
     static let minD = 5.0
     static let maxD = 150_000.0
-    static let hazeScaleM = 45_000.0
-    static let hazeMax = 0.75
     static let earth = (r: 0xa8, g: 0x9a, b: 0x80)
-    static let haze = (r: 0xc4, g: 0xcc, b: 0xd6)
     /// The finest height zoom of a preview render.
     static let previewZoom = 10
     /// The coarsest height zoom at the deciding ridge (z12: ~30 m pixels at 30 deg, the 1-arc-second data's spacing).
@@ -136,6 +137,10 @@ public enum PanoramaRenderer {
         let n = dist.count
         var sinD = [Double](repeating: 0, count: n), cosD = sinD, curv = sinD
         var hazeI = [Int](repeating: 0, count: n), zH = hazeI, zRidge = hazeI, zI = hazeI
+        // the haze over the terrain follows the visibility of the day's air (typical: 63% of 0.75 at 45 km, blue-grey)
+        let hazeScaleM = view.air.hazeScaleM
+        let hazeMax = view.air.hazeMax
+        let hazeColour = view.air.hazeColour
         for i in 0..<n {
             let d = dist[i], dl = d / R
             sinD[i] = sin(dl); cosD[i] = cos(dl)
@@ -224,7 +229,7 @@ public enum PanoramaRenderer {
                 guard y < yTopF else { continue }
                 let top = y <= 0 ? 0 : Int(y.rounded(.up))
                 if top < yTopI {
-                    let c = colour(field, ray.xf, ray.yf, zh, zI[i], hazeI[i], cosLat)
+                    let c = colour(field, ray.xf, ray.yf, zh, zI[i], hazeI[i], hazeColour, cosLat)
                     // blend from this sample at the top to the one below, so near ground isn't flat bands
                     let span = yTopI - top
                     if below == 0 || span < 3 {
@@ -258,7 +263,8 @@ public enum PanoramaRenderer {
     }
 
     /// Satellite pixel (or a hillshaded earth tone where the imagery tile is missing) with haze mixed in, opaque.
-    static func colour(_ field: Field, _ xf: Double, _ yf: Double, _ zh: Int, _ zi: Int, _ hazeI: Int, _ cosLat: Double) -> UInt32 {
+    static func colour(_ field: Field, _ xf: Double, _ yf: Double, _ zh: Int, _ zi: Int, _ hazeI: Int, _ hazeColour: UInt32,
+                       _ cosLat: Double) -> UInt32 {
         let c = field.image(zi, xf, yf)
         // relief from the heights: light from the NW at 45 degrees, (east, north, up) = (-0.5, 0.5, 0.7071)
         let m = 256 << zh
@@ -276,9 +282,9 @@ public enum PanoramaRenderer {
             let k = 0.35 + 0.75 * dot
             r = min(255, Int(Double(earth.r) * k)); g = min(255, Int(Double(earth.g) * k)); b = min(255, Int(Double(earth.b) * k))
         }
-        r += ((haze.r - r) * hazeI) >> 8
-        g += ((haze.g - g) * hazeI) >> 8
-        b += ((haze.b - b) * hazeI) >> 8
+        r += ((Int(hazeColour >> 16 & 0xFF) - r) * hazeI) >> 8
+        g += ((Int(hazeColour >> 8 & 0xFF) - g) * hazeI) >> 8
+        b += ((Int(hazeColour & 0xFF) - b) * hazeI) >> 8
         return 0xFF00_0000 | UInt32(r) << 16 | UInt32(g) << 8 | UInt32(b)
     }
 

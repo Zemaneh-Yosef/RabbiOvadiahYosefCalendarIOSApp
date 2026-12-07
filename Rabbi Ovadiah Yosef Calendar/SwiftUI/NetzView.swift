@@ -24,6 +24,13 @@ struct NetzPicture: @unchecked Sendable {
     let rise: (alt: Double, az: Double)
 }
 
+/// A drawn sky: the grid stretched over the screen, and how lit and how coloured the ground is under it.
+struct NetzSky: @unchecked Sendable {
+    let image: CGImage
+    let ground: Double
+    let groundColour: Double
+}
+
 /// Set once, read from any thread.
 final class NetzFlag: @unchecked Sendable {
     private let lock = NSLock()
@@ -46,7 +53,12 @@ final class NetzViewModel: ObservableObject {
     /// Today's and tomorrow's sunrise of `kind`, once calculated (kept while newer data recalculates them).
     @Published private(set) var days: Days?
     @Published private(set) var picture: NetzPicture?
-    @Published private(set) var air: NetzAir?
+    /// The air at the counted sunrise, for the sky and the haze over the terrain (nil until first worked out).
+    @Published private(set) var skyAir: SkyAir?
+    @Published private(set) var sky: NetzSky?
+    /// The sky before `sky`, which fades in over it from `skyChangedAt`.
+    @Published private(set) var previousSky: NetzSky?
+    @Published private(set) var skyChangedAt = Date.distantPast
     @Published private(set) var status: String?
     @Published private(set) var statusIsLoading = false
 
@@ -59,14 +71,22 @@ final class NetzViewModel: ObservableObject {
     }
 
     let defaults = UserDefaults.getMyUserDefaults()
-    private var geoLocation: GeoLocation { GlobalStruct.geoLocation }
+    /// The place, its elevation left out (as the Android app's: the eye's height comes from the horizon's vantage point).
+    private var geoLocation: GeoLocation {
+        let g = GlobalStruct.geoLocation
+        return GeoLocation(locationName: g.getLocationName(), latitude: g.getLatitude(), longitude: g.getLongitude(), elevation: 0,
+                           timeZone: g.getTimeZone())
+    }
     private var context: ROYZmanimContext?
     private var clock: Task<Void, Never>?
     private var daysTask: Task<Void, Never>?
     private var computingKey: DaysKey?
     private var renderTask: Task<Void, Never>?
-    private var airTask: Task<Void, Never>?
-    private var airKey: String?
+    private var skyAirTask: Task<Void, Never>?
+    private var skyAirKey: String?
+    private var skyTask: Task<Void, Never>?
+    private var skyKey: String?
+    private var skyEveryS = NetzViewModel.skyEveryS
     private var pictureKey: String?
     private var pixelSize = CGSize.zero
     private var observers: [NSObjectProtocol] = []
@@ -80,6 +100,14 @@ final class NetzViewModel: ObservableObject {
     static let maxRedraws = 3
     /// How long the picture may take before a rough preview is drawn meanwhile.
     static let previewAfterNs: UInt64 = 1_500_000_000
+    /// How often the sky is worked out again (s); slower on a phone where it takes more than a tenth of that.
+    static let skyEveryS = 5.0
+    static let skyDuty = 10.0
+    static let skyMaxEveryS = 60.0
+    /// A new sky fades in over this long (s).
+    static let skyFadeS = 1.2
+    /// Setting up a sky longer than this (s) was building its air's tables.
+    static let skyTablesS = 0.15
 
     init() {
         kind = SunriseKind(stored: UserDefaults.getMyUserDefaults().string(forKey: SunriseKind.defaultsKey))
@@ -118,9 +146,9 @@ final class NetzViewModel: ObservableObject {
         UIApplication.shared.isIdleTimerDisabled = idleTimerWasDisabled
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
         observers = []
-        for task in [clock, daysTask, renderTask, airTask] { task?.cancel() }
-        clock = nil; daysTask = nil; renderTask = nil; airTask = nil
-        computingKey = nil; pictureKey = nil; airKey = nil
+        for task in [clock, daysTask, renderTask, skyAirTask, skyTask] { task?.cancel() }
+        clock = nil; daysTask = nil; renderTask = nil; skyAirTask = nil; skyTask = nil
+        computingKey = nil; pictureKey = nil; skyAirKey = nil; skyKey = nil
     }
 
     /// The place's data: the stored data while current, else downloaded (the zmanim screen usually has it already).
@@ -150,6 +178,7 @@ final class NetzViewModel: ObservableObject {
         if let d = days, d.key.date != Self.dateKey(now, geoLocation) { reloadDays() }
         if failureUntil.map({ now >= $0 }) ?? false { failureUntil = nil; refreshStatus() }
         updatePicture()
+        updateSky()
     }
 
     // MARK: The days
@@ -161,7 +190,11 @@ final class NetzViewModel: ObservableObject {
     }
 
     var phase: NetzPhase? {
-        shownDays.map { NetzCountdown.phase(today: $0.today, tomorrow: $0.tomorrow, now: now) }
+        shownDays.map {
+            let geo = geoLocation
+            return NetzCountdown.phase(today: $0.today, tomorrow: $0.tomorrow, now: now,
+                                       beforeNoon: NetzScene.sun(at: now, lat: geo.getLatitude(), lon: geo.getLongitude()).az < 180)
+        }
     }
 
     static func dateKey(_ date: Date, _ geo: GeoLocation) -> String {
@@ -182,7 +215,18 @@ final class NetzViewModel: ObservableObject {
         computingKey = key
         daysTask?.cancel()
         let kind = self.kind
+        let quick = days.map { $0.key.kind != kind || $0.key.date != key.date } ?? true
         daysTask = Task { [weak self] in
+            // nothing up yet for this kind and date: the sunrises first, so the countdown starts at once
+            if quick {
+                let first = await Task.detached(priority: .userInitiated) {
+                    (NetzCountdown.day(geoLocation: geo, context: context, date: today, kind: kind, full: false),
+                     NetzCountdown.day(geoLocation: geo, context: context, date: today.plusDays(1), kind: kind, full: false))
+                }.value
+                guard let self = self, !Task.isCancelled, self.computingKey == key else { return }
+                self.days = Days(key: key, today: first.0, tomorrow: first.1)
+                self.updatePicture()
+            }
             let pair = await Task.detached(priority: .userInitiated) {
                 (NetzCountdown.day(geoLocation: geo, context: context, date: today, kind: kind),
                  NetzCountdown.day(geoLocation: geo, context: context, date: today.plusDays(1), kind: kind))
@@ -220,22 +264,22 @@ final class NetzViewModel: ObservableObject {
     /// The panorama toward the counted sunrise, from the vantage point that sees it. Drawn again only when the counted
     /// sunrise, the data, the terrain switch or the screen changes.
     private func updatePicture() {
-        guard defaults.useTerrainData, let context = context, let target = phase?.day.sunrise,
+        if let context = context, let target = phase?.day.sunrise { updateSkyAir(context: context, target: target) }
+        guard defaults.useTerrainData, let context = context, let target = phase?.day.sunrise, let skyAir = skyAir,
               pixelSize.width >= 1, pixelSize.height >= 1 else {
             if picture != nil || renderTask != nil { picture = nil; renderTask?.cancel(); renderTask = nil; pictureKey = nil }
             return
         }
-        let key = "\(target.timeIntervalSince1970)|\(Int(pixelSize.width))x\(Int(pixelSize.height))|\(ObjectIdentifier(context).hashValue)"
+        let key = "\(target.timeIntervalSince1970)|\(Int(pixelSize.width))x\(Int(pixelSize.height))|\(ObjectIdentifier(context).hashValue)|\(skyAir.hashValue)"
         guard key != pictureKey else { return }
         pictureKey = key
         let geo = geoLocation
         let set = context.horizon
         let here = NetzScene.sun(at: target, lat: geo.getLatitude(), lon: geo.getLongitude())
         let vantage = NetzScene.vantage(set, sunriseAzDeg: here.az)
-        let rise = vantage.map { NetzScene.sun(at: target, lat: $0.lat, lon: $0.lon) } ?? here
+        let rise = here
         let view = NetzScene.view(lat: geo.getLatitude(), lon: geo.getLongitude(), set: set, vantage: vantage, rise: rise,
-                                  screenWidth: Int(pixelSize.width), screenHeight: Int(pixelSize.height))
-        updateAir(context: context, vantage: vantage, target: target, azDeg: rise.az)
+                                  screenWidth: Int(pixelSize.width), screenHeight: Int(pixelSize.height), air: skyAir)
         if picture?.panorama.view == view { return }
         if picture.map({ $0.panorama.view.headingDeg != view.headingDeg || $0.panorama.view.lat != view.lat }) ?? false {
             picture = nil // another direction or place: not the old picture meanwhile
@@ -243,20 +287,66 @@ final class NetzViewModel: ObservableObject {
         render(view, vantage: vantage, rise: rise)
     }
 
-    private func updateAir(context: ROYZmanimContext, vantage: HorizonSetPoint?, target: Date, azDeg: Double) {
-        guard let vantage = vantage else { air = nil; airKey = nil; return }
+    /// The air at the counted sunrise: worked out again for another date, place or data (the last one stays meanwhile).
+    private func updateSkyAir(context: ROYZmanimContext, target: Date) {
         let geo = geoLocation
         let date = LocalDate(date: target, timeZone: geo.getTimeZone())
-        let key = "\(date.description)|\(vantage.lat),\(vantage.lon)|\(ObjectIdentifier(context).hashValue)"
-        guard key != airKey else { return }
-        airKey = key
-        airTask?.cancel()
-        airTask = Task { [weak self] in
+        let key = "\(date.description)|\(geo.getLatitude()),\(geo.getLongitude())|\(ObjectIdentifier(context).hashValue)"
+        guard key != skyAirKey else { return }
+        skyAirKey = key
+        skyAirTask?.cancel()
+        let environment = ROYZmanim.provider.loader.env
+        skyAirTask = Task { [weak self] in
             let air = await Task.detached(priority: .utility) {
-                NetzScene.air(context: context, geoLocation: geo, vantage: vantage, date: date, aroundAzDeg: azDeg)
+                await NetzScene.skyAir(context: context, lat: geo.getLatitude(), lon: geo.getLongitude(), date: date, event: .sunrise,
+                                       at: target, environment: environment)
             }.value
-            guard let self = self, !Task.isCancelled, self.airKey == key else { return }
-            self.air = air
+            guard let self = self, !Task.isCancelled, self.skyAirKey == key else { return }
+            if air != self.skyAir { self.skyAir = air; self.updatePicture() }
+        }
+    }
+
+    /// The sky in every direction on the screen, for the Sun at the sky's time, the day's air, the light pollution and the
+    /// eye's height, seen as the picture sees it: worked out off the main thread every `skyEveryS` (the last sky stays up
+    /// until the next is ready), one at a time.
+    private func updateSky() {
+        guard pixelSize.width >= 1, pixelSize.height >= 1, skyTask == nil else { return }
+        let geo = geoLocation
+        let skyTime = NetzCountdown.skyTime(phase, now: now)
+        let second = (skyTime.timeIntervalSince1970 / skyEveryS).rounded(.down) * skyEveryS
+        let w = Int(pixelSize.width), h = Int(pixelSize.height)
+        let view = picture?.panorama.view
+        let riseAz = phase?.day.sunrise.map { NetzScene.sun(at: $0, lat: geo.getLatitude(), lon: geo.getLongitude()).az }
+        let heading = view?.headingDeg ?? riseAz ?? NetzScene.sun(at: now, lat: geo.getLatitude(), lon: geo.getLongitude()).az
+        let centreAlt = view?.centreAltDeg ?? 0
+        let renderW = min(w, NetzScene.maxRenderWidth), renderH = max(1, h * renderW / max(1, w))
+        let fov = max(NetzScene.minFovDeg, min(NetzScene.maxFovDeg, NetzScene.baseFovDeg * Double(renderW) / Double(renderH)))
+        let air = skyAir ?? .typical
+        let elevation = picture?.vantage?.height ?? 0
+        let lightPollution = context?.haze?.blpCdM2
+        let key = "\(second)|\(w)x\(h)|\(heading)|\(centreAlt)|\(air.hashValue)|\(elevation)|\(lightPollution ?? -1)"
+        guard key != skyKey else { return }
+        skyTask = Task { [weak self] in
+            let image = await Task.detached(priority: .utility) { () -> (NetzSky?, Double) in
+                let t0 = Date()
+                let im = NetzScene.sky(at: Date(timeIntervalSince1970: second), lat: geo.getLatitude(), lon: geo.getLongitude(),
+                                       timeZone: geo.getTimeZone(), air: air, elevationM: elevation, lightPollutionBlp: lightPollution,
+                                       widthPx: w, heightPx: h, headingDeg: heading, centreAltDeg: centreAlt,
+                                       horizonFraction: NetzScene.horizonFraction, fovDeg: fov)
+                return (NetzViewModel.image(im).map { NetzSky(image: $0, ground: im.ground, groundColour: im.groundColour) },
+                        Date().timeIntervalSince(t0))
+            }.value
+            guard let self = self else { return }
+            self.skyTask = nil
+            guard !Task.isCancelled, let sky = image.0 else { return }
+            self.skyKey = key
+            self.previousSky = self.sky
+            self.sky = sky
+            self.skyChangedAt = Date()
+            // a frame building new tables is a one-off: it does not set the pace
+            if image.1 <= NetzViewModel.skyTablesS {
+                self.skyEveryS = min(NetzViewModel.skyMaxEveryS, max(NetzViewModel.skyEveryS, (image.1 * NetzViewModel.skyDuty).rounded(.up)))
+            }
         }
     }
 
@@ -307,10 +397,19 @@ final class NetzViewModel: ObservableObject {
         }
     }
 
-    /// The panorama's pixels as an image (0xAARRGGBB words: premultiplied-first, little-endian).
+    /// The panorama's pixels as an image.
     nonisolated static func image(_ p: Panorama) -> CGImage? {
-        let w = p.view.width, h = p.view.height
-        let data = p.argb.withUnsafeBytes { Data($0) } as CFData
+        image(p.argb, width: p.view.width, height: p.view.height)
+    }
+
+    /// The sky's grid as an image.
+    nonisolated static func image(_ s: SkyImage) -> CGImage? {
+        image(s.argb, width: s.cols, height: s.rows)
+    }
+
+    /// Pixels as an image (0xAARRGGBB words: premultiplied-first, little-endian).
+    nonisolated static func image(_ argb: [UInt32], width w: Int, height h: Int) -> CGImage? {
+        let data = argb.withUnsafeBytes { Data($0) } as CFData
         guard let provider = CGDataProvider(data: data) else { return nil }
         return CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4,
                        space: CGColorSpaceCreateDeviceRGB(),
@@ -332,8 +431,8 @@ struct NetzView: View {
             let insets = geometry.safeAreaInsets
             let full = CGSize(width: geometry.size.width + insets.leading + insets.trailing,
                               height: geometry.size.height + insets.top + insets.bottom)
-            let scene = NetzSceneLayout(picture: viewModel.picture, phase: viewModel.phase, now: viewModel.now, air: viewModel.air,
-                                        size: full)
+            let scene = NetzSceneLayout(picture: viewModel.picture, phase: viewModel.phase, now: viewModel.now, kind: viewModel.kind,
+                                        sky: viewModel.sky, previousSky: viewModel.previousSky, skyFade: 1, size: full)
             // the countdown fills the sky above the horizon (at least the top 35% of the screen), under the buttons
             let horizon = min(max(scene.horizonY, full.height * 0.35), full.height) - insets.top
             let countdownTop: CGFloat = 56
@@ -359,8 +458,13 @@ struct NetzView: View {
             }
             .frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
             .background(
-                Canvas { context, canvasSize in
-                    scene.draw(in: &context, size: canvasSize)
+                // each new sky fades in over the one before (the first over the night sky)
+                TimelineView(.animation(minimumInterval: 1.0 / 30, paused: viewModel.now.timeIntervalSince(viewModel.skyChangedAt) > NetzViewModel.skyFadeS + 1)) { timeline in
+                    Canvas { context, canvasSize in
+                        var faded = scene
+                        faded.skyFade = min(1, max(0, timeline.date.timeIntervalSince(viewModel.skyChangedAt) / NetzViewModel.skyFadeS))
+                        faded.draw(in: &context, size: canvasSize)
+                    }
                 }
                 .accessibilityElement()
                 .accessibilityLabel(viewModel.picture != nil ? Text("The horizon toward sunrise, with the Sun") : Text("The sky toward sunrise"))
@@ -461,8 +565,14 @@ struct NetzSceneLayout {
     let picture: NetzPicture?
     let phase: NetzPhase?
     let now: Date
-    let air: NetzAir?
+    let kind: SunriseKind
+    let sky: NetzSky?
+    let previousSky: NetzSky?
+    /// How far the sky has faded in over the one before (0...1).
+    var skyFade: Double
     let size: CGSize
+    /// The sky until it is first worked out.
+    static let nightSky = Color(.sRGB, red: 0x04 / 255.0, green: 0x06 / 255.0, blue: 0x0c / 255.0, opacity: 1)
     /// Points per rendered pixel.
     private var scale: CGFloat { picture.map { size.width / CGFloat($0.panorama.view.width) } ?? 1 }
 
@@ -480,36 +590,47 @@ struct NetzSceneLayout {
     }
 
     func draw(in context: inout GraphicsContext, size: CGSize) {
-        let lat = picture?.panorama.view.lat ?? GlobalStruct.geoLocation.getLatitude()
-        let lon = picture?.panorama.view.lon ?? GlobalStruct.geoLocation.getLongitude()
-        // the sky follows the Sun's depression, never earlier than the hatzot halayla before the counted sunrise
-        let skyTime = NetzCountdown.skyTime(phase, now: now)
-        let sky = SkyColors.at(depressionDeg: -NetzScene.sun(at: skyTime, lat: lat, lon: lon).alt)
         let rect = CGRect(origin: .zero, size: size)
-        let y0 = horizonY
-        // the zenith's colour down to 55% of the screen above the horizon, blending to the horizon's there
-        context.fill(Path(rect), with: .color(Self.color(sky.horizon)))
-        context.fill(Path(rect), with: .linearGradient(Gradient(colors: [Self.color(sky.zenith), Self.color(sky.horizon)]),
-                                                       startPoint: CGPoint(x: 0, y: y0 - size.height * 0.55), endPoint: CGPoint(x: 0, y: y0)))
+        // the sky (see PhysicalSky), its small grid stretched smoothly over the screen
+        let fade = sky == nil ? 0 : skyFade
+        if fade < 1 {
+            if let under = previousSky {
+                context.draw(Image(decorative: under.image, scale: 1).interpolation(.high), in: rect)
+            } else {
+                context.fill(Path(rect), with: .color(Self.nightSky))
+            }
+        }
+        if let sky = sky {
+            context.drawLayer { layer in
+                layer.opacity = fade
+                layer.draw(Image(decorative: sky.image, scale: 1).interpolation(.high), in: rect)
+            }
+        }
         guard let picture = picture else { return }
         let pano = picture.panorama
 
-        // the Sun now, behind the terrain (drawn first, so the ridge hides what is below it)
-        if let disc = NetzScene.sunDisc(at: now, in: pano, vantage: picture.vantage, air: air) {
+        // the Sun now, behind the terrain (drawn first, so the ridge hides what is below it), raised or lowered by the
+        // sun offset so it clears the drawn ridge when the countdown ends
+        let offset = NetzScene.sunOffset(in: pano, rise: picture.rise, kind: kind, fromTerrain: phase?.day.fromTerrain ?? false)
+        let lat = GlobalStruct.geoLocation.getLatitude(), lon = GlobalStruct.geoLocation.getLongitude()
+        if let disc = NetzScene.sunDisc(at: now, in: pano, lat: lat, lon: lon, offsetDeg: offset) {
             let c = CGPoint(x: CGFloat(disc.x) * scale, y: CGFloat(disc.y) * scale)
-            let r = CGFloat(disc.radius) * scale, ry = CGFloat(disc.radiusY) * scale
-            let glow = Gradient(colors: [Color(red: 1, green: 0.84, blue: 0.4, opacity: 0.6), Color(red: 1, green: 0.84, blue: 0.4, opacity: 0)])
+            let r = CGFloat(disc.radius) * scale
+            let glow = Gradient(colors: [Color(red: 1, green: 0xc8 / 255.0, blue: 0x61 / 255.0, opacity: 0x99 / 255.0),
+                                         Color(red: 1, green: 0xc8 / 255.0, blue: 0x61 / 255.0, opacity: 0)])
             context.fill(Path(ellipseIn: CGRect(x: c.x - r * 4, y: c.y - r * 4, width: r * 8, height: r * 8)),
-                         with: .radialGradient(glow, center: c, startRadius: r * 0.9, endRadius: r * 4))
-            context.fill(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - ry, width: 2 * r, height: 2 * ry)),
-                         with: .radialGradient(Gradient(colors: [Color(red: 1, green: 0.98, blue: 0.91), Color(red: 1, green: 0.69, blue: 0.18)]),
-                                               center: c, startRadius: r * 0.55, endRadius: r))
+                         with: .radialGradient(glow, center: c, startRadius: 0, endRadius: r * 4))
+            context.fill(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)),
+                         with: .color(Color(red: 1, green: 0xe6 / 255.0, blue: 0xa3 / 255.0)))
         }
 
-        // the terrain, as dark as the sky says
+        // the terrain as lit now: dimmer, and greyer in night vision
+        let from = previousSky ?? sky
+        let ground = from.map { $0.ground + ((sky?.ground ?? $0.ground) - $0.ground) * fade } ?? PhysicalSky.minGround
+        let groundColour = from.map { $0.groundColour + ((sky?.groundColour ?? $0.groundColour) - $0.groundColour) * fade } ?? 0
         context.drawLayer { layer in
-            let b = 1 - sky.dark
-            layer.addFilter(.colorMultiply(Color(white: b)))
+            layer.addFilter(.saturation(groundColour))
+            layer.addFilter(.colorMultiply(Color(white: ground)))
             layer.draw(Image(decorative: picture.image, scale: 1).interpolation(.medium), in: rect)
         }
 
@@ -534,11 +655,6 @@ struct NetzSceneLayout {
             x += 2
         }
         return path
-    }
-
-    static func color(_ c: SkyRGB) -> Color {
-        let u = c.unit
-        return Color(.sRGB, red: u.r, green: u.g, blue: u.b, opacity: 1)
     }
 }
 
