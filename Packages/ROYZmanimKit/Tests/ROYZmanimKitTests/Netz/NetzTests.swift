@@ -47,6 +47,27 @@ final class NetzTests: XCTestCase {
 
     // MARK: Android's rules
 
+    /// The horizon view's server horizon: the nearest point within half a degree, and the two around a direction.
+    func testHorizonViewServerHorizon() {
+        let point = Fixtures.horizon("horizon-jerusalem-point.json").points[0]
+        let profile = point.sunrise!.filter { $0.isDem }.sorted { $0.azimuthDeg < $1.azimuthDeg }
+        let server = ServerHorizon(point.sunrise)
+        let a = profile[1].azimuthDeg, b = profile[2].azimuthDeg
+        XCTAssertEqual(server.at(a + 0.01), profile[1])
+        XCTAssertNil(ServerHorizon(nil).at(a))
+        let mid = server.around((a + b) / 2)
+        XCTAssertEqual(mid?.0, profile[1])
+        XCTAssertEqual(mid?.1, profile[2])
+        XCTAssertEqual(mid?.2 ?? -1, 0.5, accuracy: 1e-9)
+        XCTAssertEqual(HorizonScene.facing(90), .sunrise)
+        XCTAssertEqual(HorizonScene.facing(-60), .sunset)
+        // the day's anchor: all of it up to 1 degree above the ridge, none from 4
+        let anchor = SunAnchor(bend: 0.3, ridge: 1)
+        XCTAssertEqual(HorizonScene.anchorShare(1.5, anchor), 1)
+        XCTAssertEqual(HorizonScene.anchorShare(3.5, anchor), 0.5, accuracy: 1e-12)
+        XCTAssertEqual(HorizonScene.anchorShare(6, anchor), 0)
+    }
+
     func testTerrainKey() {
         XCTAssertEqual(SunriseVantage.terrainKey(Fixtures.horizon("horizon-jerusalem-vantage.json")), "ce251f1e25_4f4ce687ec")
         XCTAssertEqual(SunriseVantage.terrainKey(Fixtures.horizon("horizon-jerusalem-point.json")), "-_dd6e40573a")

@@ -52,6 +52,14 @@ public struct RefractionView {
     public let trueOf: (Double) -> Double
     /// The apparent elevation of terrain heightM (above sea level) at ground distance distM.
     public let elevationOf: (Double, Double) -> Double
+    /// The air is the provider's for that date and event (else the default model).
+    public let provided: Bool
+    /// The Sun's apparent radius that date (deg), as the visible times use it.
+    public let sunRadiusDeg: Double
+    /// A server horizon point's apparent elevation exactly as the visible times reduce it (getHorizonThresholds): traced
+    /// over the point's own floor, the highest of the point and its alternates, never below the sea horizon over that floor
+    /// (the Android app's AirRefraction.ridgeOf).
+    public let ridgeOf: (HorizonPoint) -> Double
 }
 
 /// getBaseLevel's answer.
@@ -798,6 +806,15 @@ open class ROYSPACalculator: SPACalculator {
         }
         let trueOf: (Double) -> Double = { a in a - refr(a) }
         let terrainRays = self.terrainRays, images = self.terrainImages
+        let elevationOver: (Double, Double, Double) -> Double = { fl, heightM, distM in
+            terrainRays
+                ? terrainElevation(atm, ho, heightM, distM, R, fl, images)
+                : geometricElevation(ho, heightM, distM, R) + terrestrialRefraction(atm, ho, heightM,
+                    hypot(distM, (R + heightM) * cos(distM / R) - (R + ho)))
+        }
+        final class SeaOver { var m: [Double: Double] = [:] }
+        let seaOver = SeaOver()
+        let nanMax: (Double, Double) -> Double = { a, b in a.isNaN || b.isNaN ? .nan : max(a, b) }
         return RefractionView(
             apparentOf: { t in
                 var a = t + refr(t)
@@ -807,10 +824,20 @@ open class ROYSPACalculator: SPACalculator {
             trueOf: trueOf,
             elevationOf: { heightM, distM in
                 lk.lock(); defer { lk.unlock() }
-                return terrainRays
-                    ? terrainElevation(atm, ho, heightM, distM, R, floorM, images)
-                    : geometricElevation(ho, heightM, distM, R) + terrestrialRefraction(atm, ho, heightM,
-                        hypot(distM, (R + heightM) * cos(distM / R) - (R + ho)))
+                return elevationOver(floorM, heightM, distM)
+            },
+            provided: provided != nil,
+            sunRadiusDeg: getApparentSolarRadius(localDate: date),
+            ridgeOf: { p in
+                // as computeThresholds reduces a point
+                lk.lock(); defer { lk.unlock() }
+                if let el = p.elevationDeg { return nanMax(el, seaAlt) }
+                let fl = (p.floorM?.isFinite ?? false) ? p.floorM! : floorM
+                let sea: Double
+                if let v = seaOver.m[fl] { sea = v } else { sea = atm.seaHorizon(ho, R, fl); seaOver.m[fl] = sea }
+                var a = elevationOver(fl, p.heightM ?? .nan, (p.distanceKm ?? .nan) * 1000)
+                for alt in p.alternates ?? [] where alt.count >= 2 { a = nanMax(a, elevationOver(fl, alt[1], alt[0] * 1000)) }
+                return nanMax(a, sea)
             })
     }
 

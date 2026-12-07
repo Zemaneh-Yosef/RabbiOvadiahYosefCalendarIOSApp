@@ -1328,6 +1328,10 @@ struct ZmanimView: View {
                     .confirmationDialog("Location info for: " + locationName, isPresented: $showLocationInfoAlert) {
                         Button("Change Location".localized(), action: changeLocation)
                         Button("Set Elevation".localized(), action: setElevation)
+                        Button("View Horizon".localized()) {
+                            nextView = .horizon
+                            showNextView = true
+                        }
                         Button("Share".localized()) {
                             showShareSheet = true
                         }
@@ -2952,6 +2956,8 @@ struct ZmanimView: View {
                 switch nextView {
                 case .netz:
                     NetzView().applyToolbarHidden()
+                case .horizon:
+                    HorizonView(date: userChosenDate).applyToolbarHidden()
                 case .molad:
                     MoladView().applyToolbarHidden()
                 case .jerDirection:
@@ -2993,6 +2999,7 @@ extension View {
 
 public enum NextView {
     case netz
+    case horizon
     case molad
     case jerDirection
     case setup

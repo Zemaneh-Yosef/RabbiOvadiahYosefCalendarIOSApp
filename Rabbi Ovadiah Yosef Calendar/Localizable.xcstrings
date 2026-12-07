@@ -111,6 +111,17 @@
     " מפטירין:" : {
 
     },
+    "%@, computed now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, מחושב עכשיו"
+          }
+        }
+      }
+    },
     "--:--:--" : {
       "shouldTranslate" : false
     },
@@ -197,6 +208,160 @@
         }
       }
     },
+    "above by %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מעל ב־%@"
+          }
+        }
+      }
+    },
+    "Air" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אוויר"
+          }
+        }
+      }
+    },
+    "below by %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מתחת ב־%@"
+          }
+        }
+      }
+    },
+    "calendar %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לפי הלוח %@"
+          }
+        }
+      }
+    },
+    "Calendar's (standard model)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "של הלוח (מודל רגיל)"
+          }
+        }
+      }
+    },
+    "Calendar's (that day's weather)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "של הלוח (מזג האוויר של אותו יום)"
+          }
+        }
+      }
+    },
+    "Clear the mark" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ניקוי הסימון"
+          }
+        }
+      }
+    },
+    "Date" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תאריך"
+          }
+        }
+      }
+    },
+    "Drawing the terrain…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "משרטט את פני השטח…"
+          }
+        }
+      }
+    },
+    "drawn %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "משורטט %@"
+          }
+        }
+      }
+    },
+    "Drawn terrain" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פני שטח משורטטים"
+          }
+        }
+      }
+    },
+    "Eye above the vantage point" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "גובה העין מעל נקודת התצפית"
+          }
+        }
+      }
+    },
+    "Follow sun" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "עקוב אחר השמש"
+          }
+        }
+      }
+    },
+    "Horizon" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אופק"
+          }
+        }
+      }
+    },
     "Humidity in the Refraction" : {
       "localizations" : {
         "he" : {
@@ -275,6 +440,226 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld דקות"
+          }
+        }
+      }
+    },
+    "level with it" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "בגובה הרכס"
+          }
+        }
+      }
+    },
+    "no server data" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אין נתוני שרת"
+          }
+        }
+      }
+    },
+    "partly from AWS" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "חלקם מ־AWS"
+          }
+        }
+      }
+    },
+    "Readouts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "נתונים"
+          }
+        }
+      }
+    },
+    "Refraction · azimuth" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שבירה · אזימוט"
+          }
+        }
+      }
+    },
+    "Reset view" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "איפוס התצוגה"
+          }
+        }
+      }
+    },
+    "Ridge altitude · distance" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "גובה הרכס · מרחק"
+          }
+        }
+      }
+    },
+    "Ridge in the picture" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הרכס בתמונה"
+          }
+        }
+      }
+    },
+    "Same, by the calendar's own test" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "כנ״ל, לפי הבדיקה של הלוח עצמו"
+          }
+        }
+      }
+    },
+    "Server horizon" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אופק מהשרת"
+          }
+        }
+      }
+    },
+    "Source" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מקור"
+          }
+        }
+      }
+    },
+    "Standard (calendar's not ready)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "רגיל (של הלוח עוד לא מוכן)"
+          }
+        }
+      }
+    },
+    "Sun altitude, true / apparent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "גובה השמש, אמיתי / נראה"
+          }
+        }
+      }
+    },
+    "Sun's bottom vs ridge" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תחתית השמש מול הרכס"
+          }
+        }
+      }
+    },
+    "Sun's top vs ridge" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ראש השמש מול הרכס"
+          }
+        }
+      }
+    },
+    "Terrain tiles" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אריחי פני שטח"
+          }
+        }
+      }
+    },
+    "The eye is %@ higher than the calendar's vantage point: the picture and the Sun move with it, the calendar's times don't." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "העין גבוהה ב־%@ מנקודת התצפית של הלוח: התמונה והשמש זזות איתה, זמני הלוח לא."
+          }
+        }
+      }
+    },
+    "Time" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שעה"
+          }
+        }
+      }
+    },
+    "Today" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "היום"
+          }
+        }
+      }
+    },
+    "View Horizon" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הצג אופק"
           }
         }
       }
