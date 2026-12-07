@@ -24,6 +24,12 @@ struct NetzPicture: @unchecked Sendable {
     let rise: (alt: Double, az: Double)
 }
 
+/// A rendered panorama and its image, as the render loop hands them over.
+struct NetzRender: @unchecked Sendable {
+    let panorama: Panorama
+    let image: CGImage
+}
+
 /// A drawn sky: the grid stretched over the screen, and how lit and how coloured the ground is under it.
 struct NetzSky: @unchecked Sendable {
     let image: CGImage
@@ -355,19 +361,26 @@ final class NetzViewModel: ObservableObject {
     /// heights while the server was slow) up to three redraws a minute apart; offline with nothing cached, a try a minute.
     private func render(_ view: PanoramaView, vantage: HorizonSetPoint?, rise: (alt: Double, az: Double)) {
         renderTask?.cancel()
+        renderTask = Self.render(view) { [weak self] p, image in
+            self?.picture = NetzPicture(panorama: p, image: image, vantage: vantage, rise: rise)
+        }
+    }
+
+    /// The render loop of `render(_:vantage:rise:)`, shown with `show` (the horizon view draws its pictures with it too).
+    static func render(_ view: PanoramaView, show: @escaping @MainActor (Panorama, CGImage) -> Void) -> Task<Void, Never> {
         let cache = ROYZmanim.cacheDirectory
         let shown = NetzFlag()
-        renderTask = Task { [weak self] in
-            func draw(_ preview: Bool) -> Task<NetzPicture?, Never> {
+        return Task { @MainActor in
+            func draw(_ preview: Bool) -> Task<NetzRender?, Never> {
                 Task.detached(priority: preview ? .userInitiated : .utility) {
                     // a fresh fetcher per attempt: it gives up on a host for its lifetime once it looks unreachable
                     let tiles = TerrainTiles(cacheDirectory: cache, terrainKey: view.terrainKey)
                     guard let p = await PanoramaRenderer.render(tiles, view, preview: preview),
                           let image = NetzViewModel.image(p) else { return nil }
-                    return NetzPicture(panorama: p, image: image, vantage: vantage, rise: rise)
+                    return NetzRender(panorama: p, image: image)
                 }
             }
-            func await_(_ t: Task<NetzPicture?, Never>) async -> NetzPicture? {
+            func await_(_ t: Task<NetzRender?, Never>) async -> NetzRender? {
                 await withTaskCancellationHandler { await t.value } onCancel: { t.cancel() }
             }
             var first = true, redraws = 0
@@ -376,19 +389,19 @@ final class NetzViewModel: ObservableObject {
                 if first {
                     first = false
                     // the real picture as soon as it's done; a rough one meanwhile if that takes a while
-                    let watcher = Task { @MainActor [weak self] in
-                        if let p = await full.value, !Task.isCancelled { shown.set(); self?.picture = p }
+                    let watcher = Task { @MainActor in
+                        if let p = await full.value, !Task.isCancelled { shown.set(); show(p.panorama, p.image) }
                     }
                     try? await Task.sleep(nanoseconds: NetzViewModel.previewAfterNs)
                     if !shown.isSet, !Task.isCancelled, let rough = await await_(draw(true)), !shown.isSet, !Task.isCancelled {
-                        self?.picture = rough
+                        show(rough.panorama, rough.image)
                     }
                     _ = await withTaskCancellationHandler { await watcher.value } onCancel: { watcher.cancel(); full.cancel() }
                 }
                 let p = await await_(full)
                 if Task.isCancelled { return }
                 if let p = p {
-                    self?.picture = p
+                    show(p.panorama, p.image)
                     if p.panorama.complete { return }
                     redraws += 1
                     if redraws > NetzViewModel.maxRedraws { return }
@@ -424,7 +437,7 @@ struct NetzView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showKindPicker = false
 
-    private static let imageryCredit = "Sentinel-2 cloudless – https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016)\nTerrain: ROYZmanim server (SRTM, FABDEM, national surveys); elsewhere AWS Terrain Tiles (Mapzen)"
+    static let imageryCredit = "Sentinel-2 cloudless – https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016)\nTerrain: ROYZmanim server (SRTM, FABDEM, national surveys); elsewhere AWS Terrain Tiles (Mapzen)"
 
     var body: some View {
         GeometryReader { geometry in

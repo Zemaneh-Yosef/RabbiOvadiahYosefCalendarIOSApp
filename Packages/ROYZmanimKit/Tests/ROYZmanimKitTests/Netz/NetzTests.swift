@@ -47,6 +47,49 @@ final class NetzTests: XCTestCase {
 
     // MARK: Android's rules
 
+    /// The horizon view's server horizon: the nearest point within half a degree, and the two around a direction.
+    func testHorizonViewServerHorizon() {
+        let point = Fixtures.horizon("horizon-jerusalem-point.json").points[0]
+        let profile = point.sunrise!.filter { $0.isDem }.sorted { $0.azimuthDeg < $1.azimuthDeg }
+        let server = ServerHorizon(point.sunrise)
+        let a = profile[1].azimuthDeg, b = profile[2].azimuthDeg
+        XCTAssertEqual(server.at(a + 0.01), profile[1])
+        XCTAssertNil(ServerHorizon(nil).at(a))
+        let mid = server.around((a + b) / 2)
+        XCTAssertEqual(mid?.0, profile[1])
+        XCTAssertEqual(mid?.1, profile[2])
+        XCTAssertEqual(mid?.2 ?? -1, 0.5, accuracy: 1e-9)
+        XCTAssertEqual(HorizonScene.facing(90), .sunrise)
+        XCTAssertEqual(HorizonScene.facing(-60), .sunset)
+        // the day's anchor: all of it up to 1 degree above the ridge, none from 4
+        let anchor = SunAnchor(bend: 0.3, ridge: 1)
+        XCTAssertEqual(HorizonScene.anchorShare(1.5, anchor), 1)
+        XCTAssertEqual(HorizonScene.anchorShare(3.5, anchor), 0.5, accuracy: 1e-12)
+        XCTAssertEqual(HorizonScene.anchorShare(6, anchor), 0)
+    }
+
+    /// The horizon view's own test of the calendar's sunrise: from the vantage point the listed time is seen from, the Sun's
+    /// top meets its threshold at that time (on dates with short nights, where the dawn-inversion correction does not move it).
+    func testHorizonViewCheckIsLevelAtListedSunrise() {
+        let set = Fixtures.horizon("horizon-jerusalem-vantage.json")
+        let context = ROYZmanimContext(settings: ROYZmanimSettings(inIsrael: true), horizon: set)
+        let tz = TimeZone(identifier: "Asia/Jerusalem")!
+        let geo = GeoLocation(locationName: "", latitude: 31.778, longitude: 35.2354, elevation: 754, timeZone: tz)
+        for date in [LocalDate(year: 2026, month: 3, day: 20), LocalDate(year: 2026, month: 6, day: 21)] {
+            guard let win = HorizonScene.freshSunrise(context: context, geoLocation: geo, date: date, kind: .anyPeak) else {
+                XCTFail("no sunrise \(date)"); continue
+            }
+            let az = NetzScene.sun(at: win.time, lat: geo.getLatitude(), lon: geo.getLongitude()).az
+            let v = HorizonScene.vantage(set, .sunrise, azDeg: az, winner: win.point)
+            XCTAssertEqual(v, win.point, "\(date)")
+            let check = HorizonScene.check(context: context, place: geo, date: date, event: .sunrise, vantage: v, eyeExtraM: 0, thresholds: true)
+            let st = check.sunTrue(win.time)
+            guard let thr = check.thresholdAt(st.az) else { XCTFail("no threshold \(date)"); continue }
+            // the any-peak limb is at most the top; it clears the threshold within the time's 1 ms rounding at the listed time
+            XCTAssertEqual(st.alt + check.air.sunRadiusDeg - thr, 0, accuracy: 0.005, "\(date)")
+        }
+    }
+
     func testTerrainKey() {
         XCTAssertEqual(SunriseVantage.terrainKey(Fixtures.horizon("horizon-jerusalem-vantage.json")), "ce251f1e25_4f4ce687ec")
         XCTAssertEqual(SunriseVantage.terrainKey(Fixtures.horizon("horizon-jerusalem-point.json")), "-_dd6e40573a")
