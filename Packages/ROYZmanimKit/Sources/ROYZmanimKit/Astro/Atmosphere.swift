@@ -244,6 +244,14 @@ public protocol Medium: AnyObject {
     var hasTrapLimit: Bool { get }
     func trapLimit(_ ho: Double, _ aDeg: Double, _ R: Double) -> Double?
     var supportsHeightAt: Bool { get }
+    /// A medium that gives exactly this one's answers and can be used on another thread at the same time (its own scratch
+    /// space and tables), so the work can be shared out among the cores; `i` 0 is this medium itself, and each `i` is made
+    /// once and kept. nil: none (the work stays on one thread).
+    func sibling(_ i: Int) -> Medium?
+}
+
+public extension Medium {
+    func sibling(_ i: Int) -> Medium? { nil }
 }
 
 /// mediumOf(createAtmosphere(...)).

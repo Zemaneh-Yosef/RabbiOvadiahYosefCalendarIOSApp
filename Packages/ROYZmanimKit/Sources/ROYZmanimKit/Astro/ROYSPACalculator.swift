@@ -123,6 +123,7 @@ open class ROYSPACalculator: SPACalculator {
     private var seaSurfaceLayer = false
     private var humidity = false
     private var terrainRays = true
+    private var parallelCores = ProcessInfo.processInfo.activeProcessorCount
     private var terrainImages: TerrainImageSearch = .off
     private var earlySunImages = false
     private var inversionRamp = true
@@ -171,6 +172,11 @@ open class ROYSPACalculator: SPACalculator {
     open func setHumidity(_ on: Bool) { locked { humidity = on }; clearResultCache() }
     open func getHumidity() -> Bool { locked { humidity } }
     open func setTerrainRayTracing(_ on: Bool) { locked { terrainRays = on }; clearResultCache() }
+    /// The cores a visible sunrise's rays are shared out among (1: this thread only; the result is the same).
+    open var parallelism: Int {
+        get { locked { parallelCores } }
+        set { locked { parallelCores = max(1, newValue) } }
+    }
     open func setEarlySunImages(_ on: Bool) { locked { earlySunImages = on }; clearResultCache() }
     open func setTerrainImageSearch(_ mode: TerrainImageSearch) { locked { terrainImages = mode }; clearResultCache() }
     open func setInversionRamp(_ on: Bool) { locked { inversionRamp = on }; clearResultCache() }
@@ -921,30 +927,36 @@ open class ROYSPACalculator: SPACalculator {
 
     private func computeThresholds(_ profile: [HorizonPoint], _ atm: Medium, _ ho: Double, _ floorM: Double, _ R: Double, _ scale: Double) -> HorizonThresholds {
         let seaAlt = atm.seaHorizon(ho, R, floorM)
+        func floorOf(_ p: HorizonPoint) -> Double { (p.floorM?.isFinite ?? false) ? p.floorM! : floorM }
+        let terrainRays = self.terrainRays, images = self.terrainImages
+        // Each DEM point's ridge, and the sea horizon over each floor the points have, is a ray traced through the air: most of a
+        // visible sunrise's time. They are shared out among the cores (each core with its own copy of the air, which gives exactly
+        // its answers: Medium.sibling), so the result is the same as on one.
+        var floors: [Double] = []
+        for p in profile where p.elevationDeg == nil {
+            let fl = floorOf(p)
+            if fl != floorM && !floors.contains(fl) { floors.append(fl) }
+        }
         var seaAlts: [Double: Double] = [floorM: seaAlt]
-        func seaAltOver(_ fl: Double) -> Double {
-            if let v = seaAlts[fl] { return v }
-            let v = atm.seaHorizon(ho, R, fl)
-            seaAlts[fl] = v
-            return v
+        let floorSeas = onCores(floors.count, atm) { m, i in m.seaHorizon(ho, R, floors[i]) }
+        for (i, fl) in floors.enumerated() { seaAlts[fl] = floorSeas[i] }
+        let apps: [Double] = onCores(profile.count, atm) { m, i in
+            let p = profile[i]
+            if let el = p.elevationDeg { return el }
+            let fl = floorOf(p)
+            let elevation: (Double, Double) -> Double = { hm, dm in
+                terrainRays
+                    ? terrainElevation(m, ho, hm, dm, R, fl, images)
+                    : geometricElevation(ho, hm, dm, R) + terrestrialRefraction(m, ho, hm, hypot(dm, (R + hm) * cos(dm / R) - (R + ho)))
+            }
+            var app = elevation(p.heightM ?? .nan, (p.distanceKm ?? .nan) * 1000)
+            for alt in p.alternates ?? [] where alt.count >= 2 { app = self.nanPropagatingMax(app, elevation(alt[1], alt[0] * 1000)) }
+            return app
         }
         var pts: [(az: Double, app: Double, i: Int)] = []
         for (idx, p) in profile.enumerated() {
-            var app: Double, sea = seaAlt
-            if let el = p.elevationDeg {
-                app = el
-            } else {
-                let fl = (p.floorM?.isFinite ?? false) ? p.floorM! : floorM
-                sea = seaAltOver(fl)
-                let elevation: (Double, Double) -> Double = { hm, dm in
-                    self.terrainRays
-                        ? terrainElevation(atm, ho, hm, dm, R, fl, self.terrainImages)
-                        : geometricElevation(ho, hm, dm, R) + terrestrialRefraction(atm, ho, hm, hypot(dm, (R + hm) * cos(dm / R) - (R + ho)))
-                }
-                app = elevation(p.heightM ?? .nan, (p.distanceKm ?? .nan) * 1000)
-                for alt in p.alternates ?? [] where alt.count >= 2 { app = nanPropagatingMax(app, elevation(alt[1], alt[0] * 1000)) }
-            }
-            pts.append(((p.azimuthDeg.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360), nanPropagatingMax(app, sea), idx))
+            let sea = p.elevationDeg == nil ? seaAlts[floorOf(p)]! : seaAlt
+            pts.append(((p.azimuthDeg.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360), nanPropagatingMax(apps[idx], sea), idx))
         }
         pts.sort { $0.az != $1.az ? $0.az < $1.az : $0.i < $1.i }
         precondition(pts.count >= 2, "Horizon profile needs at least two points")
@@ -984,6 +996,29 @@ open class ROYSPACalculator: SPACalculator {
             return min(t, la[k])
         }
         return HorizonThresholds(azimuthDeg: pts.map { $0.az }, apparentDeg: pts.map { $0.app }, thresholdDeg: pts.map { threshold($0.app) })
+    }
+
+    /// `work` for 0..<n, shared out in contiguous runs among up to `parallelism` cores, each run with its own copy of `atm`
+    /// (Medium.sibling); on this thread with `atm` itself when the medium has no copies or there is one item. The results in
+    /// order, the same either way.
+    private func onCores<T>(_ n: Int, _ atm: Medium, _ work: @escaping (Medium, Int) -> T) -> [T] {
+        let k = n < 2 || atm.sibling(1) == nil ? 1 : min(n, min(parallelism, ProcessInfo.processInfo.activeProcessorCount))
+        if k <= 1 { return (0..<n).map { work(atm, $0) } }
+        let runs = ThresholdRuns<T>(n)
+        DispatchQueue.concurrentPerform(iterations: k) { c in
+            let m = atm.sibling(c)!
+            runs.put(n * c / k ..< n * (c + 1) / k, (n * c / k ..< n * (c + 1) / k).map { work(m, $0) })
+        }
+        return runs.all
+    }
+
+    /// The runs' results, put in from the Dispatch threads.
+    private final class ThresholdRuns<T>: @unchecked Sendable {
+        private let lock = NSLock()
+        private var items: [T?]
+        init(_ n: Int) { items = [T?](repeating: nil, count: n) }
+        func put(_ at: Range<Int>, _ v: [T]) { lock.lock(); for (j, i) in at.enumerated() { items[i] = v[j] }; lock.unlock() }
+        var all: [T] { lock.lock(); defer { lock.unlock() }; return items.map { $0! } }
     }
 
     /// Math.max: NaN if either is NaN.

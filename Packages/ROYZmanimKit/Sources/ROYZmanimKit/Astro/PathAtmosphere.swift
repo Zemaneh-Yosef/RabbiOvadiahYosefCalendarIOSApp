@@ -139,6 +139,14 @@ public final class PathMedium: Medium {
     private var climbSafeFrom: [Double: Double] = [:]
     private var grids: [Double: (z: [Double], m: [[Double]])] = [:]
     private let lock = NSRecursiveLock()
+    // what the siblings are built again from (baseKey: the key before the settings' suffixes, the generated one if none was given)
+    private let profiles: [PathProfile]
+    private let baseKey: String
+    private let surfaceLayer: Bool
+    private let humidity: Bool
+    private let latitudeDeg: Double
+    private var siblings: [Medium] = []
+    private let siblingLock = NSLock()
 
     private static var nextId = 0
     private static let idLock = NSLock()
@@ -148,6 +156,7 @@ public final class PathMedium: Medium {
     ///   humidity use the levels' td / rh; latitudeDeg surface gravity above / below the levels.
     public init(_ profiles: [PathProfile], key: String? = nil, surfaceLayer: Bool = true, humidity: Bool = false, latitudeDeg: Double = .nan) {
         precondition(!profiles.isEmpty, "No path profiles")
+        self.profiles = profiles; self.surfaceLayer = surfaceLayer; self.humidity = humidity; self.latitudeDeg = latitudeDeg
         let sorted = profiles.enumerated().sorted {
             $0.element.distanceKm != $1.element.distanceKm ? $0.element.distanceKm < $1.element.distanceKm : $0.offset < $1.offset
         }.map { $0.element }
@@ -165,6 +174,7 @@ public final class PathMedium: Medium {
             PathMedium.idLock.lock(); PathMedium.nextId += 1; let id = PathMedium.nextId; PathMedium.idLock.unlock()
             base = "path|obj\(id)"
         }
+        baseKey = base
         self.key = base + (surfaceLayer ? "|sl" : "") + (moist ? "|h" : "") + (latitudeDeg.isFinite ? String(format: "|lat%.2f", latitudeDeg) : "")
     }
 
@@ -225,6 +235,17 @@ public final class PathMedium: Medium {
             i += 1
         }
         return aDeg - (b - th) / DEG
+    }
+
+    /// Siblings 1, 2, ...: the same air built again (same key, not in the cache), so each has its own scratch state and lazily
+    /// filled tables.
+    public func sibling(_ i: Int) -> Medium? {
+        if i == 0 { return self }
+        siblingLock.lock(); defer { siblingLock.unlock() }
+        while siblings.count < i {
+            siblings.append(PathMedium(profiles, key: baseKey, surfaceLayer: surfaceLayer, humidity: humidity, latitudeDeg: latitudeDeg))
+        }
+        return siblings[i - 1]
     }
 
     public func nm1(_ h: Double) -> Double { lock.lock(); defer { lock.unlock() }; return tabs[0].at(h).0 }

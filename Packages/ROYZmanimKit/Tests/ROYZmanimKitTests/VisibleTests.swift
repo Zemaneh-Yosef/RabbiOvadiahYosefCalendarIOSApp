@@ -90,6 +90,52 @@ final class VisibleTests: XCTestCase {
         }
     }
 
+    /// The rays of a visible sunrise are shared out among the cores, each with its own copy of the air: the thresholds, and so
+    /// the times, are exactly those of one core.
+    func testThresholdsAreTheSameOnAnyNumberOfCores() {
+        let geo = TestAir.geo(places["Jerusalem"]!)
+        let d = TestAir.date("2026-03-20")
+        var traced = 0
+        for air in ["inversion", "warmPath", "standard"] {
+            for setName in ["vantage", "coast"] {
+                for p in sets[setName]!.points {
+                    guard let profile = p.horizon(.sunrise), profile.count >= 2 else { continue }
+                    let spot = GeoLocation(locationName: "", latitude: p.lat, longitude: p.lon, elevation: max(0, p.height), timeZone: geo.getTimeZone())
+                    let observer = ObserverHeight(heightM: p.height, groundM: p.ground)
+                    let one = TestAir.calc(geo, air); one.parallelism = 1
+                    let many = TestAir.calc(geo, air); many.parallelism = 6
+                    let a = one.getHorizonThresholds(d, spot, profile, .sunrise, observer)
+                    let b = many.getHorizonThresholds(d, spot, profile, .sunrise, observer)
+                    let what = "\(air) \(setName) \(p.lat),\(p.lon)"
+                    XCTAssertEqual(a.azimuthDeg, b.azimuthDeg, what)
+                    XCTAssertEqual(a.apparentDeg, b.apparentDeg, what)
+                    XCTAssertEqual(a.thresholdDeg, b.thresholdDeg, what)
+                    traced += 1
+                }
+            }
+        }
+        XCTAssertGreaterThan(traced, 3)
+        let c1 = TestAir.calc(geo, "inversion"); c1.parallelism = 1
+        let c6 = TestAir.calc(geo, "inversion"); c6.parallelism = 6
+        let events1 = c1.getVisibleEvents(d, geo, sets["vantage"]!, .sunrise)
+        let events6 = c6.getVisibleEvents(d, geo, sets["vantage"]!, .sunrise)
+        XCTAssertEqual(events1.map { $0.epochMs }, events6.map { $0.epochMs })
+    }
+
+    /// A path air's copies (for the other cores) answer exactly as it does, and keep its key.
+    func testPathAirSiblingsAnswerTheSame() throws {
+        let p = Fixtures.json("astro-primitives.json")["paths"].array.first { $0["name"].s == "inversion" }!
+        let m = PathMedium(try p["profiles"].decode([PathProfile].self))
+        XCTAssertTrue(m.sibling(0) === m)
+        let s = m.sibling(2)!
+        XCTAssertTrue(m.sibling(2)! === s)
+        XCTAssertFalse(s === m)
+        XCTAssertEqual(s.key, m.key)
+        for fl in [0.0, 50, 300] { XCTAssertEqual(m.seaHorizon(800, 6371008.8, fl), s.seaHorizon(800, 6371008.8, fl)) }
+        XCTAssertEqual(m.refraction(800, 0.2, 6371008.8, 0), s.refraction(800, 0.2, 6371008.8, 0))
+        XCTAssertNil(SphericalMedium(Atmosphere(temperatureC: 15, pressureMb: 1013.25, heightM: 0, vapourMb: 0, latitudeDeg: .nan)).sibling(1))
+    }
+
     /// The refraction view's ridgeOf reduces a server point exactly as the thresholds do (the horizon view's ridge).
     func testRidgeOfMatchesThresholds() {
         let geo = TestAir.geo(places["Jerusalem"]!)
