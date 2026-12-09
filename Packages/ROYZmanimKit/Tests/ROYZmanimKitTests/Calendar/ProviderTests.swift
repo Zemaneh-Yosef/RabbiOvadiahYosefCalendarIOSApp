@@ -138,4 +138,20 @@ final class ProviderTests: XCTestCase {
                                      weatherStamp: "123|true")
         XCTAssertFalse(ROYZmanimCalendar(geoLocation: geo, context: other, localDate: date).hasVisibleSunrise)
     }
+
+    /// A visible sunrise another thread is tracing is waited for, not traced again.
+    func testVisibleSunriseIsTracedOnceWhenAskedTwice() {
+        let context = ROYZmanimContext.standard(ROYZmanimSettings(inIsrael: false))
+        let made = NSLock()
+        var count = 0
+        DispatchQueue.concurrentPerform(iterations: 4) { _ in
+            let ms = context.visibleSunrise("40.8|-73.7|23.0|America/New_York|2026-12-09") {
+                made.lock(); count += 1; made.unlock()
+                Thread.sleep(forTimeInterval: 0.2)
+                return 1_765_282_000_000
+            }
+            XCTAssertEqual(ms, 1_765_282_000_000)
+        }
+        XCTAssertEqual(count, 1)
+    }
 }

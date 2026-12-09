@@ -225,7 +225,8 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
     open func getSunriseFullDisk() -> Date? {
         if synced == nil, let horizon = context.horizon {
             let options = VisibleOptions(limbPoints: 24, stepSeconds: 10, inversionCorrection: false, limb: "full")
-            let ms = tracer.getVisibleSunrise(localDate, geoLocation, horizon, options)
+            let date = localDate, geo = geoLocation, tracer = self.tracer
+            let ms = context.visibleSunrise("full|\(visibleKey)") { tracer.getVisibleSunrise(date, geo, horizon, options) }
             if ms.isFinite { return Date(timeIntervalSince1970: ms.rounded() / 1000) }
         }
         let zenith = AstronomicalCalendar.GEOMETRIC_ZENITH - calc.getSolarRadius() + calc.getRefraction()
