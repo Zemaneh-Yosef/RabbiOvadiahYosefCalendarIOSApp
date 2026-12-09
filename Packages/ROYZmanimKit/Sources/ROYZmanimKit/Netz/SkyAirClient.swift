@@ -99,7 +99,7 @@ public enum SkyAirClient {
 
     /// Starts fetching a place's forecasts (if not kept already), so that `at` finds them when it is asked.
     public static func prefetch(_ env: DataEnvironment, lat: Double, lon: Double) {
-        Task.detached(priority: .utility) { _ = await at(env, lat: lat, lon: lon, instant: Date()) }
+        Task.detached(priority: .utility) { _ = await at(env, lat: lat, lon: lon, instant: Date(timeIntervalSince1970: env.now() / 1000)) }
     }
 
     static func haze(_ blh: Hourly?, _ aq: Hourly?, _ s: Double) -> Haze? {

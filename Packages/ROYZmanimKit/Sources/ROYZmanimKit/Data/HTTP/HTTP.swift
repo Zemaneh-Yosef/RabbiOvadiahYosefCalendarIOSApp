@@ -97,10 +97,13 @@ public final class DataEnvironment: @unchecked Sendable {
     let modelRuns = ModelRunRecords()
     let memo = RequestMemo()
 
+    /// The device clock in epoch ms: the one place the kit reads it (CI checks that nothing else does).
+    public static let systemClock: @Sendable () -> Double = { Date().timeIntervalSince1970 * 1000 } // clock-read-ok
+
     public init(transport: HTTPTransport = URLSessionTransport(),
                 serverURL: String = DataEnvironment.defaultServer,
                 userAgent: String = "ROYZmanimKit (Zemaneh Yosef iOS)",
-                now: @escaping @Sendable () -> Double = { Date().timeIntervalSince1970 * 1000 },
+                now: @escaping @Sendable () -> Double = DataEnvironment.systemClock,
                 sleep: @escaping @Sendable (Double) async throws -> Void = { s in
                     if s > 0 { try await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) } },
                 isOnline: @escaping @Sendable () -> Bool = { true }) {

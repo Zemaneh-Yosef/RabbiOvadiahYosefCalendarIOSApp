@@ -56,6 +56,7 @@ public final class TerrainTiles: PanoramaTileSource, @unchecked Sendable {
     let transport: HTTPTransport
     let decodeImagery: ImageryDecoder?
     let userAgent: String
+    let now: @Sendable () -> Double
     let demServerDir: String
 
     private let lock = NSLock()
@@ -72,13 +73,14 @@ public final class TerrainTiles: PanoramaTileSource, @unchecked Sendable {
     ///   - decodeImagery: JPEG decoding; default ImageIO where there is one. nil: no imagery (hillshaded heights only).
     public init(cacheDirectory: URL, serverURL: String = DataEnvironment.defaultServer, terrainKey: String? = nil,
                 transport: HTTPTransport = TerrainTiles.sharedTransport, decodeImagery: ImageryDecoder? = TerrainTiles.platformDecoder,
-                userAgent: String = "ROYZmanimKit (Zemaneh Yosef iOS)") {
+                userAgent: String = "ROYZmanimKit (Zemaneh Yosef iOS)", now: @escaping @Sendable () -> Double = DataEnvironment.systemClock) {
         root = cacheDirectory.appendingPathComponent("netz-tiles", isDirectory: true)
         server = serverURL.replacingOccurrences(of: "/+$", with: "", options: .regularExpression)
         self.terrainKey = terrainKey
         self.transport = transport
         self.decodeImagery = decodeImagery
         self.userAgent = userAgent
+        self.now = now
         demServerDir = "dem-server/" + (terrainKey.map { "v-\($0)" } ?? "latest")
     }
 
@@ -128,7 +130,7 @@ public final class TerrainTiles: PanoramaTileSource, @unchecked Sendable {
             let png = file(demServerDir, k, "png")
             if let t = readDem(png, clampSea: false) { return t }
             let none = file(demServerDir, k, "none")
-            let never = Self.fresh(none, Self.noneKeepS)
+            let never = fresh(none, Self.noneKeepS)
             if !never && locked({ serverFails }) < Self.maxFails {
                 let v = terrainKey.map { "?v=\($0)" } ?? ""
                 let r = await get("\(server)/v1/terrain-tiles/\(k.z)/\(k.x)/\(k.y).png\(v)", Self.serverTimeoutS, counting: \.serverFails)
@@ -207,9 +209,9 @@ public final class TerrainTiles: PanoramaTileSource, @unchecked Sendable {
         root.appendingPathComponent("\(kind)/\(k.z)/\(k.x)/\(k.y).\(ext)")
     }
 
-    static func fresh(_ f: URL, _ maxAge: TimeInterval) -> Bool {
+    func fresh(_ f: URL, _ maxAge: TimeInterval) -> Bool {
         guard let at = (try? FileManager.default.attributesOfItem(atPath: f.path))?[.modificationDate] as? Date else { return false }
-        return Date().timeIntervalSince(at) < maxAge
+        return now() / 1000 - at.timeIntervalSince1970 < maxAge
     }
 
     /// Atomic, so a half-written tile is never read back; best-effort. The first write of an instance trims the cache.

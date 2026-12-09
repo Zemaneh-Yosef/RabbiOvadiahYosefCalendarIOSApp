@@ -118,7 +118,7 @@ final class ProviderTests: XCTestCase {
         let (p, _) = try provider(place, cache: cache)
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("vs-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir); VisibleSunriseStore.shared = nil }
-        VisibleSunriseStore.shared = VisibleSunriseStore(directory: dir)
+        VisibleSunriseStore.shared = VisibleSunriseStore(directory: dir, now: { place.clock })
         let date = PlainDate(string: "2026-12-03")!.localDate
         let settings = ROYZmanimSettings(inIsrael: true)
         let cal = await p.calendar(for: geo, date: date, settings: settings)
@@ -127,7 +127,7 @@ final class ProviderTests: XCTestCase {
 
         // a later launch: a new store reading the file, a new context from what is stored
         try await Task.sleep(nanoseconds: 1_500_000_000) // the write is deferred
-        VisibleSunriseStore.shared = VisibleSunriseStore(directory: dir)
+        VisibleSunriseStore.shared = VisibleSunriseStore(directory: dir, now: { place.clock })
         let (later, _) = try provider(place, cache: cache)
         let again = later.cachedCalendar(for: geo, date: date, settings: settings)
         XCTAssertTrue(again.hasVisibleSunrise)

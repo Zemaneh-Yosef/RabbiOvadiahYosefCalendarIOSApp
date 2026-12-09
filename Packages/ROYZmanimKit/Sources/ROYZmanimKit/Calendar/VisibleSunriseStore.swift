@@ -15,6 +15,8 @@ public final class VisibleSunriseStore: @unchecked Sendable {
     private struct Entry: Codable { var f: String; var ms: Double? }
 
     private let url: URL
+    /// Now, epoch milliseconds (which entries are past); tests pass their frozen clock.
+    private let now: @Sendable () -> Double
     private let lock = NSLock()
     private var entries: [String: Entry]?
     /// Keys in the order they were added (the oldest are dropped past maxEntries).
@@ -22,8 +24,9 @@ public final class VisibleSunriseStore: @unchecked Sendable {
     private var writeQueued = false
     private let writer = DispatchQueue(label: "visible-sunrise-store", qos: .utility)
 
-    public init(directory: URL) {
+    public init(directory: URL, now: @escaping @Sendable () -> Double = DataEnvironment.systemClock) {
         url = directory.appendingPathComponent(Self.fileName)
+        self.now = now
     }
 
     /// The stored time (epoch ms; NaN = the Sun isn't seen to rise) when it was computed from data with this fingerprint.
@@ -63,7 +66,7 @@ public final class VisibleSunriseStore: @unchecked Sendable {
         var map = load()
         var utc = Calendar(identifier: .gregorian)
         utc.timeZone = TimeZone(identifier: "UTC")!
-        let y = utc.dateComponents([.year, .month, .day], from: Date().addingTimeInterval(-86400)) // a place may be a day behind
+        let y = utc.dateComponents([.year, .month, .day], from: Date(timeIntervalSince1970: now() / 1000 - 86400)) // a place may be a day behind
         let yesterday = PlainDate(year: y.year!, month: y.month!, day: y.day!).description
         for k in map.keys where (Self.date(of: k) ?? "") < yesterday { map[k] = nil }
         order.removeAll { map[$0] == nil }
