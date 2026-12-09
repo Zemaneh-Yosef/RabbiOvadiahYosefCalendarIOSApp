@@ -1,0 +1,89 @@
+name: CI
+
+# ROYZmanimKit tests on every push and pull request; an unsigned build of the app
+# (with its widget and watch app) on every push to main, to prove it still compiles.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  clock-reads:
+    name: No direct clock reads
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: .github/scripts/check-clock-reads.sh
+
+  test:
+    name: ROYZmanimKit tests
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - uses: actions/cache@v4
+        with:
+          path: Packages/ROYZmanimKit/.build
+          key: spm-${{ runner.os }}-${{ hashFiles('Packages/ROYZmanimKit/Package.swift', 'Packages/ROYZmanimKit/Package.resolved') }}
+          restore-keys: spm-${{ runner.os }}-
+
+      - name: Run tests
+        working-directory: Packages/ROYZmanimKit
+        # Optimised (with @testable kept): the calendar parity tests trace light through the air for every day, and run
+        # about ten times faster than in a debug build.
+        run: swift test -c release -Xswiftc -enable-testing --parallel --xunit-output "$RUNNER_TEMP/royzmanimkit.xml"
+
+      - name: Test summary
+        if: always()
+        uses: mikepenz/action-junit-report@v5
+        with:
+          report_paths: ${{ runner.temp }}/royzmanimkit*.xml
+          check_name: ROYZmanimKit tests
+          annotate_only: true
+
+  nightly:
+    name: Unsigned app build
+    needs: test
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Build (no signing)
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project "Rabbi Ovadiah Yosef Calendar.xcodeproj" \
+            -scheme "Rabbi Ovadiah Yosef Calendar" \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            | tee "$RUNNER_TEMP/xcodebuild.log" | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" "$RUNNER_TEMP/xcodebuild.log"
+
+      - name: Keep build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-log
+          path: ${{ runner.temp }}/xcodebuild.log
+          if-no-files-found: ignore
