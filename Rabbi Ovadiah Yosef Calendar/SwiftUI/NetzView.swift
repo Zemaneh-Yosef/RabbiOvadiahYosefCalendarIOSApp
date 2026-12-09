@@ -87,6 +87,9 @@ final class NetzViewModel: ObservableObject {
     private var skyAirKey: String?
     private var skyTask: Task<Void, Never>?
     private var skyKey: String?
+    /// The air the sky's tables are built for (see `updateSkyTablesAir`); nil until the first air, so no sky meanwhile.
+    private var skyTablesAir: SkyAir?
+    private var openedAt = Date()
     private var skyEveryS = NetzViewModel.skyEveryS
     private var pictureKey: String?
     private var pixelSize = CGSize.zero
@@ -109,6 +112,8 @@ final class NetzViewModel: ObservableObject {
     static let skyFadeS = 1.2
     /// Setting up a sky longer than this (s) was building its air's tables.
     static let skyTablesS = 0.15
+    /// How long the sky waits for the day's air before it is drawn for typical air.
+    static let firstAirWaitS = 3.0
 
     init() {
         kind = SunriseKind(stored: UserDefaults.getMyUserDefaults().string(forKey: SunriseKind.defaultsKey))
@@ -117,6 +122,7 @@ final class NetzViewModel: ObservableObject {
     // MARK: Life cycle
 
     func start() {
+        openedAt = Date()
         idleTimerWasDisabled = UIApplication.shared.isIdleTimerDisabled
         UIApplication.shared.isIdleTimerDisabled = true
         statusDismissed = false
@@ -149,7 +155,7 @@ final class NetzViewModel: ObservableObject {
         observers = []
         for task in [clock, daysTask, renderTask, skyAirTask, skyTask] { task?.cancel() }
         clock = nil; daysTask = nil; renderTask = nil; skyAirTask = nil; skyTask = nil
-        computingKey = nil; pictureKey = nil; skyAirKey = nil; skyKey = nil
+        computingKey = nil; pictureKey = nil; skyAirKey = nil; skyKey = nil; skyTablesAir = nil
     }
 
     /// The place's data: the stored data while current, else downloaded (the zmanim screen usually has it already).
@@ -302,7 +308,7 @@ final class NetzViewModel: ObservableObject {
             renderTask?.cancel()
             renderTask = Task { @MainActor [weak self] in
                 let air = view.air
-                let done = await Task.detached(priority: .userInitiated) { () -> NetzRender? in
+                let done = await Task.detached(priority: .utility) { () -> NetzRender? in
                     guard let p = PanoramaRenderer.retint(old.panorama, air: air), let image = NetzViewModel.image(p) else { return nil }
                     return NetzRender(panorama: p, image: image)
                 }.value
@@ -340,11 +346,24 @@ final class NetzViewModel: ObservableObject {
         }
     }
 
+    /// The sky's tables for an air take seconds to build, so while the place's data are still downloading a new air waits (the
+    /// sky drawn for the last one stays up) until the download is done, and the tables are built once, for the air it brings.
+    /// The first air is used as soon as it is worked out (typical air if that takes more than `firstAirWaitS`, as offline), not
+    /// typical air first and then the day's. The picture follows every air: redrawing its haze takes milliseconds.
+    private func updateSkyTablesAir() {
+        if let air = skyAir {
+            if skyTablesAir == nil || !ROYZmanim.provider.status(for: geoLocation).isDownloading { skyTablesAir = air }
+        } else if skyTablesAir == nil, Date().timeIntervalSince(openedAt) >= Self.firstAirWaitS {
+            skyTablesAir = .typical
+        }
+    }
+
     /// The sky in every direction on the screen, for the Sun at the sky's time, the day's air, the light pollution and the
     /// eye's height, seen as the picture sees it: worked out off the main thread every `skyEveryS` (the last sky stays up
     /// until the next is ready), one at a time.
     private func updateSky() {
-        guard pixelSize.width >= 1, pixelSize.height >= 1, skyTask == nil else { return }
+        updateSkyTablesAir()
+        guard pixelSize.width >= 1, pixelSize.height >= 1, skyTask == nil, let air = skyTablesAir else { return }
         let geo = geoLocation
         let skyTime = NetzCountdown.skyTime(phase, now: now)
         let second = (skyTime.timeIntervalSince1970 / skyEveryS).rounded(.down) * skyEveryS
@@ -355,7 +374,6 @@ final class NetzViewModel: ObservableObject {
         let centreAlt = view?.centreAltDeg ?? 0
         let renderW = min(w, NetzScene.maxRenderWidth), renderH = max(1, h * renderW / max(1, w))
         let fov = max(NetzScene.minFovDeg, min(NetzScene.maxFovDeg, NetzScene.baseFovDeg * Double(renderW) / Double(renderH)))
-        let air = skyAir ?? .typical
         let elevation = picture?.vantage?.height ?? 0
         let lightPollution = context?.haze?.blpCdM2
         let key = "\(second)|\(w)x\(h)|\(heading)|\(centreAlt)|\(air.hashValue)|\(elevation)|\(lightPollution ?? -1)"

@@ -116,6 +116,33 @@ final class TerrainTilesTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: latest.path))
     }
 
+    /// A tile read once is kept decoded in memory for the app: the next render (another TerrainTiles) neither reads nor decodes it again.
+    func testDecodedTilesAreKeptInMemory() async throws {
+        final class Counter: @unchecked Sendable { private let l = NSLock(); private var n = 0; func hit() { l.lock(); n += 1; l.unlock() }; var count: Int { l.lock(); defer { l.unlock() }; return n } }
+        let t = FakeTransport { url in url.contains("/v1/terrain-tiles/") ? Self.ok(512) : Self.ok(-5) }
+        let first = try await XCTUnwrapAsync(await tiles(t).heights(k))
+        XCTAssertEqual(TileMath.unpackHeight(first[0]), 512)
+        try FileManager.default.removeItem(at: dir.appendingPathComponent("netz-tiles/dem-server/v-abc_def/12/2449/1666.png"))
+        let offline = FakeTransport { _ in throw DataError.offline }
+        let again = try await XCTUnwrapAsync(await tiles(offline).heights(k))
+        XCTAssertEqual(TileMath.unpackHeight(again[0]), 512)
+        XCTAssertEqual(offline.asked, [], "neither asked for nor read from disk again")
+        // another terrain version is another tile
+        let other = FakeTransport { _ in Self.ok(9) }
+        let o = try await XCTUnwrapAsync(await tiles(other, key: "other").heights(k))
+        XCTAssertEqual(TileMath.unpackHeight(o[0]), 9)
+        // imagery: decoded once, kept after its file is gone
+        let decodes = Counter()
+        let decoder: ImageryDecoder = { _ in decodes.hit(); return [UInt32](repeating: 0xFF336699, count: 65536) }
+        let img = FakeTransport { _ in HTTPResponse(status: 200, body: Data([0xFF, 0xD8])) }
+        let ik = TileKey(13, 4898, 3332)
+        _ = await tiles(img, imagery: decoder).imagery(ik)
+        try FileManager.default.removeItem(at: dir.appendingPathComponent("netz-tiles/img/13/4898/3332.jpg"))
+        let kept = await tiles(offline, imagery: decoder).imagery(ik)
+        XCTAssertNotNil(kept)
+        XCTAssertEqual(decodes.count, 1, "not decoded again")
+    }
+
     func testImageryUrlAndDecoding() async throws {
         let t = FakeTransport { _ in HTTPResponse(status: 200, body: Data([0xFF, 0xD8])) }
         let decoder: ImageryDecoder = { _ in [UInt32](repeating: 0xFF336699, count: 65536) }

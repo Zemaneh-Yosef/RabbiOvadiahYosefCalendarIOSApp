@@ -128,7 +128,7 @@ public final class TerrainTiles: PanoramaTileSource, @unchecked Sendable {
         pruneOldVersions()
         if Self.serverZooms.contains(k.z) {
             let png = file(demServerDir, k, "png")
-            if let t = readDem(png, clampSea: false) { return t }
+            if let t = recalled(png) ?? readDem(png, clampSea: false) { return t }
             let none = file(demServerDir, k, "none")
             let never = fresh(none, Self.noneKeepS)
             if !never && locked({ serverFails }) < Self.maxFails {
@@ -136,6 +136,7 @@ public final class TerrainTiles: PanoramaTileSource, @unchecked Sendable {
                 let r = await get("\(server)/v1/terrain-tiles/\(k.z)/\(k.x)/\(k.y).png\(v)", Self.serverTimeoutS, counting: \.serverFails)
                 if let body = r.body, let t = Self.decodeDem(body, clampSea: false) {
                     write(png, body)
+                    remember(png, t)
                     return t
                 }
                 if r.status == 404 && !r.pending { write(none, Data()) } else { locked { substituted = true } }
@@ -144,10 +145,11 @@ public final class TerrainTiles: PanoramaTileSource, @unchecked Sendable {
             }
         }
         let aws = file("dem-aws", k, "png")
-        if let t = readDem(aws, clampSea: true) { return t }
+        if let t = recalled(aws) ?? readDem(aws, clampSea: true) { return t }
         let r = await get("\(Self.awsTerrarium)/\(k.z)/\(k.x)/\(k.y).png", Self.awsTimeoutS, counting: nil)
         guard let body = r.body, let t = Self.decodeDem(body, clampSea: true) else { return nil }
         write(aws, body)
+        remember(aws, t)
         return t
     }
 
@@ -155,15 +157,16 @@ public final class TerrainTiles: PanoramaTileSource, @unchecked Sendable {
     public func imagery(_ k: TileKey) async -> [UInt16]? {
         guard k.z <= Self.maxImageryZoom, let decode = decodeImagery else { return nil }
         let f = file("img", k, "jpg")
+        if let t = recalled(f) { return t }
         if let d = try? Data(contentsOf: f) {
-            if let px = decode(d), px.count == TileMath.tile * TileMath.tile { return TileMath.packColours(px) }
+            if let px = decode(d), px.count == TileMath.tile * TileMath.tile { return remember(f, TileMath.packColours(px)) }
             try? FileManager.default.removeItem(at: f)
         }
         guard locked({ imageryFails }) < Self.maxFails else { return nil }
         let r = await get("\(Self.imageryURL)/\(k.z)/\(k.y)/\(k.x).jpg", Self.imageryTimeoutS, counting: \.imageryFails)
         guard let body = r.body, let px = decode(body), px.count == TileMath.tile * TileMath.tile else { return nil }
         write(f, body)
-        return TileMath.packColours(px)
+        return remember(f, TileMath.packColours(px))
     }
 
     /// The ground height (m above sea level) at a point from the zoom-14 tile under it (the eye's height when the horizon
@@ -200,10 +203,45 @@ public final class TerrainTiles: PanoramaTileSource, @unchecked Sendable {
 
     private func readDem(_ f: URL, clampSea: Bool) -> [UInt16]? {
         guard let d = try? Data(contentsOf: f) else { return nil }
-        if let t = Self.decodeDem(d, clampSea: clampSea) { return t }
+        if let t = Self.decodeDem(d, clampSea: clampSea) { return remember(f, t) }
         try? FileManager.default.removeItem(at: f)
         return nil
     }
+
+    // MARK: Decoded tiles kept in memory
+
+    /// How many decoded tiles (128 KB each) are kept in memory: a full panorama reads about 50.
+    static let decodedKept = 160
+
+    /// The last `decodedKept` tiles read or downloaded, decoded, by their file (its path names the source, the terrain
+    /// version, the zoom and the tile), for the whole app: a redraw (other air, the server's tiles replacing AWS's, the screen
+    /// opened again) reads them from here, not from disk and the decoder again. A file's tile never changes (a new terrain
+    /// version has its own folder), and tiles are never changed once decoded.
+    private final class DecodedTiles: @unchecked Sendable {
+        private let lock = NSLock()
+        private var tiles: [String: [UInt16]] = [:]
+        private var order: [String] = []     // least recently used first
+
+        func get(_ path: String) -> [UInt16]? {
+            lock.lock(); defer { lock.unlock() }
+            guard let t = tiles[path] else { return nil }
+            if let i = order.lastIndex(of: path) { order.remove(at: i); order.append(path) }
+            return t
+        }
+
+        func put(_ path: String, _ tile: [UInt16]) {
+            lock.lock(); defer { lock.unlock() }
+            if tiles.updateValue(tile, forKey: path) != nil, let i = order.lastIndex(of: path) { order.remove(at: i) }
+            order.append(path)
+            while order.count > TerrainTiles.decodedKept { tiles.removeValue(forKey: order.removeFirst()) }
+        }
+    }
+
+    private static let decoded = DecodedTiles()
+
+    private func recalled(_ f: URL) -> [UInt16]? { Self.decoded.get(f.path) }
+
+    @discardableResult private func remember(_ f: URL, _ tile: [UInt16]) -> [UInt16] { Self.decoded.put(f.path, tile); return tile }
 
     func file(_ kind: String, _ k: TileKey, _ ext: String) -> URL {
         root.appendingPathComponent("\(kind)/\(k.z)/\(k.x)/\(k.y).\(ext)")
