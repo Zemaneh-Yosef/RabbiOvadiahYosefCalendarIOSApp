@@ -1,5 +1,5 @@
 // SkySpectrum.swift — the colour of the sky's light in any direction, worked out wavelength by wavelength (the Android
-// app's classes/netz/SkySpectrum.kt, commit efee2b7). The numbers (constants, step counts, table sizes) are its own.
+// app's classes/netz/SkySpectrum.kt, commit 19f412c). The numbers (constants, step counts, table sizes) are its own.
 
 import Foundation
 
@@ -15,9 +15,11 @@ import Foundation
 ///    shadow's rise come out by themselves;
 ///  - the light scattered more than once, by S. Hillaire's method ("A Scalable and Production Ready Sky and Atmosphere
 ///    Rendering Technique", Eurographics 2020): at every height and Sun angle, the light reaching that air from the whole
-///    sky and the ground after one scattering, with all higher orders added as a geometric series (each order taken as
-///    scattering evenly in all directions). It depends only on the air, not on where the Sun is, so it is worked out once
-///    per air (`of`) and looked up.
+///    sky and the ground after one scattering, then each higher order gathered the same way from the one before, and a
+///    geometric tail. Unlike Hillaire's it is not taken as even all around: it is kept as its first three Legendre terms
+///    and scattered on with the molecules' and the haze's own phase functions (the twilight's shadowed air is lit from
+///    one side, and passes that light on mostly forward). It depends only on the air, not on where the Sun is, so it is
+///    worked out once per air (`of`) and looked up.
 /// It gives the light's brightness (cd/m^2) and its colour; the Moon's light is worked out the same way, from its direction.
 ///
 /// The tables are never changed once built, so one may be shared between threads.
@@ -56,8 +58,10 @@ final class SkySpectrum: @unchecked Sendable {
     private let lutM: UnsafeMutablePointer<Float>
     private let lutO: UnsafeMutablePointer<Float>
 
-    /// the light scattered more than once, per unit of scattering, by height, Sun angle and wavelength (ln W m^-2 sr^-1 nm^-1)
+    /// the light scattered more than once, by height, Sun angle and wavelength: its mean radiance (ln W m^-2 sr^-1 nm^-1)
     private let ms: UnsafeMutablePointer<Float>
+    /// and the way it comes from, relative to the mean: `FIELD_TERMS` per entry (see `buildMultipleScattering`)
+    private let msDir: UnsafeMutablePointer<Float>
 
     private init(_ o: Optics) {
         r0 = Self.R + max(0, o.elevationM)
@@ -83,6 +87,7 @@ final class SkySpectrum: @unchecked Sendable {
         lutR = .allocate(capacity: nLut); lutM = .allocate(capacity: nLut); lutO = .allocate(capacity: nLut)
         lutR.initialize(repeating: 0, count: nLut); lutM.initialize(repeating: 0, count: nLut); lutO.initialize(repeating: 0, count: nLut)
         ms = .allocate(capacity: Self.NHM * Self.NMM * nl)
+        msDir = .allocate(capacity: Self.NHM * Self.NMM * nl * Self.FIELD_TERMS)
 
         let R = Self.R, TOP = Self.TOP, NM = Self.NM
         DispatchQueue.concurrentPerform(iterations: Self.NH) { i in
@@ -112,7 +117,7 @@ final class SkySpectrum: @unchecked Sendable {
     deinit {
         rho.deallocate(); haze.deallocate()
         betaR.deallocate(); betaMe.deallocate(); betaMs.deallocate(); betaO.deallocate(); solar.deallocate()
-        lutR.deallocate(); lutM.deallocate(); lutO.deallocate(); ms.deallocate()
+        lutR.deallocate(); lutM.deallocate(); lutO.deallocate(); ms.deallocate(); msDir.deallocate()
     }
 
     @inline(__always) private func rhoR(_ h: Double) -> Double {
@@ -128,66 +133,97 @@ final class SkySpectrum: @unchecked Sendable {
     }
 
     /// The table of light scattered more than once: at height h with the Sun at cos mu from the zenith, the light reaching
-    /// that air from all around (its mean over directions), from every order of scattering from the second up. The second
-    /// order is Hillaire's (sunlight scattered once, toward here, from all around, plus the lit ground's); each higher order
-    /// is gathered the same way from the order before, looked up where it was scattered (each order taken as scattering
-    /// evenly in all directions), so light scattered high in the still-sunlit air reaches the air in the Earth's shadow
-    /// below, as in the deep twilight it does (a local series, Hillaire's L2 / (1 - f), leaves most of that out). The orders
-    /// past the last gathered are added as a geometric series of the last two.
+    /// that air from all around, from every order of scattering from the second up. The second order is Hillaire's
+    /// (sunlight scattered once, toward here, from all around, plus the lit ground's), but scattered with the molecules' and
+    /// the haze's own phase functions rather than evenly; each higher order is gathered the same way from the order before,
+    /// looked up where it was scattered, so light scattered high in the still-sunlit air reaches the air in the Earth's
+    /// shadow below, as in the deep twilight it does (a local series, Hillaire's L2 / (1 - f), leaves most of that out). The
+    /// orders past the last gathered are added as a geometric series of the last two.
+    ///
+    /// Not only how much light, but from where: in the deep twilight the air in the Earth's shadow is lit from one side, by
+    /// the still sunlit air toward the Sun, and passes that light on mostly forward (the haze strongly, the molecules 1.5
+    /// times as much as sideways). Taken as even all around (Hillaire's simplification, harmless by day) the sky above the
+    /// glow came out 3-6 times too dark against libRadtran. So the light around each point is kept as its first three
+    /// Legendre terms (the mean, the dipole and the quadrupole, in the frame of the point's up and the Sun's side), and each
+    /// scattering takes from them by the Funk-Hecke theorem: a phase function whose Legendre moments are chi_l passes on
+    /// chi_l of the l-th term. The molecules' (Rayleigh) are 1, 0, 0.1; the haze's (Henyey-Greenstein) 1, g, g^2.
     private func buildMultipleScattering() {
         let size = Self.NHM * Self.NMM * Self.NL
-        var total = [Double](repeating: 0, count: size)
-        var cur = [Double](repeating: 0, count: size)
+        let FIELD_STRIDE = Self.FIELD_STRIDE, FIELD_TERMS = Self.FIELD_TERMS, MS_FLOOR = Self.MS_FLOOR
+        var total = [Double](repeating: 0, count: size * FIELD_STRIDE)
+        var cur: [Double]? = nil
         var prev: [Double]? = nil
         // what each height's surroundings are, worked out once for every Sun angle and order
-        var arounds = [Around?](repeating: nil, count: Self.NHM)
-        arounds.withUnsafeMutableBufferPointer { a in
-            let p = a.baseAddress!
-            DispatchQueue.concurrentPerform(iterations: Self.NHM) { p[$0] = around($0) }
-        }
-        let all = arounds.map { $0! }
+        var fineAround = [Around?](repeating: nil, count: Self.NHM)
+        var evenAround = [Around?](repeating: nil, count: Self.NHM)
+        fineAround.withUnsafeMutableBufferPointer { f in evenAround.withUnsafeMutableBufferPointer { e in
+            let fp = f.baseAddress!, ep = e.baseAddress!
+            DispatchQueue.concurrentPerform(iterations: Self.NHM) { fp[$0] = around($0, Self.FINE); ep[$0] = around($0, Self.SPHERE) }
+        } }
+        let fine = fineAround.map { $0! }
+        let even = evenAround.map { $0! }
         for order in 2...Self.MS_ORDERS {
-            var next = [Double](repeating: 0, count: size)
-            if order > 2 {
-                cur.withUnsafeBufferPointer { src in gather(src.baseAddress, &next, all) }
+            var next = [Double](repeating: 0, count: size * FIELD_STRIDE)
+            let arounds = order == 2 ? fine : even
+            if let c = cur {
+                c.withUnsafeBufferPointer { src in gather(src.baseAddress, &next, arounds) }
             } else {
-                gather(nil, &next, all)
+                gather(nil, &next, arounds)
             }
-            for k in 0..<size { total[k] += next[k] }
+            for k in 0..<next.count { total[k] += next[k] }
             prev = cur; cur = next
         }
         // the rest: each further order about the last's share of the one before
-        let p = prev!
+        let c = cur!, p = prev!
         for k in 0..<size {
-            let q = p[k] > 0 ? max(0, min(0.9, cur[k] / p[k])) : 0
-            total[k] += cur[k] * q / (1 - q)
+            let b = k * FIELD_STRIDE
+            let q = p[b] > 0 ? max(0, min(0.9, c[b] / p[b])) : 0
+            let tail = q / (1 - q)
+            for j in 0..<FIELD_STRIDE { total[b + j] += c[b + j] * tail }
             // kept as a logarithm: across the Earth's shadow it falls by orders of magnitude within a cell, which a straight
-            // interpolation would overstate
-            ms[k] = Float(log(max(total[k], Self.MS_FLOOR)))
+            // interpolation would overstate; the way it comes from relative to it, which stays in bounds
+            let l0 = total[b]
+            ms[k] = Float(log(max(l0, MS_FLOOR)))
+            for j in 0..<FIELD_TERMS {
+                msDir[k * FIELD_TERMS + j] = l0 > MS_FLOOR ? Float(total[b + 1 + j] / l0) : (2...4).contains(j) ? Float(1) / 3 : 0
+            }
         }
     }
 
-    /// The air around one height of the table, looked at along each of `SPHERE`'s directions: at each step, where it is
-    /// (its height, and its up direction's x and z, which give the Sun's angle there for any Sun in the x-z plane) and how
-    /// much it scatters toward here, dimmed on the way (per wavelength); and where a direction meets the ground, the same
-    /// for the ground. None of it depends on the Sun, so every Sun angle and every order uses the same.
+    /// The air around one height of the table, looked at along each of dirs' directions: at each step, where it is (its
+    /// height, and its up direction, whose x and z give the Sun's angle there for any Sun in the x-z plane and, with y, the
+    /// way the light there leaves toward here) and how much its molecules and its haze scatter toward here, dimmed on the
+    /// way (per wavelength); and where a direction meets the ground, the same for the ground. None of it depends on the Sun,
+    /// so every Sun angle and every order uses the same.
     private final class Around {
-        var cx: [Double], cz: [Double], h: [Double], sc: [Double]
-        var ground: [Bool], gx: [Double], gz: [Double], tg: [Double]
-        init(n: Int) {
-            cx = [Double](repeating: 0, count: n); cz = cx; h = cx
-            sc = [Double](repeating: 0, count: n * SkySpectrum.NL)
-            ground = [Bool](repeating: false, count: SkySpectrum.SPHERE_N)
-            gx = [Double](repeating: 0, count: SkySpectrum.SPHERE_N); gz = gx
-            tg = [Double](repeating: 0, count: SkySpectrum.SPHERE_N * SkySpectrum.NL)
+        let dirs: Directions
+        let cx: UnsafeMutablePointer<Double>, cy: UnsafeMutablePointer<Double>, cz: UnsafeMutablePointer<Double>
+        let h: UnsafeMutablePointer<Double>, scR: UnsafeMutablePointer<Double>, scM: UnsafeMutablePointer<Double>
+        let ground: UnsafeMutablePointer<Bool>, gx: UnsafeMutablePointer<Double>, gz: UnsafeMutablePointer<Double>
+        let tg: UnsafeMutablePointer<Double>
+        init(_ dirs: Directions) {
+            self.dirs = dirs
+            let nd = dirs.d.count, n = nd * SkySpectrum.NS, NL = SkySpectrum.NL
+            func zeros(_ c: Int) -> UnsafeMutablePointer<Double> {
+                let p = UnsafeMutablePointer<Double>.allocate(capacity: c); p.initialize(repeating: 0, count: c); return p
+            }
+            cx = zeros(n); cy = zeros(n); cz = zeros(n); h = zeros(n)
+            scR = zeros(n * NL); scM = zeros(n * NL)
+            ground = .allocate(capacity: nd); ground.initialize(repeating: false, count: nd)
+            gx = zeros(nd); gz = zeros(nd)
+            tg = zeros(nd * NL)
+        }
+        deinit {
+            cx.deallocate(); cy.deallocate(); cz.deallocate(); h.deallocate(); scR.deallocate(); scM.deallocate()
+            ground.deallocate(); gx.deallocate(); gz.deallocate(); tg.deallocate()
         }
     }
 
-    private func around(_ i: Int) -> Around {
+    private func around(_ i: Int, _ dirs: Directions) -> Around {
         let R = Self.R, TOP = Self.TOP, NS = Self.NS, NL = Self.NL
         let r = R + Self.hOfMs(i)
-        let out = Around(n: Self.SPHERE_N * NS)
-        for (di, d) in Self.SPHERE.enumerated() {
+        let out = Around(dirs)
+        for (di, d) in dirs.d.enumerated() {
             let b = r * d[2]
             let disc = b * b - (r * r - R * R)
             let hitsGround = d[2] < 0 && disc >= 0
@@ -203,9 +239,11 @@ final class SkySpectrum: @unchecked Sendable {
                 let aR = vR + rhoR * ds / 2, aM = vM + rhoM * ds / 2, aO = vO + rhoO * ds / 2
                 vR += rhoR * ds; vM += rhoM * ds; vO += rhoO * ds
                 let k = di * NS + s
-                out.cx[k] = px / ry; out.cz[k] = pz / ry; out.h[k] = h
+                out.cx[k] = px / ry; out.cy[k] = py / ry; out.cz[k] = pz / ry; out.h[k] = h
                 for l in 0..<NL {
-                    out.sc[k * NL + l] = (betaR[l] * rhoR + betaMs[l] * rhoM) * exp(-(betaR[l] * aR + betaMe[l] * aM + betaO[l] * aO)) * ds
+                    let t2 = exp(-(betaR[l] * aR + betaMe[l] * aM + betaO[l] * aO)) * ds
+                    out.scR[k * NL + l] = betaR[l] * rhoR * t2
+                    out.scM[k * NL + l] = betaMs[l] * rhoM * t2
                 }
             }
             if hitsGround {
@@ -218,63 +256,112 @@ final class SkySpectrum: @unchecked Sendable {
         return out
     }
 
-    /// One order of scattering into out (by cell and wavelength: the mean light reaching that air): from sunlight scattered
-    /// once (src nil) or from the previous order's light src, scattered evenly, plus the ground's reflection of either.
-    /// The cells are shared out among the device's cores.
+    /// One order of scattering into out (by cell and wavelength, `FIELD_STRIDE` numbers each: the light reaching that air,
+    /// as its mean and the way it comes from): from sunlight scattered once (src nil) or from the previous order's light
+    /// src, scattered by the molecules' and the haze's phase functions; plus the ground's reflection of either (a Lambertian
+    /// ground under a sky of mean radiance J and dipole m: pi (J + 2 m_up)). The cells are shared out among the device's
+    /// cores.
     private func gather(_ src: UnsafePointer<Double>?, _ out: inout [Double], _ arounds: [Around]) {
-        let NL = Self.NL, NMM = Self.NMM, NS = Self.NS, SPHERE_N = Self.SPHERE_N
-        let PU = Self.PU, GROUND_ALBEDO = Self.GROUND_ALBEDO
+        let NL = Self.NL, NMM = Self.NMM, NS = Self.NS, GROUND_ALBEDO = Self.GROUND_ALBEDO
+        let g = self.g, g2 = g * g
+        let dirs = arounds[0].dirs
+        let nd = dirs.d.count
+        let row = NMM * NL
+        let s = Self.FIELD_STRIDE
         out.withUnsafeMutableBufferPointer { ob in
             let outP = ob.baseAddress!
             DispatchQueue.concurrentPerform(iterations: Self.NHM * NMM) { cell in
                 let a = arounds[cell / NMM]
                 let mu = -1 + 2.0 * Double(cell % NMM) / Double(NMM - 1)
                 let sx = max(0, 1 - mu * mu).squareRoot(), sz = mu
-                var acc = [Double](repeating: 0, count: NL)
                 var sp = (0.0, 0.0, 0.0)
                 var w = (0.0, 0.0, 0.0, 0.0)
-                a.cx.withUnsafeBufferPointer { cx in a.cz.withUnsafeBufferPointer { cz in a.h.withUnsafeBufferPointer { hh in
-                a.sc.withUnsafeBufferPointer { sc in acc.withUnsafeMutableBufferPointer { acc in
-                    for k in 0..<(SPHERE_N * NS) {
-                        let muP = cx[k] * sx + cz[k] * sz
-                        let h = hh[k]
-                        let o = k * NL
-                        if let src = src {
-                            let c = msCorners(h, muP, &w)
-                            for l in 0..<NL {
-                                acc[l] += sc[o + l] * (w.0 * src[c + l] + w.1 * src[c + NL + l] + w.2 * src[c + NMM * NL + l] + w.3 * src[c + NMM * NL + NL + l])
-                            }
-                        } else {
+                var v = (0.0, 0.0, 0.0)
+                let ld = UnsafeMutablePointer<Double>.allocate(capacity: nd * NL)
+                ld.initialize(repeating: 0, count: nd * NL)
+                let acc = outP + cell * NL * s
+                defer { ld.deallocate() }
+                for di in 0..<nd {
+                    let d = dirs.d[di]
+                    let o = di * NL
+                    // sunlight scattered once toward here: the angle between the Sun and this direction
+                    let cosSun = d[0] * sx + d[2] * sz
+                    let phR = 3 / (16 * Double.pi) * (1 + cosSun * cosSun)
+                    let phM = (1 - g2) / (4 * Double.pi * pow(1 + g2 - 2 * g * cosSun, 1.5))
+                    for st in 0..<NS {
+                        let k = di * NS + st
+                        let q = k * NL
+                        let ux = a.cx[k], uz = a.cz[k]
+                        let muP = ux * sx + uz * sz
+                        let h = a.h[k]
+                        guard let src = src else {
                             let lit = sunPath(h, muP, &sp)
                             if lit <= 0 { continue }
                             for l in 0..<NL {
-                                acc[l] += sc[o + l] * lit * exp(-(betaR[l] * sp.0 + betaMe[l] * sp.1 + betaO[l] * sp.2)) * solar[l] * PU
+                                ld[o + l] += (a.scR[q + l] * phR + a.scM[q + l] * phM) * lit * exp(-(betaR[l] * sp.0 + betaMe[l] * sp.1 + betaO[l] * sp.2)) * solar[l]
                             }
+                            continue
+                        }
+                        let c = msCorners(h, muP, &w)
+                        // this direction in that point's frame (its up, and toward the Sun's side), as the weights of the
+                        // dipole and the second moments in the light's first and second Legendre terms toward here
+                        localDirection(d[0], d[1], d[2], ux, a.cy[k], uz, sx, 0, sz, muP, &v)
+                        let e0 = 3 * v.0, e1 = 3 * v.2
+                        let q0 = 7.5 * v.0 * v.0, q1 = 7.5 * v.1 * v.1, q2 = 7.5 * v.2 * v.2, q3 = 15 * v.0 * v.2
+                        for l in 0..<NL {
+                            var l0 = 0.0, l1 = 0.0, l2 = 0.0
+                            for n in 0..<4 {
+                                let wt = n == 0 ? w.0 : n == 1 ? w.1 : n == 2 ? w.2 : w.3
+                                if wt == 0 { continue }
+                                let b = (c + (n & 1 != 0 ? NL : 0) + (n & 2 != 0 ? row : 0) + l) * s
+                                l0 += wt * src[b]
+                                l1 += wt * (e0 * src[b + 1] + e1 * src[b + 2])
+                                l2 += wt * (q0 * src[b + 3] + q1 * src[b + 4] + q2 * src[b + 5] + q3 * src[b + 6])
+                            }
+                            if l0 <= 0 { continue }
+                            l2 -= 2.5 * l0
+                            ld[o + l] += a.scR[q + l] * max(0, l0 + 0.1 * l2) + a.scM[q + l] * max(0, l0 + g * l1 + g2 * l2)
                         }
                     }
-                } } } } }
-                // the ground where a direction meets it, reflecting evenly what reaches it: the Sun's light, or the sky's of
-                // the order before (an even sky of mean radiance J lights it with pi J)
-                for di in 0..<SPHERE_N {
+                    // the ground where this direction meets it, reflecting evenly what reaches it: the Sun's light, or the
+                    // sky's of the order before
                     if !a.ground[di] { continue }
                     let muG = a.gx[di] * sx + a.gz[di] * sz
-                    let o = di * NL
                     if let src = src {
                         let c = msCorners(0, muG, &w)
                         for l in 0..<NL {
-                            acc[l] += a.tg[o + l] * GROUND_ALBEDO * (w.0 * src[c + l] + w.1 * src[c + NL + l] + w.2 * src[c + NMM * NL + l] + w.3 * src[c + NMM * NL + NL + l])
+                            var e = 0.0
+                            for n in 0..<4 {
+                                let wt = n == 0 ? w.0 : n == 1 ? w.1 : n == 2 ? w.2 : w.3
+                                let b = (c + (n & 1 != 0 ? NL : 0) + (n & 2 != 0 ? row : 0) + l) * s
+                                e += wt * (src[b] + 2 * src[b + 2])
+                            }
+                            ld[o + l] += a.tg[o + l] * GROUND_ALBEDO * max(0, e)
                         }
                     } else {
                         let lit = muG > 0 ? sunPath(0, muG, &sp) : 0
                         if lit > 0 {
                             for l in 0..<NL {
-                                acc[l] += a.tg[o + l] * lit * exp(-(betaR[l] * sp.0 + betaMe[l] * sp.1 + betaO[l] * sp.2)) * solar[l] * muG * GROUND_ALBEDO / .pi
+                                ld[o + l] += a.tg[o + l] * lit * exp(-(betaR[l] * sp.0 + betaMe[l] * sp.1 + betaO[l] * sp.2)) * solar[l] * muG * GROUND_ALBEDO / .pi
                             }
                         }
                     }
                 }
-                let k = cell * NL
-                for l in 0..<NL { outP[k + l] = acc[l] / Double(SPHERE_N) }
+                // the light all around, as its mean, dipole (x, z) and second moments (xx, yy, zz, xz)
+                for di in 0..<nd {
+                    let d = dirs.d[di]
+                    let x = d[0], y = d[1], z = d[2]
+                    let o = di * NL
+                    let wt = dirs.w[di]
+                    for l in 0..<NL {
+                        let rad = ld[o + l] * wt
+                        if rad == 0 { continue }
+                        let b = l * s
+                        acc[b] += rad
+                        acc[b + 1] += rad * x; acc[b + 2] += rad * z
+                        acc[b + 3] += rad * x * x; acc[b + 4] += rad * y * y; acc[b + 5] += rad * z * z; acc[b + 6] += rad * x * z
+                    }
+                }
             }
         }
     }
@@ -292,7 +379,7 @@ final class SkySpectrum: @unchecked Sendable {
     }
 
     private func spectrum(_ d0: SIMD3<Double>, _ sun: SIMD3<Double>) -> [Double] {
-        let NL = Self.NL, NMM = Self.NMM, NV = Self.NV, R = Self.R, TOP = Self.TOP
+        let NL = Self.NL, NMM = Self.NMM, NV = Self.NV, R = Self.R, TOP = Self.TOP, FIELD_TERMS = Self.FIELD_TERMS
         var out = [Double](repeating: 0, count: NL)
         let d = SIMD3(d0.x, d0.y, abs(d0.z))
         let b = r0 * d.z
@@ -302,6 +389,7 @@ final class SkySpectrum: @unchecked Sendable {
         let pM = (1 - g * g) / (4 * Double.pi * pow(1 + g * g - 2 * g * cosT, 1.5))
         var sp = (0.0, 0.0, 0.0)
         var w = (0.0, 0.0, 0.0, 0.0)
+        var v = (0.0, 0.0, 0.0)
         var vR = 0.0, vM = 0.0, vO = 0.0
         var prev = 0.0
         out.withUnsafeMutableBufferPointer { out in
@@ -322,12 +410,23 @@ final class SkySpectrum: @unchecked Sendable {
                 let mu = (px * sun.x + py * sun.y + pz * sun.z) / r
                 let lit = sunPath(h, mu, &sp)
                 let k = msCorners(h, mu, &w)
+                // the line of sight in this point's frame, for the way the many-times-scattered light comes from
+                localDirection(d.x, d.y, d.z, px / r, py / r, pz / r, sun.x, sun.y, sun.z, mu, &v)
+                let e0 = 3 * v.0, e1 = 3 * v.2
+                let q0 = 7.5 * v.0 * v.0, q1 = 7.5 * v.1 * v.1, q2 = 7.5 * v.2 * v.2, q3 = 15 * v.0 * v.2
                 for l in 0..<NL {
                     let tv = betaR[l] * aR + betaMe[l] * aM + betaO[l] * aO
                     if tv > 50 { continue }
                     let e = exp(-tv) * ds
                     let msL = exp(w.0 * Double(ms[k + l]) + w.1 * Double(ms[k + NL + l]) + w.2 * Double(ms[k + NMM * NL + l]) + w.3 * Double(ms[k + NMM * NL + NL + l]))
-                    var add = (betaR[l] * rhoR + betaMs[l] * rhoM) * msL
+                    var l1 = 0.0, l2 = -2.5
+                    for n in 0..<4 {
+                        let wt = n == 0 ? w.0 : n == 1 ? w.1 : n == 2 ? w.2 : w.3
+                        let b = (k + (n & 1 != 0 ? NL : 0) + (n & 2 != 0 ? NMM * NL : 0) + l) * FIELD_TERMS
+                        l1 += wt * (e0 * Double(msDir[b]) + e1 * Double(msDir[b + 1]))
+                        l2 += wt * (q0 * Double(msDir[b + 2]) + q1 * Double(msDir[b + 3]) + q2 * Double(msDir[b + 4]) + q3 * Double(msDir[b + 5]))
+                    }
+                    var add = (betaR[l] * rhoR * max(0, 1 + 0.1 * l2) + betaMs[l] * rhoM * max(0, 1 + g * l1 + g * g * l2)) * msL
                     if lit > 0 {
                         let ts = betaR[l] * sp.0 + betaMe[l] * sp.1 + betaO[l] * sp.2
                         if ts < 50 { add += lit * solar[l] * (betaR[l] * rhoR * pR + betaMs[l] * rhoM * pM) * exp(-ts) }
@@ -337,6 +436,24 @@ final class SkySpectrum: @unchecked Sendable {
             }
         }
         return out
+    }
+
+    /// A direction (x, y, z) in a point's own frame, into out: z its up (ux, uy, uz), x toward the Sun's side (the Sun
+    /// (sx, sy, sz) is at cos mu from its up), y across. Straight under or over the Sun any x will do (the light is the same
+    /// all round there).
+    @inline(__always) private func localDirection(_ x: Double, _ y: Double, _ z: Double, _ ux: Double, _ uy: Double, _ uz: Double,
+                                                  _ sx: Double, _ sy: Double, _ sz: Double, _ mu: Double,
+                                                  _ out: inout (Double, Double, Double)) {
+        var ax = sx - mu * ux, ay = sy - mu * uy, az = sz - mu * uz
+        var n = (ax * ax + ay * ay + az * az).squareRoot()
+        if n < 1e-9 {
+            // any horizontal direction there
+            ax = uz; ay = 0; az = -ux; n = (ax * ax + az * az).squareRoot()
+            if n < 1e-9 { ax = 1; ay = 0; az = 0; n = 1 }
+        }
+        ax /= n; ay /= n; az /= n
+        let bx = uy * az - uz * ay, by = uz * ax - ux * az, bz = ux * ay - uy * ax
+        out = (x * ax + y * ay + z * az, x * bx + y * by + z * bz, x * ux + y * uy + z * uz)
     }
 
     /// The multiple-scattering table's corner (index of its first wavelength) for h, mu, with the bilinear weights into w.
@@ -556,22 +673,59 @@ final class SkySpectrum: @unchecked Sendable {
     private static func muOf(_ j: Int) -> Double { MU_MIN + (1 - MU_MIN) * Double(j) / Double(NM - 1) }
 
     /// the multiple-scattering table: heights x Sun angles, directions around each point, steps along each
-    private static let NHM = 16
-    private static let NMM = 64
+    private static let NHM = 12
+    private static let NMM = 48
     /// the least multiple-scattered light kept (W m^-2 sr^-1 nm^-1): far below a starlit sky's
     private static let MS_FLOOR = 1e-30
     private static let NS = 16
     /// the orders of scattering gathered one by one (the rest as a series)
-    private static let MS_ORDERS = 6
+    private static let MS_ORDERS = 5
+    /// The way the many-times-scattered light comes from, per table entry, relative to its mean radiance: its dipole
+    /// (x, z) and its second moments (xx, yy, zz, xz) in the point's frame (z up, x toward the Sun's side). The rest
+    /// (y, xy, yz) is nothing by symmetry: the Sun is in the x-z plane.
+    private static let FIELD_TERMS = 6
+    /// an order's light by cell and wavelength: the mean radiance, then the `FIELD_TERMS` (not relative: as gathered)
+    private static let FIELD_STRIDE = 1 + FIELD_TERMS
     private static let SPHERE_N = 36
+    /// the second order's directions: elevations x azimuths over half the sphere
+    private static let FINE_ELEVATIONS = 12
+    private static let FINE_AZIMUTHS = 6
     private static func hOfMs(_ i: Int) -> Double { let u = Double(i) / Double(NHM - 1); return u * u * (TOP - R) }
-    /// directions spread evenly over the sphere (a Fibonacci lattice)
-    private static let SPHERE: [[Double]] = (0..<SPHERE_N).map { i in
+
+    /// directions around a point and the share of the sphere each stands for (summing to 1)
+    private struct Directions {
+        let d: [[Double]]
+        let w: [Double]
+    }
+
+    /// directions spread evenly over the sphere (a Fibonacci lattice): for the third order up, lit from all around
+    private static let SPHERE = Directions(d: (0..<SPHERE_N).map { i in
         let z = 1 - 2 * (Double(i) + 0.5) / Double(SPHERE_N)
         let ph = Double(i) * Double.pi * (3 - 5.0.squareRoot())
         let s = (1 - z * z).squareRoot()
         return [s * cos(ph), s * sin(ph), z]
-    }
+    }, w: [Double](repeating: 1.0 / Double(SPHERE_N), count: SPHERE_N))
+
+    /// For the second order: sunlight scattered once comes, in the twilight, from a thin sunlit layer seen just over the
+    /// horizon toward the Sun, which an even spread of directions mostly misses (with 36 even ones the sky 9-12 degrees
+    /// down came out 2-5 times too dark). So the elevations crowd toward the horizon (their sines as the signed square of
+    /// an even spread), the azimuths are even, and only the Sun's side of the x-z plane is gathered: the light is the same
+    /// mirrored across it (each direction stands for both).
+    private static let FINE: Directions = {
+        var d: [[Double]] = [], w: [Double] = []
+        func sinOf(_ u: Double) -> Double { (u > 0 ? 1 : u < 0 ? -1 : 0) * u * u }
+        for i in 0..<FINE_ELEVATIONS {
+            let t0 = -1 + 2.0 * Double(i) / Double(FINE_ELEVATIONS), t1 = -1 + 2.0 * Double(i + 1) / Double(FINE_ELEVATIONS), t = (t0 + t1) / 2
+            let z = sinOf(t), band = (sinOf(t1) - sinOf(t0)) / 2   // this band's share of the sphere
+            let s = (1 - z * z).squareRoot()
+            for j in 0..<FINE_AZIMUTHS {
+                let ph = Double.pi * (Double(j) + 0.5) / Double(FINE_AZIMUTHS)
+                d.append([s * cos(ph), s * sin(ph), z])
+                w.append(band / Double(FINE_AZIMUTHS))
+            }
+        }
+        return Directions(d: d, w: w)
+    }()
 
     /// wavelengths (nm)
     private static let L: [Double] = (0..<16).map { 400.0 + 20 * Double($0) }

@@ -2,7 +2,7 @@ import XCTest
 @testable import ROYZmanimKit
 
 /// The physical sky against what is measured, and how it answers the air (the Android app's PhysicalSkyTest, commit
-/// efee2b7). The Sun is in the east (azimuth 90).
+/// 19f412c). The Sun is in the east (azimuth 90).
 final class PhysicalSkyTests: XCTestCase {
     private func sky(_ sunAlt: Double, _ air: SkyAir = .typical, lp: Double? = nil) -> PhysicalSky {
         PhysicalSky(sunAltDeg: sunAlt, sunAzDeg: 90, air: air, elevationM: 0, lightPollutionBlp: lp, year: 2026)
@@ -111,8 +111,10 @@ final class PhysicalSkyTests: XCTestCase {
     func testDustYellowsTheSky() {
         let dusty = sky(30, SkyAir.of(aod: 0.5, spec: nil, haze: .init(depthM: 2000, fineShare: 0.15, dustShare: 0.85, seaSaltShare: 0)))
         let smoky = sky(30, SkyAir.of(aod: 0.5, spec: nil, haze: .init(depthM: 2000, fineShare: 0.9, dustShare: 0, seaSaltShare: 0)))
-        let d = dusty.xyY(altDeg: 60, azDeg: 270)
-        let f = smoky.xyY(altDeg: 60, azDeg: 270)
+        // overhead: dust takes out blue there. (Away from the Sun it need not: dust scatters more strongly forward than smoke,
+        // so less of its light goes that way, and the sky there keeps more of the molecules' blue.)
+        let d = dusty.xyY(altDeg: 90, azDeg: 0)
+        let f = smoky.xyY(altDeg: 90, azDeg: 0)
         XCTAssertGreaterThan(d.x + d.y, f.x + f.y, "dust \(d) smoke \(f)")
     }
 
