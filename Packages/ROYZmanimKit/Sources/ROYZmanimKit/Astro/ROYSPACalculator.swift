@@ -634,16 +634,15 @@ open class ROYSPACalculator: SPACalculator {
     // MARK: Sunrises / sunsets in epoch ms
 
     /// The date whose noon by longitude is this place's civil noon on `date` (KosherJava's antimeridian adjustment).
-    /// As the website's kosher-zmanim, the zone's raw offset is the lesser of its offsets on 1 January and 1 July of the
-    /// current year (TimeZone.getRawOffset), whatever the date asked for.
+    /// As KosherJava's getAntimeridianAdjustment(Instant), the zone's offset is the one in force at the start of `date`,
+    /// so Samoa's dates before its 2011 switch across the date line keep their own day.
     func solarDate(_ d: LocalDate, _ g: GeoLocation) -> LocalDate {
         let tz = g.getTimeZone()
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = tz
-        let year = cal.component(.year, from: Date())
-        let offsets = [7, 1].compactMap { m in cal.date(from: DateComponents(year: year, month: m, day: 1)).map { tz.secondsFromGMT(for: $0) } }
-        let raw = Double(offsets.min() ?? tz.secondsFromGMT())
-        let localHoursOffset = (g.getLongitude() * 4 * 60 - raw) / 3600
+        let start = cal.date(from: DateComponents(year: d.year, month: d.month, day: d.day)).map { cal.startOfDay(for: $0) }
+        let offsetMs = Double(start.map { tz.secondsFromGMT(for: $0) } ?? tz.secondsFromGMT()) * 1000
+        let localHoursOffset = (g.getLongitude() * 4 * 60_000 - offsetMs).rounded(.towardZero) / 3_600_000
         let k = localHoursOffset >= 20 ? 1 : localHoursOffset <= -20 ? -1 : 0
         return k == 0 ? d : LocalDate(epochDay: d.epochDay + k)
     }
