@@ -77,12 +77,7 @@ final class NetzViewModel: ObservableObject {
     }
 
     let defaults = UserDefaults.getMyUserDefaults()
-    /// The place, its elevation left out (as the Android app's: the eye's height comes from the horizon's vantage point).
-    private var geoLocation: GeoLocation {
-        let g = GlobalStruct.geoLocation
-        return GeoLocation(locationName: g.getLocationName(), latitude: g.getLatitude(), longitude: g.getLongitude(), elevation: 0,
-                           timeZone: g.getTimeZone())
-    }
+    private var geoLocation: GeoLocation { GlobalStruct.geoLocation }
     private var context: ROYZmanimContext?
     private var clock: Task<Void, Never>?
     private var daysTask: Task<Void, Never>?
@@ -219,18 +214,31 @@ final class NetzViewModel: ObservableObject {
                           context: ObjectIdentifier(context))
         guard days?.key != key, computingKey != key else { return }
         computingKey = key
+        // the haze's make-up for the sky, fetched while the sunrises are worked out
+        if context.haze != nil {
+            SkyAirClient.prefetch(ROYZmanim.provider.loader.env, lat: geo.getLatitude(), lon: geo.getLongitude())
+        }
         daysTask?.cancel()
         let kind = self.kind
         let quick = days.map { $0.key.kind != kind || $0.key.date != key.date } ?? true
         daysTask = Task { [weak self] in
-            // nothing up yet for this kind and date: the sunrises first, so the countdown starts at once
+            // nothing up yet for this kind and date: the sunrises first, so the countdown starts at once; the one it counts to
+            // first (today's before noon, else tomorrow's), the other after it
             if quick {
+                let beforeNoon = NetzScene.sun(at: Date(), lat: geo.getLatitude(), lon: geo.getLongitude()).az < 180
+                let pending = NetzDay(sunrise: nil, fromTerrain: false, chatzot: nil, hatzotHalayla: nil, partial: true)
+                let firstDate = beforeNoon ? today : today.plusDays(1)
                 let first = await Task.detached(priority: .userInitiated) {
-                    (NetzCountdown.day(geoLocation: geo, context: context, date: today, kind: kind, full: false),
-                     NetzCountdown.day(geoLocation: geo, context: context, date: today.plusDays(1), kind: kind, full: false))
+                    NetzCountdown.day(geoLocation: geo, context: context, date: firstDate, kind: kind, full: false)
                 }.value
                 guard let self = self, !Task.isCancelled, self.computingKey == key else { return }
-                self.days = Days(key: key, today: first.0, tomorrow: first.1)
+                self.days = beforeNoon ? Days(key: key, today: first, tomorrow: pending) : Days(key: key, today: pending, tomorrow: first)
+                self.updatePicture()
+                let second = await Task.detached(priority: .userInitiated) {
+                    NetzCountdown.day(geoLocation: geo, context: context, date: beforeNoon ? today.plusDays(1) : today, kind: kind, full: false)
+                }.value
+                guard !Task.isCancelled, self.computingKey == key else { return }
+                self.days = beforeNoon ? Days(key: key, today: first, tomorrow: second) : Days(key: key, today: second, tomorrow: first)
                 self.updatePicture()
             }
             let pair = await Task.detached(priority: .userInitiated) {
