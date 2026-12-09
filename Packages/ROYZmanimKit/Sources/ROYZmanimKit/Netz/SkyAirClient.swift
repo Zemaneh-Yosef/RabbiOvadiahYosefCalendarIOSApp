@@ -45,8 +45,18 @@ public enum SkyAirClient {
 
     actor Cache {
         var entries: [String: Entry] = [:]
-        func get(_ key: String, now: Double) -> Entry? { entries[key].flatMap { now - $0.at < SkyAirClient.keepMs ? $0 : nil } }
-        func put(_ key: String, _ e: Entry) { entries[key] = e }
+        var loading: [String: Task<Entry, Never>] = [:]
+        /// The place's entry while fresh, else fetched once however many ask meanwhile.
+        func entry(_ key: String, now: Double, _ fetch: @escaping @Sendable () async -> Entry) async -> Entry {
+            if let e = entries[key], now - e.at < SkyAirClient.keepMs { return e }
+            if let t = loading[key] { return await t.value }
+            let t = Task { await fetch() }
+            loading[key] = t
+            let e = await t.value
+            entries[key] = e
+            loading[key] = nil
+            return e
+        }
     }
     static let cache = Cache()
 
@@ -65,17 +75,17 @@ public enum SkyAirClient {
 
     static func fetch(_ env: DataEnvironment, _ lat: Double, _ lon: Double) async -> Entry {
         let q = "latitude=\(f2(lat))&longitude=\(f2(lon))&past_days=1&forecast_days=3&timeformat=unixtime&timezone=GMT"
-        let blh: Hourly?
-        do {
-            blh = hourly(try await env.openMeteoJSON("\(forecastURL)?\(q)&hourly=boundary_layer_height", retries: 1, timeout: 20),
-                         ["boundary_layer_height"])
-        } catch { blh = nil }
         let aqVars = ["dust", "sea_salt_aerosol", "pm10", "pm2_5"]
-        let aq: Hourly?
-        do {
-            aq = hourly(try await env.openMeteoJSON("\(aqURL)?\(q)&hourly=\(aqVars.joined(separator: ","))", retries: 1, timeout: 20), aqVars)
-        } catch { aq = nil }
-        return Entry(at: env.now(), blh: blh, aq: aq)
+        // the two forecasts at once
+        async let blh: Hourly? = {
+            guard let j = try? await env.openMeteoJSON("\(forecastURL)?\(q)&hourly=boundary_layer_height", retries: 1, timeout: 20) else { return nil }
+            return hourly(j, ["boundary_layer_height"])
+        }()
+        async let aq: Hourly? = {
+            guard let j = try? await env.openMeteoJSON("\(aqURL)?\(q)&hourly=\(aqVars.joined(separator: ","))", retries: 1, timeout: 20) else { return nil }
+            return hourly(j, aqVars)
+        }()
+        return Entry(at: env.now(), blh: await blh, aq: await aq)
     }
 
     /// The haze at a place at an instant, or nil when nothing is known (no connection, or a date the forecast doesn't
@@ -83,12 +93,13 @@ public enum SkyAirClient {
     public static func at(_ env: DataEnvironment, lat: Double, lon: Double, instant: Date) async -> Haze? {
         let la = roundHalfUp(lat * 10) / 10, lo = roundHalfUp(lon * 10) / 10
         let key = "\(f2(la)),\(f2(lo))"
-        let e: Entry
-        if let c = await cache.get(key, now: env.now()) { e = c } else {
-            e = await fetch(env, la, lo)
-            await cache.put(key, e)
-        }
+        let e = await cache.entry(key, now: env.now()) { await fetch(env, la, lo) }
         return haze(e.blh, e.aq, (instant.timeIntervalSince1970).rounded(.down))
+    }
+
+    /// Starts fetching a place's forecasts (if not kept already), so that `at` finds them when it is asked.
+    public static func prefetch(_ env: DataEnvironment, lat: Double, lon: Double) {
+        Task.detached(priority: .utility) { _ = await at(env, lat: lat, lon: lon, instant: Date()) }
     }
 
     static func haze(_ blh: Hourly?, _ aq: Hourly?, _ s: Double) -> Haze? {

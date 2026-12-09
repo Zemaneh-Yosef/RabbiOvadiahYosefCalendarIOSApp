@@ -22,12 +22,14 @@ public final class ROYZmanimContext: @unchecked Sendable {
 
     /// What depends only on the data and the refraction physics: kept by ``with(settings:)`` when that is unchanged.
     final class Traces: @unchecked Sendable {
-        let lock = NSLock()
+        let lock = NSCondition()
         var calculators: [String: ROYSPACalculator] = [:]
         var tracers: [String: ROYSPACalculator] = [:]
         var visible: [String: Double] = [:]
         var baseLevels: [String: SetBaseLevel?] = [:]
         var deferred: Set<String> = []
+        /// The keys being made right now (another thread asking for one waits for it).
+        var making: Set<String> = []
     }
     private let traces: Traces
     private let lock = NSLock()
@@ -153,10 +155,26 @@ public final class ROYZmanimContext: @unchecked Sendable {
         return v
     }
 
+    /// As `cached`, but a key another thread is making is waited for rather than made again (each is a long ray trace).
+    private static func cachedOnce<T>(_ traces: Traces, _ key: String, _ get: () -> T?, _ set: (T) -> Void, _ make: () -> T) -> T {
+        let lock = traces.lock
+        lock.lock()
+        while true {
+            if let v = get() { lock.unlock(); return v }
+            if !traces.making.contains(key) { break }
+            lock.wait()
+        }
+        traces.making.insert(key)
+        lock.unlock()
+        let v = make()
+        lock.lock(); set(v); traces.making.remove(key); lock.broadcast(); lock.unlock()
+        return v
+    }
+
     /// A visible sunrise (epoch ms) from memory, else the store (computed in an earlier launch from the same data), else made
     /// and stored.
     func visibleSunrise(_ key: String, _ make: () -> Double) -> Double {
-        Self.cached(traces.lock, { traces.visible[key] ?? stored(key) }, { traces.visible[key] = $0 }) {
+        Self.cachedOnce(traces, "visible|\(key)", { traces.visible[key] ?? stored(key) }, { traces.visible[key] = $0 }) {
             let ms = make()
             if let f = fingerprint { VisibleSunriseStore.shared?.put(key, fingerprint: f, ms: ms) }
             return ms
@@ -168,7 +186,7 @@ public final class ROYZmanimContext: @unchecked Sendable {
         return VisibleSunriseStore.shared?.get(key, fingerprint: f)
     }
     func baseLevel(_ key: String, _ make: () -> SetBaseLevel?) -> SetBaseLevel? {
-        Self.cached(traces.lock, { traces.baseLevels[key] }, { traces.baseLevels[key] = $0 }, make)
+        Self.cachedOnce(traces, "base|\(key)", { traces.baseLevels[key] }, { traces.baseLevels[key] = $0 }, make)
     }
     func hazeDelay(_ key: String, _ make: () -> StarNightfall.HazeDelay) -> StarNightfall.HazeDelay {
         Self.cached(lock, { hazeDelays[key] }, { hazeDelays[key] = $0 }, make)
