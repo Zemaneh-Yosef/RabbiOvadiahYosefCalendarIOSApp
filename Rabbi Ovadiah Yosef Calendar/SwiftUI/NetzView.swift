@@ -295,6 +295,26 @@ final class NetzViewModel: ObservableObject {
         let view = NetzScene.view(lat: geo.getLatitude(), lon: geo.getLongitude(), set: set, vantage: vantage, rise: rise,
                                   screenWidth: Int(pixelSize.width), screenHeight: Int(pixelSize.height), air: skyAir)
         if picture?.panorama.view == view { return }
+        // only the air changed (its data came in): the same terrain, its haze redrawn, in a few milliseconds
+        var sameButAir = picture?.panorama.view
+        sameButAir?.air = view.air
+        if let old = picture, old.panorama.complete, !old.panorama.preview, sameButAir == view {
+            renderTask?.cancel()
+            renderTask = Task { @MainActor [weak self] in
+                let air = view.air
+                let done = await Task.detached(priority: .userInitiated) { () -> NetzRender? in
+                    guard let p = PanoramaRenderer.retint(old.panorama, air: air), let image = NetzViewModel.image(p) else { return nil }
+                    return NetzRender(panorama: p, image: image)
+                }.value
+                guard let self = self, !Task.isCancelled else { return }
+                if let done = done {
+                    self.picture = NetzPicture(panorama: done.panorama, image: done.image, vantage: old.vantage, rise: old.rise)
+                } else {
+                    self.render(view, vantage: vantage, rise: rise)
+                }
+            }
+            return
+        }
         if picture.map({ $0.panorama.view.headingDeg != view.headingDeg || $0.panorama.view.lat != view.lat }) ?? false {
             picture = nil // another direction or place: not the old picture meanwhile
         }

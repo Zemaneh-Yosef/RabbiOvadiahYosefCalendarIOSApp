@@ -192,6 +192,43 @@ final class NetzTests: XCTestCase {
                      width: 40, height: 120, horizon: horizon)
     }
 
+    /// The columns shared out among cores draw the same picture, pixel for pixel, as one thread drawing them in turn.
+    func testPanoramaIsTheSameOnAnyNumberOfCores() async throws {
+        let tiles = SyntheticTiles(lat: 31.5, lon: 34.6) { d in 300 + 250 * sin(d / 2500) + (d > 30_000 ? 700 : 0) }
+        let v = PanoramaView(lat: 31.5, lon: 34.6, eyeM: 320, headingDeg: 95, centreAltDeg: 0, horizonFraction: 0.82, hFovDeg: 30,
+                             width: 300, height: 200)
+        let one = try await XCTUnwrapAsync(await PanoramaRenderer.render(tiles, v, parallelism: 1))
+        let many = try await XCTUnwrapAsync(await PanoramaRenderer.render(tiles, v, parallelism: 7))
+        XCTAssertTrue(one.skylineY.contains { $0 < Float(v.height - 1) }, "the terrain shows")
+        XCTAssertEqual(one.argb, many.argb)
+        XCTAssertEqual(one.skylineY, many.skylineY)
+        XCTAssertEqual(one.ridgeDistM, many.ridgeDistM)
+        XCTAssertEqual(one.ridgeHeightM, many.ridgeHeightM)
+        XCTAssertEqual(one.eyeM, many.eyeM)
+    }
+
+    /// New air only redraws the haze: a retint is exactly a full render with that air, and keeps the terrain.
+    func testRetintIsTheSameAsARenderWithTheNewAir() async throws {
+        let tiles = SyntheticTiles(lat: 31.5, lon: 34.6) { d in 300 + 250 * sin(d / 2500) + (d > 30_000 ? 700 : 0) }
+        var typical = PanoramaView(lat: 31.5, lon: 34.6, eyeM: 320, headingDeg: 95, centreAltDeg: 0, horizonFraction: 0.82, hFovDeg: 30,
+                                   width: 300, height: 200)
+        let first = try await XCTUnwrapAsync(await PanoramaRenderer.render(tiles, typical))
+        let hazy = SkyAir(aod: 0.6, relativeHumidity: 85, hazeDepthM: 1_800)
+        let clear = SkyAir(aod: 0.04, relativeHumidity: 20)
+        for air in [hazy, clear] {
+            typical.air = air
+            let full = try await XCTUnwrapAsync(await PanoramaRenderer.render(tiles, typical))
+            XCTAssertNotEqual(first.argb, full.argb, "the air shows")
+            let re = try XCTUnwrap(PanoramaRenderer.retint(first, air: air))
+            XCTAssertEqual(full.view, re.view)
+            XCTAssertEqual(full.argb, re.argb)
+            XCTAssertEqual(full.skylineY, re.skylineY)
+            XCTAssertEqual(full.ridgeDistM, re.ridgeDistM)
+            // and again from the retinted one, back to the first air
+            XCTAssertEqual(first.argb, try XCTUnwrap(PanoramaRenderer.retint(re, air: .typical)).argb)
+        }
+    }
+
     func testFlatSeaShowsTheDip() async throws {
         let pano = try await XCTUnwrapAsync(await PanoramaRenderer.render(SyntheticTiles(lat: 31.5, lon: 34.6) { _ in 0 }, view(eye: 100)))
         // the sea's horizon: the highest standard-air elevation angle of the sea surface along the ray

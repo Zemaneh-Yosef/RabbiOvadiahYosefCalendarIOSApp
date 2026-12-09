@@ -57,6 +57,14 @@ public struct PanoramaView: Hashable, Sendable {
     }
 }
 
+/// The terrain spans a render painted, so the haze can be redrawn for other air (PanoramaRenderer.retint): per column, bottom
+/// to top as painted, (top row, unhazed colour, sample index) in `data`, column x's from start[x] until start[x + 1] (counted
+/// in spans).
+struct PanoramaSpans: Sendable {
+    let data: [UInt32]
+    let start: [Int]
+}
+
 /// A rendered terrain skyline with the projection it was drawn with, so the Sun can be placed in the same frame.
 public struct Panorama: Sendable {
     public let view: PanoramaView
@@ -73,6 +81,8 @@ public struct Panorama: Sendable {
     public let complete: Bool
     /// A quick rough picture (coarse heights, no imagery), shown until the real one is ready.
     public let preview: Bool
+    /// What PanoramaRenderer.retint needs to redraw the haze for other air without tracing again (nil: not kept).
+    let spans: PanoramaSpans?
 
     /// The terrain top (px) at x, interpolated, clamped to the image.
     public func skyline(atX x: Double) -> Double {
@@ -122,8 +132,10 @@ public enum PanoramaRenderer {
 
     /// The panorama; nil when no terrain could be had (offline with nothing cached) or the task was cancelled.
     /// `preview`: a quick rough picture to show while the real one downloads: heights no finer than zoom 10, no imagery.
-    /// `imagery`: false draws hillshaded heights only.
-    public static func render(_ tiles: PanoramaTileSource, _ view: PanoramaView, preview: Bool = false, imagery: Bool = true) async -> Panorama? {
+    /// `imagery`: false draws hillshaded heights only. `parallelism`: the cores the columns are shared out among (1: one
+    /// thread, as a check that the picture is the same).
+    public static func render(_ tiles: PanoramaTileSource, _ view: PanoramaView, preview: Bool = false, imagery: Bool = true,
+                              parallelism: Int = ProcessInfo.processInfo.activeProcessorCount) async -> Panorama? {
         let w = view.width, h = view.height
         guard w > 0, h > 0 else { return nil }
         let lat0 = view.lat * DEG, lon0 = view.lon * DEG
@@ -164,7 +176,8 @@ public enum PanoramaRenderer {
             if let near = reach?.nearM(az) { ridgeFrom[x] = sampleAt(dist, near * ridgeBand) }
         }
 
-        // Pass 1: geometry only, to learn which tiles the rays touch.
+        // Pass 1: geometry only, to learn which tiles the rays touch. The columns are independent: they are shared out among
+        // the cores in bands, each with its own ray and its own sets, merged after.
         var ray = Ray(sinLat: sin(lat0), cosLat: cosLat, lon0: lon0)
         var demSet = Set<TileKey>(), imgSet = Set<TileKey>()
         if view.eyeM == nil {
@@ -172,31 +185,38 @@ public enum PanoramaRenderer {
             demSet.insert(TileKey.at(14, ray.xf, ray.yf))
         }
         let wantImagery = imagery && !preview
-        for x in 0..<w {
-            if Task.isCancelled { return nil }
-            let az = headingR + atan((Double(x) + 0.5 - Double(w) / 2) / f)
-            let sa = sin(az), ca = cos(az)
-            var lastH: TileKey? = nil, lastI: TileKey? = nil
-            for i in 0..<samples[x] {
-                ray.step(sa, ca, sinD[i], cosD[i])
-                let zh = i >= ridgeFrom[x] ? zRidge[i] : zH[i]
-                let mh = Double(1 << zh) * 256
-                let pxh = ray.xf * mh, pyh = ray.yf * mh
-                let txLo = Int(pxh - 1) >> 8, txHi = Int(pxh + 1) >> 8, tyLo = Int(pyh - 1) >> 8, tyHi = Int(pyh + 1) >> 8
-                let edge = txLo != txHi || tyLo != tyHi
-                let sig = wrapped(zh, txLo, tyLo)
-                if edge || sig != lastH {
-                    lastH = sig
-                    demSet.insert(sig)
-                    if edge {
-                        demSet.insert(wrapped(zh, txHi, tyLo)); demSet.insert(wrapped(zh, txLo, tyHi)); demSet.insert(wrapped(zh, txHi, tyHi))
+        let start = ray
+        guard let touched = await inBands(w, parallelism, { columns, stop -> (Set<TileKey>, Set<TileKey>) in
+            var ray = start
+            var demSet = Set<TileKey>(), imgSet = Set<TileKey>()
+            for x in columns {
+                if stop.isSet { break }
+                let az = headingR + atan((Double(x) + 0.5 - Double(w) / 2) / f)
+                let sa = sin(az), ca = cos(az)
+                var lastH: TileKey? = nil, lastI: TileKey? = nil
+                for i in 0..<samples[x] {
+                    ray.step(sa, ca, sinD[i], cosD[i])
+                    let zh = i >= ridgeFrom[x] ? zRidge[i] : zH[i]
+                    let mh = Double(1 << zh) * 256
+                    let pxh = ray.xf * mh, pyh = ray.yf * mh
+                    let txLo = Int(pxh - 1) >> 8, txHi = Int(pxh + 1) >> 8, tyLo = Int(pyh - 1) >> 8, tyHi = Int(pyh + 1) >> 8
+                    let edge = txLo != txHi || tyLo != tyHi
+                    let sig = wrapped(zh, txLo, tyLo)
+                    if edge || sig != lastH {
+                        lastH = sig
+                        demSet.insert(sig)
+                        if edge {
+                            demSet.insert(wrapped(zh, txHi, tyLo)); demSet.insert(wrapped(zh, txLo, tyHi)); demSet.insert(wrapped(zh, txHi, tyHi))
+                        }
                     }
+                    guard wantImagery else { continue }
+                    let ki = TileKey.at(zI[i], ray.xf, ray.yf)
+                    if ki != lastI { lastI = ki; imgSet.insert(ki) }
                 }
-                guard wantImagery else { continue }
-                let ki = TileKey.at(zI[i], ray.xf, ray.yf)
-                if ki != lastI { lastI = ki; imgSet.insert(ki) }
             }
-        }
+            return (demSet, imgSet)
+        }) else { return nil }
+        for (d, i) in touched { demSet.formUnion(d); imgSet.formUnion(i) }
 
         guard let fetched = await tiles.prefetch(heights: Array(demSet), imagery: Array(imgSet)), !fetched.heights.isEmpty,
               !Task.isCancelled else { return nil }
@@ -208,46 +228,132 @@ public enum PanoramaRenderer {
             eye = Double(field.height(14, ray.xf, ray.yf)) + 1.7
         }
 
-        // Pass 2: march front to back with a y-buffer.
-        var pix = [UInt32](repeating: 0, count: w * h)
-        var skyline = [Float](repeating: Float(h), count: w)
-        var ridgeD = [Float](repeating: 0, count: w), ridgeH = ridgeD
-        for x in 0..<w {
-            if Task.isCancelled { return nil }
-            let u = (Double(x) + 0.5 - Double(w) / 2) / f
-            let az = headingR + atan(u)
-            let sa = sin(az), ca = cos(az)
-            let fs = f * (1 + u * u).squareRoot()      // f / cos(daz)
-            var yTopF = Double(h)
-            var yTopI = h
-            var below: UInt32 = 0                      // the colour of the last sample drawn (the next span's bottom)
-            for i in 0..<samples[x] {
-                ray.step(sa, ca, sinD[i], cosD[i])
-                let zh = i >= ridgeFrom[x] ? zRidge[i] : zH[i]
-                let hgt = Double(field.height(zh, ray.xf, ray.yf))
-                let y = cy - fs * ((hgt - eye - curv[i]) / dist[i])
-                guard y < yTopF else { continue }
-                let top = y <= 0 ? 0 : Int(y.rounded(.up))
-                if top < yTopI {
-                    let c = colour(field, ray.xf, ray.yf, zh, zI[i], hazeI[i], hazeColour, cosLat)
-                    // blend from this sample at the top to the one below, so near ground isn't flat bands
-                    let span = yTopI - top
-                    if below == 0 || span < 3 {
-                        for r in top..<yTopI { pix[r * w + x] = c }
-                    } else {
-                        for r in top..<yTopI { pix[r * w + x] = lerp(c, below, ((r - top) * 256) / span) }
+        // Pass 2: march front to back with a y-buffer; in bands on all cores, as pass 1: each column writes only its own pixels,
+        // and each band reads the tiles through its own Field (whose last-tile memory is per reader), so the picture is the
+        // same whatever the cores' order.
+        let pix = UnsafeMutableBufferPointer<UInt32>.allocate(capacity: w * h)
+        let skyline = UnsafeMutableBufferPointer<Float>.allocate(capacity: w)
+        let ridgeD = UnsafeMutableBufferPointer<Float>.allocate(capacity: w), ridgeH = UnsafeMutableBufferPointer<Float>.allocate(capacity: w)
+        defer { pix.deallocate(); skyline.deallocate(); ridgeD.deallocate(); ridgeH.deallocate() }
+        pix.initialize(repeating: 0); skyline.initialize(repeating: Float(h))
+        ridgeD.initialize(repeating: 0); ridgeH.initialize(repeating: 0)
+        let counts = UnsafeMutableBufferPointer<Int>.allocate(capacity: w)
+        defer { counts.deallocate() }
+        counts.initialize(repeating: 0)
+        guard let bandSpans = await inBands(w, parallelism, { columns, stop -> [UInt32] in
+            var ray = start
+            let field = field.reader()
+            var spans: [UInt32] = []
+            spans.reserveCapacity(3 * 64 * columns.count)
+            for x in columns {
+                if stop.isSet { break }
+                let u = (Double(x) + 0.5 - Double(w) / 2) / f
+                let az = headingR + atan(u)
+                let sa = sin(az), ca = cos(az)
+                let fs = f * (1 + u * u).squareRoot()      // f / cos(daz)
+                var yTopF = Double(h)
+                var yTopI = h
+                var below: UInt32 = 0                      // the colour of the last sample drawn (the next span's bottom)
+                for i in 0..<samples[x] {
+                    ray.step(sa, ca, sinD[i], cosD[i])
+                    let zh = i >= ridgeFrom[x] ? zRidge[i] : zH[i]
+                    let hgt = Double(field.height(zh, ray.xf, ray.yf))
+                    let y = cy - fs * ((hgt - eye - curv[i]) / dist[i])
+                    guard y < yTopF else { continue }
+                    let top = y <= 0 ? 0 : Int(y.rounded(.up))
+                    if top < yTopI {
+                        let base = colour(field, ray.xf, ray.yf, zh, zI[i], cosLat)
+                        let c = haze(base, hazeI[i], hazeColour)
+                        paint(pix, w, x, top, yTopI, c, below)
+                        spans.append(UInt32(top)); spans.append(base); spans.append(UInt32(i))
+                        counts[x] += 1
+                        below = c
+                        yTopI = top
                     }
-                    below = c
-                    yTopI = top
+                    yTopF = y
+                    ridgeD[x] = Float(dist[i]); ridgeH[x] = Float(hgt)
+                    if yTopI <= 0 { break }
                 }
-                yTopF = y
-                ridgeD[x] = Float(dist[i]); ridgeH[x] = Float(hgt)
-                if yTopI <= 0 { break }
+                skyline[x] = Float(max(0, yTopF))
             }
-            skyline[x] = Float(max(0, yTopF))
+            return spans
+        }) else { return nil }
+        var spanStart = [Int](repeating: 0, count: w + 1)
+        for x in 0..<w { spanStart[x + 1] = spanStart[x] + counts[x] }
+        return Panorama(view: view, argb: Array(pix), skylineY: Array(skyline), ridgeDistM: Array(ridgeD), ridgeHeightM: Array(ridgeH), eyeM: eye,
+                        complete: fetched.complete && !preview, preview: preview,
+                        spans: PanoramaSpans(data: Array(bandSpans.joined()), start: spanStart))
+    }
+
+    /// The panorama as a render with `air` would draw it: the same terrain, its haze redrawn for the new air (the air sets
+    /// only the haze), without tracing or tiles: a few milliseconds. The pixels are exactly the full render's. Nil if `p` kept
+    /// no spans.
+    public static func retint(_ p: Panorama, air: SkyAir) -> Panorama? {
+        guard let s = p.spans else { return nil }
+        let w = p.view.width, h = p.view.height
+        let hazeMax = air.hazeMax, hazeScaleM = air.hazeScaleM, hazeColour = air.hazeColour
+        let hazeI = distances.map { Int(min(hazeMax, 1 - exp(-$0 / hazeScaleM)) * 256) }
+        let pix = UnsafeMutableBufferPointer<UInt32>.allocate(capacity: w * h)
+        defer { pix.deallocate() }
+        pix.initialize(repeating: 0)
+        for x in 0..<w {
+            var yTopI = h
+            var below: UInt32 = 0
+            for j in s.start[x]..<s.start[x + 1] {
+                let top = Int(s.data[3 * j])
+                let c = haze(s.data[3 * j + 1], hazeI[Int(s.data[3 * j + 2])], hazeColour)
+                paint(pix, w, x, top, yTopI, c, below)
+                below = c
+                yTopI = top
+            }
         }
-        return Panorama(view: view, argb: pix, skylineY: skyline, ridgeDistM: ridgeD, ridgeHeightM: ridgeH, eyeM: eye,
-                        complete: fetched.complete && !preview, preview: preview)
+        var view = p.view
+        view.air = air
+        return Panorama(view: view, argb: Array(pix), skylineY: p.skylineY, ridgeDistM: p.ridgeDistM, ridgeHeightM: p.ridgeHeightM,
+                        eyeM: p.eyeM, complete: p.complete, preview: p.preview, spans: s)
+    }
+
+    /// Paints column x from `top` until `bottom` in c, blended down to `below` (0: none) so near ground isn't flat bands.
+    static func paint(_ pix: UnsafeMutableBufferPointer<UInt32>, _ w: Int, _ x: Int, _ top: Int, _ bottom: Int, _ c: UInt32, _ below: UInt32) {
+        let span = bottom - top
+        if below == 0 || span < 3 {
+            for r in top..<bottom { pix[r * w + x] = c }
+        } else {
+            for r in top..<bottom { pix[r * w + x] = lerp(c, below, ((r - top) * 256) / span) }
+        }
+    }
+
+    /// Bands of columns per core in a render (see inBands).
+    static let bandsPerCore = 4
+
+    /// Set when the render's task is cancelled, for the Dispatch threads the columns run on (they don't see the task's).
+    final class Stop: @unchecked Sendable {
+        private let lock = NSLock()
+        private var stopped = false
+        var isSet: Bool { lock.lock(); defer { lock.unlock() }; return stopped }
+        func set() { lock.lock(); stopped = true; lock.unlock() }
+    }
+
+    /// Runs `band` over the columns 0..<w, shared out in contiguous bands among `parallelism` cores (a few bands a core, so a
+    /// core done early takes another; 1: one band, on this thread), and gives the bands' results in order; nil when the task
+    /// is cancelled (a band stops at the next column once its Stop is set).
+    static func inBands<T>(_ w: Int, _ parallelism: Int, _ band: @escaping (Range<Int>, Stop) -> T) async -> [T]? {
+        let n = parallelism <= 1 ? 1 : min(w, parallelism * bandsPerCore)
+        let stop = Stop()
+        let results = BandResults<T>(n)
+        await withTaskCancellationHandler {
+            DispatchQueue.concurrentPerform(iterations: n) { b in results.put(b, band(w * b / n ..< w * (b + 1) / n, stop)) }
+        } onCancel: { stop.set() }
+        return Task.isCancelled ? nil : results.all
+    }
+
+    /// The bands' results, put in from the Dispatch threads.
+    final class BandResults<T>: @unchecked Sendable {
+        private let lock = NSLock()
+        private var items: [T?]
+        init(_ n: Int) { items = [T?](repeating: nil, count: n) }
+        func put(_ i: Int, _ v: T) { lock.lock(); items[i] = v; lock.unlock() }
+        var all: [T] { lock.lock(); defer { lock.unlock() }; return items.map { $0! } }
     }
 
     /// The index of the first sample at or beyond m metres.
@@ -262,9 +368,8 @@ public enum PanoramaRenderer {
         return TileKey(z, x & (n - 1), max(0, min(n - 1, y)))
     }
 
-    /// Satellite pixel (or a hillshaded earth tone where the imagery tile is missing) with haze mixed in, opaque.
-    static func colour(_ field: Field, _ xf: Double, _ yf: Double, _ zh: Int, _ zi: Int, _ hazeI: Int, _ hazeColour: UInt32,
-                       _ cosLat: Double) -> UInt32 {
+    /// Satellite pixel (or a hillshaded earth tone where the imagery tile is missing), opaque, before the haze.
+    static func colour(_ field: Field, _ xf: Double, _ yf: Double, _ zh: Int, _ zi: Int, _ cosLat: Double) -> UInt32 {
         let c = field.image(zi, xf, yf)
         // relief from the heights: light from the NW at 45 degrees, (east, north, up) = (-0.5, 0.5, 0.7071)
         let m = 256 << zh
@@ -273,7 +378,7 @@ public enum PanoramaRenderer {
         let dzdx = Double(field.pixel(zh, ix + 1, iy) - field.pixel(zh, ix - 1, iy)) / (2 * mpp)
         let dzdn = Double(field.pixel(zh, ix, iy - 1) - field.pixel(zh, ix, iy + 1)) / (2 * mpp)
         let dot = max(0, min(1, (dzdx * 0.5 - dzdn * 0.5 + 0.7071) / (dzdx * dzdx + dzdn * dzdn + 1).squareRoot()))
-        var r: Int, g: Int, b: Int
+        let r: Int, g: Int, b: Int
         if c != 0 {
             // the imagery has its own shadows; a mild extra shade keeps slopes readable once the night darkens it
             let k = 0.8 + 0.3 * dot
@@ -282,6 +387,12 @@ public enum PanoramaRenderer {
             let k = 0.35 + 0.75 * dot
             r = min(255, Int(Double(earth.r) * k)); g = min(255, Int(Double(earth.g) * k)); b = min(255, Int(Double(earth.b) * k))
         }
+        return 0xFF00_0000 | UInt32(r) << 16 | UInt32(g) << 8 | UInt32(b)
+    }
+
+    /// `base` with the haze mixed in, hazeI / 256 of hazeColour.
+    static func haze(_ base: UInt32, _ hazeI: Int, _ hazeColour: UInt32) -> UInt32 {
+        var r = Int(base >> 16 & 0xFF), g = Int(base >> 8 & 0xFF), b = Int(base & 0xFF)
         r += ((Int(hazeColour >> 16 & 0xFF) - r) * hazeI) >> 8
         g += ((Int(hazeColour >> 8 & 0xFF) - g) * hazeI) >> 8
         b += ((Int(hazeColour & 0xFF) - b) * hazeI) >> 8
@@ -357,6 +468,11 @@ public enum PanoramaRenderer {
         let dem: [Int64: [UInt16]], img: [Int64: [UInt16]]
         private var lastKey: Int64 = -1
         private var lastTile: [UInt16]? = nil
+
+        private init(dem: [Int64: [UInt16]], img: [Int64: [UInt16]]) { self.dem = dem; self.img = img }
+
+        /// Another reader of the same tiles, for another thread (the last-tile memory above is not shared).
+        func reader() -> Field { Field(dem: dem, img: img) }
 
         init(_ f: FetchedTiles) {
             func pack(_ d: [TileKey: [UInt16]]) -> [Int64: [UInt16]] {
