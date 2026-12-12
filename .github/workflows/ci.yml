@@ -1,7 +1,8 @@
 name: CI
 
 # ROYZmanimKit tests on every push and pull request; an unsigned build of the app
-# (with its widget and watch app) on every push to main, to prove it still compiles.
+# (with its widget and watch app) on every push to main, to prove it still compiles; and an ad hoc
+# signed IPA of it, for iDroid, on every push to main or by hand.
 on:
   push:
   pull_request:
@@ -86,4 +87,63 @@ jobs:
         with:
           name: xcodebuild-log
           path: ${{ runner.temp }}/xcodebuild.log
+          if-no-files-found: ignore
+
+  ipa:
+    name: Ad hoc signed IPA (for iDroid)
+    # Not gated on the tests: an installable build of main even while a kit test is failing.
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Build (no signing)
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project "Rabbi Ovadiah Yosef Calendar.xcodeproj" \
+            -scheme "Rabbi Ovadiah Yosef Calendar" \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            | tee "$RUNNER_TEMP/xcodebuild-ipa.log" | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" "$RUNNER_TEMP/xcodebuild-ipa.log"
+
+      - name: Sign ad hoc and package
+        run: |
+          set -euo pipefail
+          app=$(find "$RUNNER_TEMP/dd/Build/Products/Release-iphoneos" -maxdepth 1 -name '*.app' | head -n 1)
+          test -n "$app"
+          echo "App: $app"
+          # Innermost bundles first (-depth), the app itself last: an ad hoc signature is all dyld
+          # needs under iDroid, and no Apple account or certificate is involved.
+          find "$app" -depth \( -name '*.app' -o -name '*.appex' -o -name '*.framework' -o -name '*.dylib' \) -print0 \
+            | xargs -0 -n 1 codesign --force --sign - --timestamp=none
+          codesign --verify --deep --strict "$app"
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          ditto "$app" "$RUNNER_TEMP/ipa/Payload/$(basename "$app")"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry ZemanehYosef.ipa Payload)
+          ls -l "$RUNNER_TEMP/ipa/ZemanehYosef.ipa"
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZemanehYosef-ipa
+          path: ${{ runner.temp }}/ipa/ZemanehYosef.ipa
+          if-no-files-found: error
+
+      - name: Keep build log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-ipa-log
+          path: ${{ runner.temp }}/xcodebuild-ipa.log
           if-no-files-found: ignore
