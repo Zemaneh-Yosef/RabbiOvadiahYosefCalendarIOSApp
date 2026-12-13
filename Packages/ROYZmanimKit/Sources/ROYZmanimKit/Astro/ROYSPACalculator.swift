@@ -98,11 +98,63 @@ public struct VisibleEvent: Hashable, Sendable {
     public var height: Double
 }
 
-/// The horizon reduced to the true altitude the Sun must reach at each azimuth.
-public struct HorizonThresholds: Hashable, Sendable {
-    public var azimuthDeg: [Double]
-    public var apparentDeg: [Double]
-    public var thresholdDeg: [Double]
+/// The horizon reduced to the true altitude the Sun must reach at each azimuth, traced as it is read (the website's
+/// HorizonThresholds): a visible sunrise reads only the few azimuths the Sun crosses (about 4% of a profile), so only their
+/// ridges, and the sea horizons over their floors, are traced. Each value is the one tracing the whole profile gives.
+/// `azimuthDeg`: the points' azimuths, ascending. `appAt(k)` / `thrAt(k)`: the k-th point's apparent elevation and the true
+/// altitude the Sun must reach there (deg). `lowerBound`: a true altitude no threshold is below, known without tracing a ridge.
+/// `apparentDeg` / `thresholdDeg`: every point's (the first read traces the rest, and is kept). Safe to read from any thread:
+/// the lazy state is guarded by the instance's own lock.
+public final class HorizonThresholds: @unchecked Sendable {
+    public let azimuthDeg: [Double]
+    public let lowerBound: Double
+    private let lock = NSLock()
+    private let apparent: (Int) -> Double
+    private let threshold: (Int) -> Double
+    private var allApparent: [Double]?
+    private var allThreshold: [Double]?
+
+    /// `apparent` and `threshold` hold the lazy state they trace into; they are only ever called under this instance's lock
+    /// (or before it is shared).
+    init(azimuthDeg: [Double], lowerBound: Double, apparent: @escaping (Int) -> Double, threshold: @escaping (Int) -> Double) {
+        self.azimuthDeg = azimuthDeg; self.lowerBound = lowerBound; self.apparent = apparent; self.threshold = threshold
+    }
+
+    public func appAt(_ k: Int) -> Double { lock.lock(); defer { lock.unlock() }; return apparent(k) }
+    public func thrAt(_ k: Int) -> Double { lock.lock(); defer { lock.unlock() }; return threshold(k) }
+
+    public var apparentDeg: [Double] {
+        lock.lock(); defer { lock.unlock() }
+        if let a = allApparent { return a }
+        let a = azimuthDeg.indices.map(apparent)
+        allApparent = a
+        return a
+    }
+
+    public var thresholdDeg: [Double] {
+        lock.lock(); defer { lock.unlock() }
+        if let t = allThreshold { return t }
+        let t = azimuthDeg.indices.map(threshold)
+        allThreshold = t
+        return t
+    }
+}
+
+/// Math.max: NaN if either is NaN.
+@inline(__always) func jsMax(_ a: Double, _ b: Double) -> Double { a.isNaN || b.isNaN ? .nan : max(a, b) }
+
+/// How many consecutive points of a profile one ridge hint runs over (see computeThresholds; a choice).
+private let RIDGE_RUN = 16
+
+/// The refraction tables built, shared by the calculator's threshold views; its own lock, held only while a table is built or
+/// looked up, so it can be used from any thread whatever lock the caller holds.
+final class RefractionTableStore: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cache = BoundedCache<String, ROYSPACalculator.RefractionTable>(limit: 64)
+    func get(_ key: String, _ make: () -> ROYSPACalculator.RefractionTable) -> ROYSPACalculator.RefractionTable {
+        lock.lock(); defer { lock.unlock() }
+        return cache.get(key, make)
+    }
 }
 
 /// The three sunrises (or sunsets) of a date, epoch ms (NaN where there is none).
@@ -122,7 +174,7 @@ open class ROYSPACalculator: SPACalculator {
     private var event: SolarEvent? = nil
     private var geo: GeoLocation? = nil
     private var horizonCache = BoundedCache<String, (dip: Double, refr: Double)>(limit: 256)
-    private var refrTableCache = BoundedCache<String, RefractionTable>(limit: 64)
+    private let refrTableStore = RefractionTableStore()
     private var thresholdCache = BoundedCache<ThresholdKey, HorizonThresholds>(limit: 64)
     private var seaSurfaceLayer = false
     private var humidity = false
@@ -782,7 +834,10 @@ open class ROYSPACalculator: SPACalculator {
     /// The profile reduced to the true altitude the Sun must reach at each azimuth.
     public func getHorizonThresholds(_ date: LocalDate, _ g: GeoLocation, _ profile: [HorizonPoint], _ ev: SolarEvent,
                                      _ observer: ObserverHeight = ObserverHeight()) -> HorizonThresholds {
-        locked { horizonThresholds(date, g, profile, ev, observer) }
+        let th = locked { horizonThresholds(date, g, profile, ev, observer) }
+        // every point traced here, so that drawing with them (HorizonScene, on the main thread) never traces
+        _ = th.apparentDeg; _ = th.thresholdDeg
+        return th
     }
 
     /// The refraction in the air the visible sunrise / sunset of a date is computed with, for an observer.
@@ -938,59 +993,83 @@ open class ROYSPACalculator: SPACalculator {
 
     private func computeThresholds(_ profile: [HorizonPoint], _ atm: Medium, _ ho: Double, _ floorM: Double, _ R: Double, _ scale: Double,
                                    _ base: Double, _ nearM: Double) -> HorizonThresholds {
+        // The lazy state lives in the closures below and not in the calculator (which caches the result): nothing here may hold
+        // `self`.
+        let terrainRays = self.terrainRays, images = self.terrainImages, earlySunImages = self.earlySunImages
+        let store = refrTableStore
         // a floor's NearFloor: the base surface within nearM, where the floor is higher
         func nearFor(_ fl: Double) -> NearFloor? { nearM > 0 && fl > base ? NearFloor(m: nearM, floorM: base) : nil }
         let near = nearFor(floorM)
         let seaAlt = atm.seaHorizon(ho, R, floorM, near)
         func floorOf(_ p: HorizonPoint) -> Double { (p.floorM?.isFinite ?? false) ? p.floorM! : floorM }
-        let terrainRays = self.terrainRays, images = self.terrainImages
-        // Each DEM point's ridge, and the sea horizon over each floor the points have, is a ray traced through the air: most of a
-        // visible sunrise's time. They are shared out among the cores (each core with its own copy of the air, which gives exactly
-        // its answers: Medium.sibling), so the result is the same as on one.
-        var floors: [Double] = []
-        for p in profile where p.elevationDeg == nil {
-            let fl = floorOf(p)
-            if fl != floorM && !floors.contains(fl) { floors.append(fl) }
-        }
+        // the water (or level ground) horizon over a floor, per floor height
         var seaAlts: [Double: Double] = [floorM: seaAlt]
-        let floorSeas = onCores(floors.count, atm) { m, i in m.seaHorizon(ho, R, floors[i], nearFor(floors[i])) }
-        for (i, fl) in floors.enumerated() { seaAlts[fl] = floorSeas[i] }
-        // each ridge's search starts from its neighbour's correction (terrainElevation), within fixed runs of 16 azimuths so that
-        // the profile split across cores gets the same rays: a run is never split, and has its own hint
-        let apps: [Double] = onRuns(profile.count, atm, unit: 16) { m, range in
+        func seaAltOver(_ fl: Double) -> Double {
+            if let v = seaAlts[fl] { return v }
+            let v = atm.seaHorizon(ho, R, fl, nearFor(fl))
+            seaAlts[fl] = v
+            return v
+        }
+        let n = profile.count
+        precondition(n >= 2, "Horizon profile needs at least two points")
+        /// a point's azimuth in [0, 360)
+        func azOf(_ i: Int) -> Double { (profile[i].azimuthDeg.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360) }
+        // the points by azimuth (equal azimuths keep the profile's order)
+        let order = (0..<n).sorted { x, y in let ax = azOf(x), ay = azOf(y); return ax != ay ? ax < ay : x < y }
+        // each point's apparent elevation (the sea horizon over its floor where that is higher), NaN until traced
+        var apps = [Double](repeating: .nan, count: n)
+        // Ridges are traced a run of RIDGE_RUN points (in the profile's order) at a time: each ridge's search starts from its
+        // neighbour's correction (terrainElevation), reset at the start of every run, so a point's value is the same whichever
+        // of its run's points was asked for first (and however the runs are shared out among cores)
+        func traceRun(_ r: Int) {
             let hint = RidgeHint()
-            return range.map { i in
-                if i % 16 == 0 { hint.corr = nil }
+            for i in (r * RIDGE_RUN)..<min(n, (r + 1) * RIDGE_RUN) {
                 let p = profile[i]
-                if let el = p.elevationDeg { return el }
-                let fl = floorOf(p)
-                let elevation: (Double, Double, Bool) -> Double = { hm, dm, main in
-                    terrainRays
-                        ? terrainElevation(m, ho, hm, dm, R, fl, images, nearFor(fl), main ? hint : nil)
-                        : geometricElevation(ho, hm, dm, R) + terrestrialRefraction(m, ho, hm, hypot(dm, (R + hm) * cos(dm / R) - (R + ho)))
+                var app: Double, sea = seaAlt
+                if let el = p.elevationDeg {
+                    app = el
+                } else {
+                    // this direction's own floor (the server's floorM), else the one for the whole horizon
+                    let fl = floorOf(p)
+                    sea = seaAltOver(fl)
+                    let elevation: (Double, Double, Bool) -> Double = { hm, dm, main in
+                        terrainRays
+                            ? terrainElevation(atm, ho, hm, dm, R, fl, images, nearFor(fl), main ? hint : nil)
+                            : geometricElevation(ho, hm, dm, R) + terrestrialRefraction(atm, ho, hm, hypot(dm, (R + hm) * cos(dm / R) - (R + ho)))
+                    }
+                    app = elevation(p.heightM ?? .nan, (p.distanceKm ?? .nan) * 1000, true)
+                    for alt in p.alternates ?? [] where alt.count >= 2 { app = jsMax(app, elevation(alt[1], alt[0] * 1000, false)) }
                 }
-                var app = elevation(p.heightM ?? .nan, (p.distanceKm ?? .nan) * 1000, true)
-                for alt in p.alternates ?? [] where alt.count >= 2 { app = self.nanPropagatingMax(app, elevation(alt[1], alt[0] * 1000, false)) }
-                return app
+                apps[i] = jsMax(app, sea)
             }
         }
-        var pts: [(az: Double, app: Double, i: Int)] = []
-        for (idx, p) in profile.enumerated() {
-            let sea = p.elevationDeg == nil ? seaAlts[floorOf(p)]! : seaAlt
-            pts.append(((p.azimuthDeg.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360), nanPropagatingMax(apps[idx], sea), idx))
+        /// the k-th point by azimuth's apparent elevation
+        func appAt(_ k: Int) -> Double {
+            let i = order[k]
+            if apps[i].isNaN { traceRun(i / RIDGE_RUN) }
+            return apps[i]
         }
-        pts.sort { $0.az != $1.az ? $0.az < $1.az : $0.i < $1.i }
-        precondition(pts.count >= 2, "Horizon profile needs at least two points")
-        let maxApp = pts.map { $0.app }.reduce(-Double.infinity, nanPropagatingMax)
-        let table = refractionTable(atm, ho, R, seaAlt, maxApp, floorM, near)
-        let A = table.a, tab = table.refr, N = tab.count
+
+        // The refraction table, built as high as the points read so far need (a degree more, so that it seldom has to be built
+        // again; a choice). Its nodes are the same however high it goes, and a point is always at least 0.5 deg below its top,
+        // so the interpolation between them gives the same value too.
+        var table: RefractionTable? = nil
+        var tableTop = -Double.infinity
+        func tableFor(_ app: Double) -> RefractionTable {
+            if table == nil || app > tableTop {
+                tableTop = jsMax(app, tableTop) + 1
+                table = ROYSPACalculator.refractionTable(store, atm, ho, R, seaAlt, tableTop, floorM, near)
+            }
+            return table!
+        }
         func refrAt(_ a: Double) -> Double {
+            let tb = tableFor(a), A = tb.a, tab = tb.refr, N = tab.count
             var i = 0, j = N - 1
             if a <= A[0] { j = 1 }
             else if a >= A[N - 1] { i = N - 2 }
             else { while j - i > 1 { let k = (i + j) >> 1; if A[k] <= a { i = k } else { j = k } } }
             i = min(i, N - 2)
-            if table.rough[i] { return scale * atm.refraction(ho, a, R, floorM, near) }
+            if tb.rough[i] { return scale * atm.refraction(ho, a, R, floorM, near) }
             func slope(_ k: Int) -> Double {
                 if k <= 0 { return (tab[1] - tab[0]) / (A[1] - A[0]) }
                 if k >= N - 1 { return (tab[N - 1] - tab[N - 2]) / (A[N - 1] - A[N - 2]) }
@@ -1002,63 +1081,54 @@ open class ROYSPACalculator: SPACalculator {
                 + (-2 * t3 + 3 * t2) * tab[i + 1] + (t3 - t2) * h * slope(i + 1)
             return scale * (v.isFinite ? v : atm.refraction(ho, a, R, floorM, near))
         }
-        var lowestAbove: [Double]? = nil
+        let azimuthDeg = order.map(azOf)
+        let thrAt: (Int) -> Double
+        let lowerBound: Double
         if earlySunImages {
-            var la = [Double](repeating: .infinity, count: N + 1)
+            // the lowest true altitude a ray at or above each table node reaches: it needs the table as high as the highest
+            // point, so every point is traced first, as before
+            for k in 0..<n { _ = appAt(k) }
+            let maxApp = apps.reduce(-Double.infinity, jsMax)
+            let tb = ROYSPACalculator.refractionTable(store, atm, ho, R, seaAlt, maxApp, floorM, near)
+            table = tb
+            tableTop = maxApp
+            let A = tb.a, tab = tb.refr, N = tab.count
+            var lowestAbove = [Double](repeating: .infinity, count: N + 1)
             var k = N - 1
-            while k >= 0 { la[k] = min(la[k + 1], tab[k].isFinite ? A[k] - scale * tab[k] : .infinity); k -= 1 }
-            lowestAbove = la
+            while k >= 0 { lowestAbove[k] = min(lowestAbove[k + 1], tab[k].isFinite ? A[k] - scale * tab[k] : .infinity); k -= 1 }
+            let thr: [Double] = (0..<n).map { k in
+                let app = appAt(k), t = app - refrAt(app)
+                var j = 0
+                while j < N && A[j] <= app { j += 1 }
+                return min(t, lowestAbove[j])
+            }
+            thrAt = { thr[$0] }
+            lowerBound = thr.reduce(Double.infinity) { $0.isNaN || $1.isNaN ? .nan : min($0, $1) }
+        } else {
+            var thr = [Double](repeating: .nan, count: n)
+            thrAt = { k in
+                if thr[k].isNaN { let app = appAt(k); thr[k] = app - refrAt(app) }
+                return thr[k]
+            }
+            // every point is at or above the sea horizon over the lowest floor (seaAlt), so its threshold is at or above that
+            // horizon's (the true altitude climbs with the apparent one)
+            lowerBound = seaAlt - refrAt(seaAlt)
         }
-        func threshold(_ app: Double) -> Double {
-            let t = app - refrAt(app)
-            guard let la = lowestAbove else { return t }
-            var k = 0
-            while k < N && A[k] <= app { k += 1 }
-            return min(t, la[k])
-        }
-        return HorizonThresholds(azimuthDeg: pts.map { $0.az }, apparentDeg: pts.map { $0.app }, thresholdDeg: pts.map { threshold($0.app) })
-    }
-
-    /// `work` for 0..<n, shared out in contiguous runs among up to `parallelism` cores, each run with its own copy of `atm`
-    /// (Medium.sibling); on this thread with `atm` itself when the medium has no copies or there is one item. The results in
-    /// order, the same either way.
-    private func onCores<T>(_ n: Int, _ atm: Medium, _ work: @escaping (Medium, Int) -> T) -> [T] {
-        onRuns(n, atm, unit: 1) { m, range in range.map { work(m, $0) } }
-    }
-
-    /// `work` for runs of consecutive items of 0..<n, each run a multiple of `unit` items long (but for the last) and never split
-    /// between cores, so work that carries state from one item to the next within a unit (the ridge hint) gives the same on any
-    /// number of cores. `work` returns the results for the range it is given, in order.
-    private func onRuns<T>(_ n: Int, _ atm: Medium, unit: Int, _ work: @escaping (Medium, Range<Int>) -> [T]) -> [T] {
-        let units = (n + unit - 1) / unit
-        let k = n < 2 || atm.sibling(1) == nil ? 1 : min(units, min(parallelism, ProcessInfo.processInfo.activeProcessorCount))
-        if k <= 1 { return work(atm, 0..<n) }
-        let runs = ThresholdRuns<T>(n)
-        DispatchQueue.concurrentPerform(iterations: k) { c in
-            let m = atm.sibling(c)!
-            let r = min(n, units * c / k * unit) ..< min(n, units * (c + 1) / k * unit)
-            runs.put(r, work(m, r))
-        }
-        return runs.all
-    }
-
-    /// The runs' results, put in from the Dispatch threads.
-    private final class ThresholdRuns<T>: @unchecked Sendable {
-        private let lock = NSLock()
-        private var items: [T?]
-        init(_ n: Int) { items = [T?](repeating: nil, count: n) }
-        func put(_ at: Range<Int>, _ v: [T]) { lock.lock(); for (j, i) in at.enumerated() { items[i] = v[j] }; lock.unlock() }
-        var all: [T] { lock.lock(); defer { lock.unlock() }; return items.map { $0! } }
+        return HorizonThresholds(azimuthDeg: azimuthDeg, lowerBound: lowerBound, apparent: appAt, threshold: thrAt)
     }
 
     /// Math.max: NaN if either is NaN.
-    @inline(__always) func nanPropagatingMax(_ a: Double, _ b: Double) -> Double { a.isNaN || b.isNaN ? .nan : max(a, b) }
+    @inline(__always) func nanPropagatingMax(_ a: Double, _ b: Double) -> Double { jsMax(a, b) }
 
     private func refractionTable(_ atm: Medium, _ ho: Double, _ R: Double, _ seaAlt: Double, _ maxApp: Double, _ floorM: Double, _ near: NearFloor? = nil) -> RefractionTable {
+        ROYSPACalculator.refractionTable(refrTableStore, atm, ho, R, seaAlt, maxApp, floorM, near)
+    }
+
+    private static func refractionTable(_ store: RefractionTableStore, _ atm: Medium, _ ho: Double, _ R: Double, _ seaAlt: Double, _ maxApp: Double, _ floorM: Double, _ near: NearFloor? = nil) -> RefractionTable {
         let step = 0.1
-        let top = nanPropagatingMax(maxApp, seaAlt) + 0.5
+        let top = jsMax(maxApp, seaAlt) + 0.5
         let n = Int(ceil((top - seaAlt) / step)) + 1
-        return refrTableCache.get("\(atm.key)|\(ho)|\(R)|\(n)|\(floorM)|\(near.map { "\($0.m)" } ?? "nil")|\(near.map { "\($0.floorM)" } ?? "nil")") {
+        return store.get("\(atm.key)|\(ho)|\(R)|\(n)|\(floorM)|\(near.map { "\($0.m)" } ?? "nil")|\(near.map { "\($0.floorM)" } ?? "nil")") {
             let at: (Double) -> Double = { a in atm.refraction(ho, a, R, floorM, near) }
             var nodes: [(Double, Double)] = []
             for i in 0..<n {
@@ -1097,7 +1167,7 @@ open class ROYSPACalculator: SPACalculator {
         let nLimb = single != nil ? 1 : options.limbPoints ?? 24
         let all = limb == "full"
         let fine = (options.stepSeconds ?? 10) / 86400
-        let az = th.azimuthDeg, thr = th.thresholdDeg, n = az.count
+        let az = th.azimuthDeg, n = az.count
         let maxGap = options.maxGapDeg ?? 10
         func thresholdAt(_ a0: Double) -> Double {
             let a = (a0.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
@@ -1108,10 +1178,11 @@ open class ROYSPACalculator: SPACalculator {
                 while hi - lo > 1 { let m = (lo + hi) >> 1; if az[m] <= a { lo = m } else { hi = m } }
             }
             let gap = ((az[hi] - az[lo]).truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
-            if gap == 0 { return nanPropagatingMax(thr[lo], thr[hi]) }
+            if gap == 0 { return nanPropagatingMax(th.thrAt(lo), th.thrAt(hi)) }
             if gap > maxGap { return .nan }
             let off = ((a - az[lo]).truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
-            return thr[lo] + (thr[hi] - thr[lo]) * off / gap
+            let tLo = th.thrAt(lo), tHi = th.thrAt(hi)
+            return tLo + (tHi - tLo) * off / gap
         }
         var outside = false
         func visible(_ jd: Double) -> Bool {
@@ -1134,7 +1205,7 @@ open class ROYSPACalculator: SPACalculator {
         var jdNoon = jd0 + nh
         for k in [-1.0, 1.0] where abs(jd0 + nh + k - approx) < abs(jdNoon - approx) { jdNoon = jd0 + nh + k }
         let dir = ev == .sunrise ? 1.0 : -1.0
-        let minThr = thr.reduce(Double.infinity) { $0.isNaN || $1.isNaN ? .nan : min($0, $1) }
+        let minThr = th.lowerBound
         let coarse = 5.0 / 1440, margin = 1.5
         var jd = jdNoon - dir * 0.5
         if visible(jd) { return .nan }
@@ -1206,6 +1277,6 @@ open class ROYSPACalculator: SPACalculator {
         let az = sunTrue(jd, g).1
         var k = 0
         for i in 1..<th.azimuthDeg.count where abs(th.azimuthDeg[i] - az) < abs(th.azimuthDeg[k] - az) { k = i }
-        return th.apparentDeg[k]
+        return th.appAt(k)
     }
 }
