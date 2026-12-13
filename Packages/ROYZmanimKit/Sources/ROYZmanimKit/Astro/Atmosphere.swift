@@ -227,17 +227,35 @@ public final class Atmosphere {
 
 // MARK: - Media
 
+/// The surface rays come down to near the eye, where it differs from floorM: within `m` metres (ground distance) of the eye
+/// rays come down no lower than `floorM`, and the floorM given alongside holds only from there out. The server's floorM
+/// (DemHorizonPoint) describes the terrain from its min_km out only, and from a hill that can all be higher than the eye;
+/// from the eye it would put every ray underground (JS NearFloor).
+public struct NearFloor: Hashable, Sendable {
+    public var m: Double
+    public var floorM: Double
+    public init(m: Double, floorM: Double) { self.m = m; self.floorM = floorM }
+}
+
+/// The previous ridge's correction to the one-curvature estimate (traced minus estimate, degrees), which the next ridge's
+/// search starts from (terrainElevation). One per run of azimuths, never shared between threads.
+public final class RidgeHint {
+    public var corr: Double?
+    public init(_ corr: Double? = nil) { self.corr = corr }
+}
+
 /// The common interface over the 1D atmosphere and the path atmosphere (JS Medium).
 public protocol Medium: AnyObject {
     var key: String { get }
     func nm1(_ h: Double) -> Double
     func dndh(_ h: Double) -> Double
     /// Refraction (deg) of the ray leaving ho at apparent altitude aDeg; NaN if it comes down to the floor.
-    func refraction(_ ho: Double, _ aDeg: Double, _ R: Double, _ floorM: Double) -> Double
+    /// `near`: the surface near the eye, where it differs (see NearFloor).
+    func refraction(_ ho: Double, _ aDeg: Double, _ R: Double, _ floorM: Double, _ near: NearFloor?) -> Double
     /// Apparent altitude (deg, <= 0) of the lowest direction the Sun can be seen in (the sea horizon).
-    func seaHorizon(_ ho: Double, _ R: Double, _ floorM: Double) -> Double
+    func seaHorizon(_ ho: Double, _ R: Double, _ floorM: Double, _ near: NearFloor?) -> Double
     /// Height at ground distance distM of the ray (path media only; nil otherwise).
-    func heightAt(_ ho: Double, _ aDeg: Double, _ R: Double, _ distM: Double, _ floorM: Double) -> Double?
+    func heightAt(_ ho: Double, _ aDeg: Double, _ R: Double, _ distM: Double, _ floorM: Double, _ near: NearFloor?) -> Double?
     /// Sharpest bending of a level ray in [zLo, zHi] (path media only).
     func maxCurvature(_ zLo: Double, _ zHi: Double) -> Double?
     /// The steepest ray a duct can still turn back (path media only); nil when none / not supported.
@@ -252,6 +270,11 @@ public protocol Medium: AnyObject {
 
 public extension Medium {
     func sibling(_ i: Int) -> Medium? { nil }
+    func refraction(_ ho: Double, _ aDeg: Double, _ R: Double, _ floorM: Double) -> Double { refraction(ho, aDeg, R, floorM, nil) }
+    func seaHorizon(_ ho: Double, _ R: Double, _ floorM: Double) -> Double { seaHorizon(ho, R, floorM, nil) }
+    func heightAt(_ ho: Double, _ aDeg: Double, _ R: Double, _ distM: Double, _ floorM: Double) -> Double? {
+        heightAt(ho, aDeg, R, distM, floorM, nil)
+    }
 }
 
 /// mediumOf(createAtmosphere(...)).
@@ -261,11 +284,21 @@ public final class SphericalMedium: Medium {
     public var key: String { atm.key }
     public func nm1(_ h: Double) -> Double { atm.nm1(h) }
     public func dndh(_ h: Double) -> Double { atm.dndh(h) }
-    public func refraction(_ ho: Double, _ aDeg: Double, _ R: Double, _ floorM: Double) -> Double {
-        rayRefraction(atm, ho, aDeg, R, 600, floorM)
+    /// A surface above the eye from near.m out (NearFloor): no ray aimed down clears it, and the lowest that does is the
+    /// one-curvature estimate of the climb to it at near.m (as this air's terrain points are, see terrainElevation). One below
+    /// the eye: its own tangent ray (beyond near.m but for an eye within ~0.1 m of it).
+    public func refraction(_ ho: Double, _ aDeg: Double, _ R: Double, _ floorM: Double, _ near: NearFloor?) -> Double {
+        if let near = near, ho <= floorM {
+            return aDeg < 0 ? .nan : rayRefraction(atm, ho, aDeg, R, 600, near.floorM)
+        }
+        return rayRefraction(atm, ho, aDeg, R, 600, floorM)
     }
-    public func seaHorizon(_ ho: Double, _ R: Double, _ floorM: Double) -> Double { seaHorizonAltitude(atm, ho, R, floorM) }
-    public func heightAt(_ ho: Double, _ aDeg: Double, _ R: Double, _ distM: Double, _ floorM: Double) -> Double? { nil }
+    public func seaHorizon(_ ho: Double, _ R: Double, _ floorM: Double, _ near: NearFloor?) -> Double {
+        guard let near = near, ho <= floorM else { return seaHorizonAltitude(atm, ho, R, floorM) }
+        let chord = hypot(near.m, (R + floorM) * cos(near.m / R) - (R + ho))
+        return geometricElevation(ho, floorM, near.m, R) + terrestrialRefraction(self, ho, floorM, chord)
+    }
+    public func heightAt(_ ho: Double, _ aDeg: Double, _ R: Double, _ distM: Double, _ floorM: Double, _ near: NearFloor?) -> Double? { nil }
     public func maxCurvature(_ zLo: Double, _ zHi: Double) -> Double? { nil }
     public var hasTrapLimit: Bool { false }
     public func trapLimit(_ ho: Double, _ aDeg: Double, _ R: Double) -> Double? { nil }
@@ -320,9 +353,10 @@ public func geometricElevation(_ observerM: Double, _ targetM: Double, _ distM: 
 }
 
 /// Height (m) at ground distance distM of the ray leaving ho at aDeg through a refractivity field (RK4);
-/// -infinity if it comes down below the floor first. field writes N, dN/dz, dN/dd at (z, d).
+/// -infinity if it comes down below the floor first. field writes N, dN/dz, dN/dd at (z, d). `near`: the surface near the eye,
+/// where it differs (see NearFloor).
 func rayHeightAt(_ field: (Double, Double, inout (Double, Double, Double)) -> Void, _ ho: Double, _ aDeg: Double,
-                 _ R: Double, _ distM: Double, _ floorM: Double = 0) -> Double {
+                 _ R: Double, _ distM: Double, _ floorM: Double = 0, _ near: NearFloor? = nil) -> Double {
     var F = (0.0, 0.0, 0.0)
     var D = (0.0, 0.0, 0.0)
     func deriv(_ r: Double, _ th: Double, _ b: Double) {
@@ -344,7 +378,7 @@ func rayHeightAt(_ field: (Double, Double, inout (Double, Double, Double)) -> Vo
         th += s / 6 * (t1 + 2 * t2 + 2 * t3 + D.1)
         b += s / 6 * (b1 + 2 * b2 + 2 * b3 + D.2)
         if th >= thEnd { return r0 + (r - r0) * (thEnd - th0) / (th - th0) - R }
-        if r - R < floor { return -.infinity }
+        if r - R < (near != nil && R * th < near!.m ? near!.floorM : floor) { return -.infinity }
     }
     return -.infinity
 }
@@ -353,13 +387,20 @@ func rayHeightAt(_ field: (Double, Double, inout (Double, Double, Double)) -> Vo
 public enum TerrainImageSearch: String, Sendable { case auto, scan, off }
 
 /// Apparent elevation (deg) of a terrain point, the ray traced through the medium where it can be (path media).
+/// `near`: the surface near the eye (see NearFloor). `hint`: the previous ridge's correction to the one-curvature estimate
+/// (traced minus estimate, degrees). Where it is within 0.05 deg (a choice: neighbouring azimuths see much the same air, and
+/// a bigger one may be another image) the search starts there, which often lands within the 1 cm the secant stops at on the
+/// first ray; this ridge's correction is written back.
 public func terrainElevation(_ atm: Medium, _ ho: Double, _ targetM: Double, _ distM: Double, _ R: Double,
-                             _ floorM: Double = 0, _ images: TerrainImageSearch = .off) -> Double {
+                             _ floorM: Double = 0, _ images: TerrainImageSearch = .off, _ near: NearFloor? = nil,
+                             _ hint: RidgeHint? = nil) -> Double {
     let geo = geometricElevation(ho, targetM, distM, R)
     let chord = hypot(distM, (R + targetM) * cos(distM / R) - (R + ho))
-    let est = geo + terrestrialRefraction(atm, ho, targetM, chord)
+    let est0 = geo + terrestrialRefraction(atm, ho, targetM, chord)
+    let est: Double
+    if let h = hint, let c = h.corr, abs(c) <= 0.05 { est = est0 + c } else { est = est0 }
     if !atm.supportsHeightAt { return est }
-    let f: (Double) -> Double = { a in atm.heightAt(ho, a, R, distM, floorM)! - targetM }
+    let f: (Double) -> Double = { a in atm.heightAt(ho, a, R, distM, floorM, near)! - targetM }
     let slope = distM * DEG
     if images == .scan {
         let sag = distM * distM / (8 * R)
@@ -369,6 +410,7 @@ public func terrainElevation(_ atm: Medium, _ ho: Double, _ targetM: Double, _ d
         }
     }
     let first = firstSolution(f, est, slope)
+    if let h = hint { h.corr = first - est0 }
     if images != .auto || !atm.hasTrapLimit { return first }
     guard let top = atm.trapLimit(ho, first, R) else { return first }
     return scanBetween(f, first, top)
@@ -407,6 +449,7 @@ func secantElevation(_ f: (Double) -> Double, _ est: Double, _ slope: Double) ->
     var i = 0
     while i < 20 && f0 == -.infinity { a0 += 0.05; f0 = f(a0); i += 1 }
     if f0 == -.infinity { return nil }
+    if abs(f0) <= 0.01 { return a0 }                     // the start already meets it to 1 cm
     var a1 = a0 - f0 / slope, f1 = f(a1)
     i = 0
     while i < 8 && abs(f1) > 0.01 {

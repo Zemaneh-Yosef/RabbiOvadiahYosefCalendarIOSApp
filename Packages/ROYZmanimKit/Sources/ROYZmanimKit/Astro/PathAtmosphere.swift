@@ -6,7 +6,12 @@ import Foundation
 
 let SURFACE_Z0H = 1e-4
 let PATH_TOP_M = 60000.0
+// Over water, rays passing below typical wave-crest height are treated as blocked. Without this the
+// "sea horizon" would hinge on the bottom millimetres of air over a perfectly smooth sphere.
 let WAVE_CLEARANCE_M = 0.5
+/// how far below the surface the sea horizon's probes follow a ray that reaches it (run, clear): enough for its clearance to
+/// say how far it missed, near the edge where that matters (a choice)
+let CLEAR_DEPTH_M = 50.0
 let COL_Z1 = 3000.0, COL_D1 = 2.0, COL_D2 = 20.0, COL_ZEXACT = 3.0
 let COL_N1 = Int(COL_Z1 / COL_D1)
 let COL_N2 = Int(ceil((PATH_TOP_M + 2000 - COL_Z1) / COL_D2))
@@ -217,8 +222,14 @@ public final class PathMedium: Medium {
         return water[j] ? WAVE_CLEARANCE_M : 0
     }
 
-    private func run(_ ho: Double, _ aDeg: Double, _ R: Double, _ floorM: Double, _ probe: Bool) -> Double {
-        let zSafe = probe ? safeHeight(R) : .infinity
+    /// With `clear`, a probe that measures as well: it returns the ray's least clearance above the surface (m) at the ends of
+    /// its steps, as far as the probe would trace it, negative for a ray that comes down to it (traced on past it until it
+    /// turns up again or is CLEAR_DEPTH_M below it). Negative exactly where the probe gives NaN, and it changes smoothly with
+    /// aDeg, so the sea horizon is found in a few rays (seaHorizon). `near`: the surface near the eye, where it differs (see
+    /// NearFloor).
+    private func run(_ ho: Double, _ aDeg: Double, _ R: Double, _ floorM: Double, _ probe: Bool, _ near: NearFloor? = nil, _ clear: Bool = false) -> Double {
+        let zSafe = probe || clear ? safeHeight(R) : .infinity
+        var least = Double.infinity
         var r = R + ho, th = 0.0, b = aDeg * DEG
         var i = 0
         while i < 200000 && r - R <= PATH_TOP_M {
@@ -230,11 +241,16 @@ public final class PathMedium: Medium {
             r += s / 6 * (k1.0 + 2 * k2.0 + 2 * k3.0 + k4.0)
             th += s / 6 * (k1.1 + 2 * k2.1 + 2 * k3.1 + k4.1)
             b += s / 6 * (k1.2 + 2 * k2.2 + 2 * k3.2 + k4.2)
-            if r - R < (floorM < 0 ? floorM : floorM + (anyWater ? clearance(R * th) : 0)) { return .nan }
-            if b > 0 && b < 1 && r - R >= zSafe && R * th >= dLast { return 0 }
+            let fl = near != nil && R * th < near!.m ? near!.floorM : floorM
+            let c = r - R - (fl < 0 ? fl : fl + (anyWater ? clearance(R * th) : 0))
+            if clear {
+                if c < least { least = c }
+                if least < 0 && (b > 0 || c < -CLEAR_DEPTH_M) { return least }
+            } else if c < 0 { return .nan }
+            if b > 0 && b < 1 && r - R >= zSafe && R * th >= dLast { return clear ? least : 0 }
             i += 1
         }
-        return aDeg - (b - th) / DEG
+        return clear ? least : aDeg - (b - th) / DEG
     }
 
     /// Siblings 1, 2, ...: the same air built again (same key, not in the cache), so each has its own scratch state and lazily
@@ -251,16 +267,16 @@ public final class PathMedium: Medium {
     public func nm1(_ h: Double) -> Double { lock.lock(); defer { lock.unlock() }; return tabs[0].at(h).0 }
     public func dndh(_ h: Double) -> Double { lock.lock(); defer { lock.unlock() }; return tabs[0].at(h).1 }
 
-    public func refraction(_ ho: Double, _ aDeg: Double, _ R: Double, _ floorM: Double) -> Double {
+    public func refraction(_ ho: Double, _ aDeg: Double, _ R: Double, _ floorM: Double, _ near: NearFloor?) -> Double {
         lock.lock(); defer { lock.unlock() }
-        return run(ho, aDeg, R, floorM, false)
+        return run(ho, aDeg, R, floorM, false, near)
     }
 
     public var supportsHeightAt: Bool { true }
 
-    public func heightAt(_ ho: Double, _ aDeg: Double, _ R: Double, _ distM: Double, _ floorM: Double) -> Double? {
+    public func heightAt(_ ho: Double, _ aDeg: Double, _ R: Double, _ distM: Double, _ floorM: Double, _ near: NearFloor?) -> Double? {
         lock.lock(); defer { lock.unlock() }
-        return rayHeightAt({ z, d, out in out = self.fieldAt(z, d) }, ho, aDeg, R, distM, floorM)
+        return rayHeightAt({ z, d, out in out = self.fieldAt(z, d) }, ho, aDeg, R, distM, floorM, near)
     }
 
     public func maxCurvature(_ zLo: Double, _ zHi: Double) -> Double? {
@@ -326,24 +342,47 @@ public final class PathMedium: Medium {
         return top
     }
 
-    public func seaHorizon(_ ho: Double, _ R: Double, _ floorM: Double) -> Double {
+    /// With `near` (see NearFloor) the surface beyond near.m can be above the eye: the lowest ray is then the one that climbs
+    /// over it at near.m.
+    public func seaHorizon(_ ho: Double, _ R: Double, _ floorM: Double, _ near: NearFloor?) -> Double {
         lock.lock(); defer { lock.unlock() }
-        if ho <= floorM { return 0 }
+        if ho <= floorM && near == nil { return 0 }
+        // Each ray's least clearance above the surface (see run: negative for one that reaches it), and a direction already
+        // traced isn't traced again (the bracket loops end on one)
         var seen: [Double: Double] = [:]
-        func tr(_ a: Double) -> Double {
+        func clr(_ a: Double) -> Double {
             if let v = seen[a] { return v }
-            let v = run(ho, a, R, floorM, true)
+            let v = run(ho, a, R, floorM, true, near, true)
             seen[a] = v
             return v
         }
+        func blocked(_ a: Double) -> Bool { !(clr(a) >= 0) }
+        // bracket around the estimate for an atmosphere like the observer's column, widening if needed
+        // (over a surface above the eye: the geometric angle to it at near.m)
         let n0 = 1 + tabs[0].at(floorM).0, no = 1 + tabs[0].at(ho).0
-        let est = -acos(min(1, n0 * (R + floorM) / (no * (R + ho)))) / DEG
-        let geo = acos((R + floorM) / (R + ho)) / DEG
+        let above = ho <= floorM
+        let est = above ? geometricElevation(ho, floorM, near!.m, R)
+            : -acos(min(1, n0 * (R + floorM) / (no * (R + ho)))) / DEG
+        let geo = above ? 0 : acos((R + floorM) / (R + ho)) / DEG
         var lo = est - 0.005, hi = est + 0.005
-        while tr(hi).isNaN && hi < 0.5 { lo = hi; hi += 0.1 }
-        while !tr(lo).isNaN && lo > -2 * geo - 1 { hi = lo; lo -= 0.1 }
-        if !tr(lo).isNaN { return lo }
-        while hi - lo > 1e-5 { let m = (lo + hi) / 2; if tr(m).isNaN { lo = m } else { hi = m } }
+        while blocked(hi) && hi < max(0.5, est + 1) { lo = hi; hi += 0.1 }
+        while !blocked(lo) && lo > -2 * geo - 1 { hi = lo; lo -= 0.1 }
+        if !blocked(lo) { return lo }                                      // nothing reaches the surface
+        // Narrowed to 1e-5 deg (0.04", far below anything visible) by false position on the clearance, which is nearly linear
+        // in the angle there (the Illinois variant: an end that stays put has its value halved, so both ends close in), kept
+        // 0.45e-5 deg inside the bracket so its last step straddles the edge. Bisection on blocked / clear took ~10 rays from
+        // the bracket; this takes ~3-4.
+        let tol = 0.45e-5
+        var glo = clr(lo), ghi = clr(hi), side = 0
+        var it = 0
+        while it < 60 && hi - lo > 1e-5 {
+            var m = glo.isFinite && ghi.isFinite && ghi != glo ? hi - ghi * (hi - lo) / (ghi - glo) : (lo + hi) / 2
+            m = min(hi - tol, max(lo + tol, m))
+            if !(m > lo && m < hi) { m = (lo + hi) / 2 }
+            if blocked(m) { lo = m; glo = clr(m); if side < 0 { ghi /= 2 }; side = -1 }
+            else { hi = m; ghi = clr(m); if side > 0 { glo /= 2 }; side = 1 }
+            it += 1
+        }
         let aHit = hi + 1e-7
         if !warmWater || floorM < 0 { return aHit }
         // trace(ho, a, R): the JS traces these with the default floor, 0
