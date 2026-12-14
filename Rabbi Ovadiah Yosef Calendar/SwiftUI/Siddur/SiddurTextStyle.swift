@@ -48,30 +48,12 @@ enum SiddurTextStyle {
     /// Right to left if the text's first strong character is.
     static func isRtl(_ text: String) -> Bool {
         for scalar in text.unicodeScalars {
-            if let rtl = strongIsRtl(scalar) { return rtl }
+            switch scalar.value {
+            case 0x0590...0x08FF, 0xFB1D...0xFDFF, 0xFE70...0xFEFF: return true// Hebrew, Arabic, and their presentation forms
+            default: if scalar.properties.isAlphabetic { return false }
+            }
         }
         return false
-    }
-
-    /// true for a right to left letter (Hebrew, Arabic, and their presentation forms), false for another letter, nil for anything else.
-    static func strongIsRtl(_ scalar: Unicode.Scalar) -> Bool? {
-        switch scalar.value {
-        case 0x0590...0x08FF, 0xFB1D...0xFDFF, 0xFE70...0xFEFF: return true
-        default: return scalar.properties.isAlphabetic ? false : nil
-        }
-    }
-
-    /// A prayer with any Hebrew in it runs right to left, even when it opens with an English line ("The Shaliach Tzibur repeats:").
-    /// In it, a line that opens and ends in English is kept left to right, so its words and punctuation stay in order, and it
-    /// sits on the right like the Hebrew. A line that opens or ends in Hebrew ("say quietly: בָּרוּךְ...") stays right to left.
-    static func prayerRunsRightToLeft(_ text: NSMutableAttributedString) -> Bool {
-        let string = text.string as NSString
-        guard text.string.unicodeScalars.contains(where: { strongIsRtl($0) == true }) else { return false }
-        string.enumerateSubstrings(in: NSRange(location: 0, length: string.length), options: [.byParagraphs]) { line, range, _, _ in
-            guard let line, isRtl(line) == false, line.unicodeScalars.reversed().compactMap(strongIsRtl).first == false else { return }
-            text.addAttribute(.writingDirection, value: [NSWritingDirection.leftToRight.rawValue | NSWritingDirectionFormatType.embedding.rawValue], range: range)
-        }
-        return true
     }
 
     /// The space above and below a row: it grows with the text, 16 at the default size (Android: textSize * 2 / 3). Sideways it stays 16.
@@ -94,15 +76,7 @@ enum SiddurTextStyle {
         default:
             break
         }
-        let isPrayer = row.type != .category && row.type != .instruction && row.type != .info && row.type != .inverseInfo
-        let isRtl: Bool
-        if isPrayer {
-            let prayer = NSMutableAttributedString(attributedString: content)
-            isRtl = prayerRunsRightToLeft(prayer)
-            content = prayer
-        } else {
-            isRtl = Self.isRtl(content.string)
-        }
+        let isRtl = isRtl(content.string)
         let font = font(for: row, textSize: textSize, preference: preference)
         let color = textColor(for: row)
         let paragraph = NSMutableParagraphStyle()
