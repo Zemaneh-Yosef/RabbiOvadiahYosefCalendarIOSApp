@@ -809,7 +809,6 @@ struct SiddurChooserView: View {
             } message: {
                 Text("Are you located in a walled (Mukaf Choma) city from the time of Yehoshua Bin Nun?")
             }.textCase(nil)
-        //NavigationLink("", isActive: $showSiddur) { SiddurView(prayer: siddurPrayer).applyToolbarHidden() }.hidden()// TODO fix
         NavigationLink("", isActive: $showSiddur) { UIKitSiddurControllerView().navigationBarTitleDisplayMode(.inline)// fix for iOS 15/16
             .applyToolbarHidden() }.hidden()// Temp
             .coversDailySummary("3:siddur", showSiddur)// the iPad sidebar slides away
