@@ -28,41 +28,9 @@
                                     <action selector="back:" destination="jkM-M4-JT4" eventType="touchUpInside" id="PYq-4I-mRO"/>
                                 </connections>
                             </button>
-                            <wkWebView autoresizesSubviews="NO" opaque="NO" clipsSubviews="YES" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="AWY-HY-fZK">
-                                <rect key="frame" x="0.0" y="63" width="414" height="623"/>
-                                <wkWebViewConfiguration key="configuration" allowsAirPlayForMediaPlayback="NO" allowsPictureInPictureMediaPlayback="NO">
-                                    <audiovisualMediaTypes key="mediaTypesRequiringUserActionForPlayback" none="YES"/>
-                                    <wkPreferences key="preferences"/>
-                                </wkWebViewConfiguration>
-                            </wkWebView>
-                            <stackView opaque="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="oqr-Ae-iqM">
-                                <rect key="frame" x="0.0" y="694" width="414" height="30"/>
-                                <subviews>
-                                    <slider opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" value="16" minValue="10" maxValue="50" translatesAutoresizingMaskIntoConstraints="NO" id="EpA-QB-Qcq">
-                                        <rect key="frame" x="-2" y="0.0" width="368" height="31"/>
-                                        <constraints>
-                                            <constraint firstAttribute="width" relation="greaterThanOrEqual" constant="100" id="GDt-V6-XTp"/>
-                                        </constraints>
-                                        <connections>
-                                            <action selector="slider:forEvent:" destination="jkM-M4-JT4" eventType="valueChanged" id="9Cw-Gc-f7k"/>
-                                        </connections>
-                                    </slider>
-                                    <button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation" translatesAutoresizingMaskIntoConstraints="NO" id="d8g-BM-cqK">
-                                        <rect key="frame" x="364" y="0.0" width="50" height="30"/>
-                                        <constraints>
-                                            <constraint firstAttribute="width" constant="50" id="Qg5-SN-DrF"/>
-                                        </constraints>
-                                        <inset key="imageEdgeInsets" minX="0.0" minY="0.0" maxX="2.2250738585072014e-308" maxY="0.0"/>
-                                        <state key="normal" image="text.justify" catalog="system"/>
-                                        <connections>
-                                            <action selector="justify:" destination="jkM-M4-JT4" eventType="touchUpInside" id="wJs-Nx-goO"/>
-                                        </connections>
-                                    </button>
-                                </subviews>
-                                <constraints>
-                                    <constraint firstAttribute="width" relation="greaterThanOrEqual" constant="250" id="QUl-GU-vJI"/>
-                                </constraints>
-                            </stackView>
+                            <tableView clipsSubviews="YES" contentMode="scaleToFill" alwaysBounceVertical="YES" dataMode="prototypes" style="plain" separatorStyle="none" rowHeight="-1" estimatedRowHeight="-1" sectionHeaderHeight="-1" estimatedSectionHeaderHeight="-1" sectionFooterHeight="-1" estimatedSectionFooterHeight="-1" translatesAutoresizingMaskIntoConstraints="NO" id="AWY-HY-fZK">
+                                <rect key="frame" x="0.0" y="63" width="414" height="673"/>
+                            </tableView>
                             <button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" lineBreakMode="middleTruncation" translatesAutoresizingMaskIntoConstraints="NO" id="EfT-yC-d9o">
                                 <rect key="frame" x="168.66666666666666" y="26" width="76.666666666666657" height="22"/>
                                 <fontDescription key="fontDescription" type="boldSystem" pointSize="18"/>
@@ -77,7 +45,6 @@
                         <viewLayoutGuide key="safeArea" id="2oc-gD-oWg"/>
                         <color key="backgroundColor" systemColor="systemBackgroundColor"/>
                         <constraints>
-                            <constraint firstItem="oqr-Ae-iqM" firstAttribute="leading" secondItem="2oc-gD-oWg" secondAttribute="leading" id="3Vg-bA-YoJ"/>
                             <constraint firstItem="EfT-yC-d9o" firstAttribute="centerX" secondItem="vQM-sm-aZq" secondAttribute="centerX" id="Coj-DP-Rym"/>
                             <constraint firstItem="2oc-gD-oWg" firstAttribute="trailing" relation="greaterThanOrEqual" secondItem="CX0-0v-Es4" secondAttribute="trailing" symbolic="YES" id="GV9-tG-9b8"/>
                             <constraint firstItem="AWY-HY-fZK" firstAttribute="top" secondItem="CX0-0v-Es4" secondAttribute="bottom" constant="8.5" id="Lxp-xR-Mce"/>
@@ -85,18 +52,14 @@
                             <constraint firstItem="AWY-HY-fZK" firstAttribute="top" secondItem="EfT-yC-d9o" secondAttribute="bottom" constant="15" id="coA-0L-ypg"/>
                             <constraint firstItem="CX0-0v-Es4" firstAttribute="leading" secondItem="2oc-gD-oWg" secondAttribute="leading" constant="16" id="cv0-4v-f1F"/>
                             <constraint firstItem="CX0-0v-Es4" firstAttribute="top" secondItem="2oc-gD-oWg" secondAttribute="top" id="fna-D7-dSt"/>
-                            <constraint firstItem="2oc-gD-oWg" firstAttribute="bottom" secondItem="oqr-Ae-iqM" secondAttribute="bottom" constant="12" id="gec-on-Qpu"/>
-                            <constraint firstItem="oqr-Ae-iqM" firstAttribute="top" secondItem="AWY-HY-fZK" secondAttribute="bottom" constant="8" symbolic="YES" id="t9G-IQ-4fQ"/>
                             <constraint firstItem="AWY-HY-fZK" firstAttribute="leading" secondItem="2oc-gD-oWg" secondAttribute="leading" id="wsE-91-Xjp"/>
-                            <constraint firstItem="2oc-gD-oWg" firstAttribute="trailing" secondItem="oqr-Ae-iqM" secondAttribute="trailing" id="zIA-LF-grI"/>
+                            <constraint firstItem="AWY-HY-fZK" firstAttribute="bottom" secondItem="vQM-sm-aZq" secondAttribute="bottom" id="nS1-dB-tvB"/>
                         </constraints>
                     </view>
                     <connections>
                         <outlet property="back" destination="CX0-0v-Es4" id="EpM-4G-lXI"/>
                         <outlet property="dropdown" destination="EfT-yC-d9o" id="g6f-dF-JT8"/>
-                        <outlet property="justify" destination="d8g-BM-cqK" id="UZb-9g-u09"/>
-                        <outlet property="slider" destination="EpA-QB-Qcq" id="sZs-cc-vhE"/>
-                        <outlet property="webView" destination="AWY-HY-fZK" id="cE5-8Q-WME"/>
+                        <outlet property="tableView" destination="AWY-HY-fZK" id="cE5-8Q-WME"/>
                     </connections>
                 </viewController>
                 <placeholder placeholderIdentifier="IBFirstResponder" id="LRS-sw-0b2" userLabel="First Responder" customClass="UIResponder" sceneMemberID="firstResponder"/>
@@ -240,7 +203,6 @@
         <image name="info.circle" catalog="system" width="128" height="123"/>
         <image name="minus" catalog="system" width="128" height="26"/>
         <image name="plus" catalog="system" width="128" height="113"/>
-        <image name="text.justify" catalog="system" width="128" height="101"/>
         <namedColor name="WidgetBackground">
             <color red="1" green="1" blue="1" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
         </namedColor>

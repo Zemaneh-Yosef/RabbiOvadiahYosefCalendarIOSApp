@@ -1267,16 +1267,13 @@ class WeeklyParashaReadings {
             // If it is, then we simply hide the string in the spoiler
             // If not, then we just ensure you focus on the taanit text
             if (!result.isEmpty) {
-                readings.append(HighlightString("<details><summary>"
-                    .appending("(אם אין ששה אנשים הצמים)".replace(Locale.isHebrewLocale() ? "@" : "אם אין ששה אנשים הצמים", "If there are less than 6 people fasting")
-                    .appending("</summary>")
-                    .appending("\n" + result))
-                    .appending("</details>"))
-                    .setIsInfo(true));
+                readings.append(HighlightString("\n" + result)
+                    .setType(.info)
+                    .setSummary("(אם אין ששה אנשים הצמים)".replace(Locale.isHebrewLocale() ? "@" : "אם אין ששה אנשים הצמים", "If there are less than 6 people fasting")));
             } else {
                 readings[0].shouldBeHighlighted = true
-                readings.append(HighlightString("[break here]"));
-                readings.append(HighlightString("(אם אין ששה אנשים הצמים)".replace(Locale.isHebrewLocale() ? "@" : "אם אין ששה אנשים הצמים", "If there are less than 6 people fasting")).setIsInstruction(true));
+                readings.insert(HighlightString("[break here]"), at: 1)
+                readings.insert(HighlightString("(אם אין ששה אנשים הצמים)".replace(Locale.isHebrewLocale() ? "@" : "אם אין ששה אנשים הצמים", "If there are less than 6 people fasting")).setIsInstruction(true), at: 2)
             }
         } else {
             if (!result.isEmpty) {
