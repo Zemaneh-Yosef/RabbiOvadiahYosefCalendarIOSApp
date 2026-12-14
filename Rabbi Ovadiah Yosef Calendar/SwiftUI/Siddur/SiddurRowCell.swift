@@ -66,7 +66,9 @@ final class SiddurRowCell: UITableViewCell {
         }
     }
 
-    func configure(row: HighlightString, textSize: CGFloat, fontPreference: String?, isExpanded: Bool) {
+    /// Shows [row]. [layout] is the row's text laid out ahead of time, if it was; [onLayout] gets each layout the row makes itself.
+    func configure(row: HighlightString, textSize: CGFloat, fontPreference: String?, isExpanded: Bool,
+                   layout: SiddurTextLayout? = nil, onLayout: ((SiddurTextLayout) -> Void)? = nil) {
         self.textSize = textSize
         onTap = nil
         if row.isCompass {
@@ -105,7 +107,8 @@ final class SiddurRowCell: UITableViewCell {
         songLaidOutFor = -1
         songWidth = nil
         textView.textContainerInset = SiddurTextStyle.insets(textSize: textSize)
-        textView.set(text: text, bigWordCount: bigWordCount, isRtl: isRtl)
+        textView.onLayout = torahSong == .none ? onLayout : nil
+        textView.set(text: text, bigWordCount: bigWordCount, isRtl: isRtl, layout: torahSong == .none ? layout : nil)
         textView.accessibilityTraits = row.isCategory ? .header : .staticText
         setNeedsLayout()
     }
