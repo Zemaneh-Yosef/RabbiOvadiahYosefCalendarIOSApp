@@ -42,6 +42,11 @@ class SiddurViewController: UIViewController, UITableViewDataSource, UITableView
     private var textSize = SiddurTextStyle.defaultTextSize
     private var scrollsToTehilim = true
 
+    /// The rows' text laid out ahead of time, in the background, so a row that comes on screen only shows its layout
+    private let layouts = SiddurLayoutCache()
+    private let layoutQueue = DispatchQueue(label: "siddur.layouts", qos: .utility)
+    private var laidOutWidth: CGFloat = 0
+
     override func viewDidLoad() {
         super.viewDidLoad()
         if SiddurViewController.hideBackButton {
@@ -217,7 +222,9 @@ class SiddurViewController: UIViewController, UITableViewDataSource, UITableView
         dropdown.menu = UIMenu(title: "", options: .displayInline, children: categories)
         dropdown.isEnabled = !categories.isEmpty
         dropdown.imageView?.isHidden = categories.isEmpty
+        layouts.removeAll()
         tableView.reloadData()
+        layOutRowsAhead()
     }
 
     // MARK: The rows
@@ -229,9 +236,57 @@ class SiddurViewController: UIViewController, UITableViewDataSource, UITableView
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: SiddurRowCell.reuseIdentifier, for: indexPath) as! SiddurRowCell
         let row = rows[indexPath.row]
-        cell.configure(row: row, textSize: textSize, fontPreference: fontPreference, isExpanded: expandedRows.contains(indexPath.row))
+        let key = layoutKey(indexPath.row)
+        cell.configure(row: row, textSize: textSize, fontPreference: fontPreference, isExpanded: expandedRows.contains(indexPath.row),
+                       layout: key.flatMap { layouts[$0] }, onLayout: key.map { key in { [layouts] in layouts[key] = $0 } })
         cell.onTap = { [weak self] in self?.tapped(indexPath.row) }
         return cell
+    }
+
+    /// A row laid out ahead of time gives its height, so the list (and its scroll bar and jumps) knows it before the row is shown
+    func tableView(_ tableView: UITableView, estimatedHeightForRowAt indexPath: IndexPath) -> CGFloat {
+        guard !rows[indexPath.row].isMenorah, let key = layoutKey(indexPath.row), let layout = layouts[key] else { return 200 }
+        return layout.height
+    }
+
+    // MARK: Laying the rows out ahead of time
+
+    /// What a row's layout is kept by, or nil for a row that isn't laid out ahead (a separator, the compass, a Torah song).
+    private func layoutKey(_ index: Int) -> SiddurLayoutCache.Key? {
+        guard SiddurViewController.isLaidOutAhead(rows[index]) else { return nil }
+        return .init(row: index, textSize: textSize, width: tableView.bounds.width, isExpanded: expandedRows.contains(index))
+    }
+
+    private static func isLaidOutAhead(_ row: HighlightString) -> Bool {
+        let isSong = row.torahSong != .none && !row.isInfo && row.bigWordsStart > 0
+        return !row.isCompass && !isSong && row.string != "[break here]"
+    }
+
+    /// Lays out in the background every row not laid out yet for this size and width: those from the screen down first, then those above.
+    /// It starts over (dropping the layouts made for other sizes) whenever the size or the width changes.
+    private func layOutRowsAhead() {
+        let width = tableView.bounds.width
+        guard width > 0, !rows.isEmpty else { return }
+        laidOutWidth = width
+        let round = layouts.startRound(keeping: textSize, width: width)
+        let rows = self.rows
+        let textSize = self.textSize
+        let font = fontPreference
+        let expanded = expandedRows
+        let insets = SiddurTextStyle.insets(textSize: textSize)
+        let first = min(tableView.indexPathsForVisibleRows?.first?.row ?? 0, rows.count - 1)
+        let order = Array(first..<rows.count) + Array((0..<first).reversed())
+        layoutQueue.async { [layouts] in
+            for index in order {
+                guard layouts.isCurrent(round) else { return }
+                let row = rows[index]
+                guard SiddurViewController.isLaidOutAhead(row) else { continue }
+                let key = SiddurLayoutCache.Key(row: index, textSize: textSize, width: width, isExpanded: expanded.contains(index))
+                guard layouts[key] == nil else { continue }
+                let (text, isRtl) = SiddurTextStyle.attributedText(for: row, textSize: textSize, preference: font, isExpanded: key.isExpanded)
+                layouts[key] = SiddurTextLayout.make(text: text, bigWordCount: row.isInfo ? 0 : row.bigWordsStart, isRtl: isRtl, width: width, insets: insets)
+            }
+        }
     }
 
     /// Tapping a row: an info row opens or closes, and the Mussaf and Sefaria rows go there.
@@ -253,6 +308,9 @@ class SiddurViewController: UIViewController, UITableViewDataSource, UITableView
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        if tableView.bounds.width != laidOutWidth {
+            layOutRowsAhead()
+        }
         // The chapter of Tehilim chosen before opening the siddur
         if scrollsToTehilim && !rows.isEmpty {
             scrollsToTehilim = false
@@ -313,6 +371,7 @@ class SiddurViewController: UIViewController, UITableViewDataSource, UITableView
         guard let indexPath = tableView.indexPathForRow(at: CGPoint(x: 1, y: point)) ?? tableView.indexPathsForVisibleRows?.first else {
             textSize = size
             tableView.reloadData()
+            layOutRowsAhead()
             return
         }
         let before = tableView.rectForRow(at: indexPath)
@@ -329,6 +388,7 @@ class SiddurViewController: UIViewController, UITableViewDataSource, UITableView
             if abs(target - tableView.contentOffset.y) < 1 { break }
             tableView.contentOffset.y = target
         }
+        layOutRowsAhead()
     }
 
     /// A step of the text size from the keyboard: the text at the top of the screen stays where it is
@@ -399,5 +459,56 @@ public extension UIViewController {
         let newViewController = storyboard.instantiateViewController(withIdentifier: identifier)
         newViewController.modalPresentationStyle = .fullScreen
         present(newViewController, animated: true)
+    }
+}
+
+/// Rows of the siddur laid out ahead of time, kept by the row and what they were laid out for. Used from the main thread and the
+/// background thread that lays the rows out.
+final class SiddurLayoutCache {
+    struct Key: Hashable {
+        let row: Int
+        let textSize: CGFloat
+        let width: CGFloat
+        let isExpanded: Bool
+    }
+
+    private var layouts: [Key: SiddurTextLayout] = [:]
+    private var round = 0
+    private let lock = NSLock()
+
+    subscript(key: Key) -> SiddurTextLayout? {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return layouts[key]
+        }
+        set {
+            lock.lock()
+            defer { lock.unlock() }
+            layouts[key] = newValue
+        }
+    }
+
+    /// Starts a new round of laying out, which ends the one before, and drops the layouts made for another size or width.
+    func startRound(keeping textSize: CGFloat, width: CGFloat) -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        round += 1
+        layouts = layouts.filter { $0.key.textSize == textSize && $0.key.width == width }
+        return round
+    }
+
+    func isCurrent(_ round: Int) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return round == self.round
+    }
+
+    /// For another prayer: ends the round under way too
+    func removeAll() {
+        lock.lock()
+        defer { lock.unlock() }
+        round += 1
+        layouts = [:]
     }
 }
