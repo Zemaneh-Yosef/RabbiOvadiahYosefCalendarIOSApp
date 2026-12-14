@@ -4937,8 +4937,10 @@ public class SiddurMaker {
 
     /// After the Shema: the Shaliach Tzibur repeats "יְהֹוָה אֱלֹהֵיכֶם אֱמֶת", and one praying alone repeats it themselves.
     private func addHashemElokeichemEmet() {
-        siddur.append(HighlightString((isHebrew ? "וחוזר הש\"ץ: " : "The Shaliach Tzibur repeats:\n\u{202B}") + "יְהֹוָה אֱלֹהֵיכֶם אֱמֶת:").setNeedsMinyan(true))
-        siddur.append(HighlightString((isHebrew ? "וחוזר ואומר: " : "Repeat:\n\u{202B}") + "יְהֹוָה אֱלֹהֵיכֶם אֱמֶת:").setOnlyAlone(true))
+        addMinyanInstructionToSiddur(isHebrew ? "וחוזר הש\"ץ" : "The Shaliach Tzibur repeats")
+        siddur.append(HighlightString("יְהֹוָה אֱלֹהֵיכֶם אֱמֶת:").setNeedsMinyan(true))
+        addAloneInstructionToSiddur(isHebrew ? "וחוזר ואומר" : "Repeat")
+        siddur.append(HighlightString("יְהֹוָה אֱלֹהֵיכֶם אֱמֶת:").setOnlyAlone(true))
     }
 
     /// In woman mode, before the Shema: it is good for a woman to say "אֵל מֶלֶךְ נֶאֱמָן" first (Yalkut Yosef, Otzar Dinim
