@@ -218,6 +218,20 @@ open class ROYSPACalculator: SPACalculator {
 
     private func locked<T>(_ body: () -> T) -> T { lock.lock(); defer { lock.unlock() }; return body() }
 
+    /// The media the current calculation uses, held until it ends: elsewhere they are held weakly, and one dropped mid-way is
+    /// built again with empty tables. nil outside a calculation. Under `lock`.
+    private var held: [ObjectIdentifier: Medium]? = nil
+
+    /// `body` under the lock, holding the media it uses until it ends (only the outermost call: a vantage set's points add to it).
+    private func calculation<T>(_ body: () -> T) -> T {
+        locked {
+            if held != nil { return body() }
+            held = [:]
+            defer { held = nil }
+            return body()
+        }
+    }
+
     open override func clearResultCache() {
         super.clearResultCache()
         lock.lock(); resultCache = []; lock.unlock()
@@ -621,14 +635,18 @@ open class ROYSPACalculator: SPACalculator {
 
     /// The medium for an event, or nil when the default (34.48' + Sweer) model applies.
     func atmosphereFor(_ d: LocalDate?, _ ev: SolarEvent?, _ g: GeoLocation?, _ heightM: Double) -> Medium? {
+        checkedAir(d, ev, g).map { atmosphereFromSpec(heightM, $0, surfaceLayer: seaSurfaceLayer, humidity: humidity, latitudeDeg: g?.getLatitude() ?? .nan) }
+    }
+
+    /// The provider's air for the event, if it passes the checks; nil: the default model.
+    private func checkedAir(_ d: LocalDate?, _ ev: SolarEvent?, _ g: GeoLocation?) -> AtmosphereSpec? {
         guard let provider = atmosphereProvider, let d = d, let ev = ev else { return nil }
         let place = g.map(ProviderPlace.init)
         let pd = PlainDate(d)
         let spec = provider.atmosphere(on: pd, event: ev, at: place)
         let problem = AtmosphereGuard.specProblem(spec) ?? spec.flatMap { AtmosphereGuard.anomalyProblem($0, month: pd.month, place: place) }
         if let problem = problem { AtmosphereGuard.report("\(pd) \(ev.rawValue): \(problem)"); return nil }
-        guard let s = spec else { return nil }
-        return atmosphereFromSpec(heightM, s, surfaceLayer: seaSurfaceLayer, humidity: humidity, latitudeDeg: g?.getLatitude() ?? .nan)
+        return spec
     }
 
     private func rayTracedHorizon(_ atm: Medium, _ heightM: Double, _ floorM: Double = 0) -> (dip: Double, refr: Double) {
@@ -749,27 +767,27 @@ open class ROYSPACalculator: SPACalculator {
 
     /// Visible sunrise (epoch ms, NaN if not seen) over a horizon set: the earliest among a vantage set's points.
     public func getVisibleSunrise(_ date: LocalDate, _ g: GeoLocation, _ set: HorizonSet, _ options: VisibleOptions = VisibleOptions()) -> Double {
-        locked { fromSet(date, g, set, .sunrise, options).first?.epochMs ?? .nan }
+        calculation { fromSet(date, g, set, .sunrise, options).first?.epochMs ?? .nan }
     }
 
     /// Visible sunrise over a plain profile for this observer.
     public func getVisibleSunrise(_ date: LocalDate, _ g: GeoLocation, _ profile: [HorizonPoint], _ options: VisibleOptions = VisibleOptions()) -> Double {
-        locked { visibleEvent(date, g, profile, .sunrise, options, ObserverHeight(heightM: options.observerHeightM)) }
+        calculation { visibleEvent(date, g, profile, .sunrise, options, ObserverHeight(heightM: options.observerHeightM)) }
     }
 
     /// Visible sunset over a horizon set: the latest among a vantage set's points.
     public func getVisibleSunset(_ date: LocalDate, _ g: GeoLocation, _ set: HorizonSet, _ options: VisibleOptions = VisibleOptions()) -> Double {
-        locked { fromSet(date, g, set, .sunset, options).first?.epochMs ?? .nan }
+        calculation { fromSet(date, g, set, .sunset, options).first?.epochMs ?? .nan }
     }
 
     /// Visible sunset over a plain profile.
     public func getVisibleSunset(_ date: LocalDate, _ g: GeoLocation, _ profile: [HorizonPoint], _ options: VisibleOptions = VisibleOptions()) -> Double {
-        locked { visibleEvent(date, g, profile, .sunset, options, ObserverHeight(heightM: options.observerHeightM)) }
+        calculation { visibleEvent(date, g, profile, .sunset, options, ObserverHeight(heightM: options.observerHeightM)) }
     }
 
     /// The visible event from every relevant point of a set, best first.
     public func getVisibleEvents(_ date: LocalDate, _ g: GeoLocation, _ set: HorizonSet, _ ev: SolarEvent, _ options: VisibleOptions = VisibleOptions()) -> [VisibleEvent] {
-        locked { fromSet(date, g, set, ev, options) }
+        calculation { fromSet(date, g, set, ev, options) }
     }
 
     private func fromSet(_ date: LocalDate, _ g: GeoLocation, _ set: HorizonSet, _ ev: SolarEvent, _ options: VisibleOptions) -> [VisibleEvent] {
@@ -983,30 +1001,42 @@ open class ROYSPACalculator: SPACalculator {
         if floors.count == profile.count { floorM = min(ho < 0 ? floorM : .infinity, floors.min() ?? .infinity) }
         let nearM = floors.isEmpty ? 0 : ((observer.nearM?.isFinite ?? false) ? observer.nearM! : 1000)
         let R = getEarthRadius() * 1000
-        let provided = atmosphereFor(date, ev, g, ho)
+        let spec = checkedAir(date, ev, g)
+        // built again from the same air (the same answers) by the cached thresholds if it was dropped
+        let surfaceLayer = seaSurfaceLayer, humidity = self.humidity, lat = g.getLatitude()
+        let remake: () -> Medium = { spec.map { atmosphereFromSpec(ho, $0, surfaceLayer: surfaceLayer, humidity: humidity, latitudeDeg: lat) } ?? atmosphereFromSpec(ho, nil) }
+        let provided: Medium? = spec != nil ? remake() : nil
         let atm = provided ?? atmosphereFromSpec(ho, nil)
+        if held != nil { held![ObjectIdentifier(atm)] = atm }
         let scale = provided != nil ? 1 : getRefraction() / isa0Refraction(atm, R)
         let key = ThresholdKey(profile: profile, atmKey: atm.key, scale: scale, ho: ho, floorM: floorM, base: base, nearM: nearM, R: R,
                                terrainRays: terrainRays, images: terrainImages.rawValue, early: earlySunImages)
-        return thresholdCache.get(key) { computeThresholds(profile, atm, ho, floorM, R, scale, base, nearM) }
+        return thresholdCache.get(key) { computeThresholds(profile, atm, remake, ho, floorM, R, scale, base, nearM) }
     }
 
-    private func computeThresholds(_ profile: [HorizonPoint], _ atm: Medium, _ ho: Double, _ floorM: Double, _ R: Double, _ scale: Double,
-                                   _ base: Double, _ nearM: Double) -> HorizonThresholds {
+    private func computeThresholds(_ profile: [HorizonPoint], _ atm: Medium, _ remake: @escaping () -> Medium, _ ho: Double, _ floorM: Double,
+                                   _ R: Double, _ scale: Double, _ base: Double, _ nearM: Double) -> HorizonThresholds {
         // The lazy state lives in the closures below and not in the calculator (which caches the result): nothing here may hold
         // `self`.
+        // Those closures outlive this call, so they hold the medium (a megabyte or more, with its siblings' copies for the other
+        // cores) only weakly, as PathMediumCache does, and get it again (the cache's recent ones, else built again) if it was
+        // dropped: held strongly, the cache's thresholds kept every one (Android 2b9b187). A 1D air (no path) is small and kept,
+        // so it is never rebuilt on every read; only a path medium (supportsHeightAt) is weak.
+        let kept: Medium? = atm.supportsHeightAt ? nil : atm
+        weak var weakAtm = atm
+        func air() -> Medium { kept ?? weakAtm ?? remake() }
         let terrainRays = self.terrainRays, images = self.terrainImages, earlySunImages = self.earlySunImages
         let store = refrTableStore
         // a floor's NearFloor: the base surface within nearM, where the floor is higher
         func nearFor(_ fl: Double) -> NearFloor? { nearM > 0 && fl > base ? NearFloor(m: nearM, floorM: base) : nil }
         let near = nearFor(floorM)
-        let seaAlt = atm.seaHorizon(ho, R, floorM, near)
+        let seaAlt = air().seaHorizon(ho, R, floorM, near)
         func floorOf(_ p: HorizonPoint) -> Double { (p.floorM?.isFinite ?? false) ? p.floorM! : floorM }
         // the water (or level ground) horizon over a floor, per floor height
         var seaAlts: [Double: Double] = [floorM: seaAlt]
         func seaAltOver(_ fl: Double) -> Double {
             if let v = seaAlts[fl] { return v }
-            let v = atm.seaHorizon(ho, R, fl, nearFor(fl))
+            let v = air().seaHorizon(ho, R, fl, nearFor(fl))
             seaAlts[fl] = v
             return v
         }
@@ -1034,8 +1064,8 @@ open class ROYSPACalculator: SPACalculator {
                     sea = seaAltOver(fl)
                     let elevation: (Double, Double, Bool) -> Double = { hm, dm, main in
                         terrainRays
-                            ? terrainElevation(atm, ho, hm, dm, R, fl, images, nearFor(fl), main ? hint : nil)
-                            : geometricElevation(ho, hm, dm, R) + terrestrialRefraction(atm, ho, hm, hypot(dm, (R + hm) * cos(dm / R) - (R + ho)))
+                            ? terrainElevation(air(), ho, hm, dm, R, fl, images, nearFor(fl), main ? hint : nil)
+                            : geometricElevation(ho, hm, dm, R) + terrestrialRefraction(air(), ho, hm, hypot(dm, (R + hm) * cos(dm / R) - (R + ho)))
                     }
                     app = elevation(p.heightM ?? .nan, (p.distanceKm ?? .nan) * 1000, true)
                     for alt in p.alternates ?? [] where alt.count >= 2 { app = jsMax(app, elevation(alt[1], alt[0] * 1000, false)) }
@@ -1058,7 +1088,7 @@ open class ROYSPACalculator: SPACalculator {
         func tableFor(_ app: Double) -> RefractionTable {
             if table == nil || app > tableTop {
                 tableTop = jsMax(app, tableTop) + 1
-                table = ROYSPACalculator.refractionTable(store, atm, ho, R, seaAlt, tableTop, floorM, near)
+                table = ROYSPACalculator.refractionTable(store, air(), ho, R, seaAlt, tableTop, floorM, near)
             }
             return table!
         }
@@ -1069,7 +1099,7 @@ open class ROYSPACalculator: SPACalculator {
             else if a >= A[N - 1] { i = N - 2 }
             else { while j - i > 1 { let k = (i + j) >> 1; if A[k] <= a { i = k } else { j = k } } }
             i = min(i, N - 2)
-            if tb.rough[i] { return scale * atm.refraction(ho, a, R, floorM, near) }
+            if tb.rough[i] { return scale * air().refraction(ho, a, R, floorM, near) }
             func slope(_ k: Int) -> Double {
                 if k <= 0 { return (tab[1] - tab[0]) / (A[1] - A[0]) }
                 if k >= N - 1 { return (tab[N - 1] - tab[N - 2]) / (A[N - 1] - A[N - 2]) }
@@ -1079,7 +1109,7 @@ open class ROYSPACalculator: SPACalculator {
             let h = A[i + 1] - A[i], t = (a - A[i]) / h, t2 = t * t, t3 = t2 * t
             let v = (2 * t3 - 3 * t2 + 1) * tab[i] + (t3 - 2 * t2 + t) * h * slope(i)
                 + (-2 * t3 + 3 * t2) * tab[i + 1] + (t3 - t2) * h * slope(i + 1)
-            return scale * (v.isFinite ? v : atm.refraction(ho, a, R, floorM, near))
+            return scale * (v.isFinite ? v : air().refraction(ho, a, R, floorM, near))
         }
         let azimuthDeg = order.map(azOf)
         let thrAt: (Int) -> Double
@@ -1089,7 +1119,7 @@ open class ROYSPACalculator: SPACalculator {
             // point, so every point is traced first, as before
             for k in 0..<n { _ = appAt(k) }
             let maxApp = apps.reduce(-Double.infinity, jsMax)
-            let tb = ROYSPACalculator.refractionTable(store, atm, ho, R, seaAlt, maxApp, floorM, near)
+            let tb = ROYSPACalculator.refractionTable(store, air(), ho, R, seaAlt, maxApp, floorM, near)
             table = tb
             tableTop = maxApp
             let A = tb.a, tab = tb.refr, N = tab.count
