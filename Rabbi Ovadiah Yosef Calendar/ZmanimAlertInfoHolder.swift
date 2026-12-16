@@ -81,6 +81,9 @@ struct ZmanimAlertInfoHolder {
             
         case .tachanun:
             return "Tachanun - תחנון"
+
+        case .purimMeshulash:
+            return "Purim Meshulash - פורים משולש"
             
         case .ulchaparatPesha:
             return "וּלְכַפָּרַת פֶּשַׁע"
@@ -415,6 +418,12 @@ A further Makhloket is whether the first Tekufah used a fixed clock time of 12:0
                 return "הנה רשימת הימים שבהם אין אומרים תחנון:\n\nכל ראש חודש\nכל שבת\nכל יום טוב\nחול המועד\nאסרו חג (היום שלאחר החג)\nכל חודש ניסן\nפסח שני (י״ד באייר)\nל״ג בעומר\nמראש חודש סיון ועד י״ב בסיון (כולל)\nתשעה באב\nט״ו באב\nערב ראש השנה וראש השנה\nערב יום כיפור ויום כיפור\nמי״א בתשרי (היום שלאחר יום כיפור) ועד סוף חודש תשרי\nכל ימי חנוכה\nט״ו בשבט\nי״ד וט״ו באדר א׳ ובאדר ב׳\nפורים משולש (גם בערים המסופקות)\n\nבכל המקרים הללו אין אומרים תחנון, וכן אין אומרים תחנון במנחה שלפניהם.\n\nהחריגים לכלל זה הם ערב ראש השנה וערב יום כיפור – שכבר נכללים בימים שלפניהם.\n\nלגבי יום ירושלים ויום העצמאות – מאחר שיש בכך מחלוקת, נכתב כי יש הנמנעים מאמירת תחנון.\n\nלדברי הרב מאיר גבריאל אלבז, מנהג מרן הרב עובדיה יוסף זצ״ל (כפי שנהגו בישיבת/כולל יחוה דעת) היה שלא לומר תחנון רק ביום ירושלים עצמו, ולומר תחנון במנחה שלפניו, וכן לומר ביום העצמאות.\n\nעם זאת, הרב יונתן נקשון כותב שמותר להימנע מאמירת תחנון בשני הימים.\n\nיש לשים לב כי קיימים עוד מקרים שבהם אין אומרים תחנון, אך רשימה זו מתייחסת רק לימים קבועים בלוח השנה.\n\nישנם מקרים נוספים שבהם ניתן לדלג על תחנון – כגון כאשר האבלים מרכיבים את רוב המניין, כאשר יש שמחה (ברית מילה, בר מצווה, סיום מסכת), אם כבר עבר זמן צאת הכוכבים, ועוד."
             } else {
                 return "Here is a list of days with no tachanun:\n\nEvery Rosh Chodesh\nEvery Shabbat\nEvery Yom Tov\nChol HaMoed\nIsru Chag (day after chag)\nThe entire month of Nissan\nPesach Sheni (14th of Iyar)\nLag Ba'Omer\nRosh Chodesh Sivan until the 12th of Sivan (7 days after Shavuot and the 12th is included)\n9th of Av\n15th of Av\nErev Rosh Hashanah and Rosh Hashanah\nErev Yom Kippur and Yom Kippur\nFrom the 11th of Tishri (day after Yom Kippur) until the end of Tishri\nEvery day of Chanukah\n15th of Shevat\n14th and 15th of Adar I and Adar II\nPurim Meshulash for walled cities (safek included)\nTu Be'Shvat\n\nIn all of these cases tachanun is not said as well as for mincha the day before them. The exclusion to this rule is Erev Rosh Hashana and Erev Yom Kippur which are already before their respective days.\n\nFor Yom Yerushalayim and Yom Ha'atzmaut, since there is a debate, we simply wrote that some say tachanun. According to Rabbi Meir Gavriel Elbaz, the minhag of Rabbi Ovadiah ZT\"L (as they did in the Yechave Da'at Yeshiva/Kollel) was to only skip tachanun on the day of Yom Yerushalayim. Not the day before it or on Yom Ha'atzmaut. However, Rabbi Yonatan Nacson writes that you are allowed to skip tachanun on both days.\n\nNote that there are other times you should not say tachanun, but this list is only for calendar days with no tachanun. There are multiple other cases where you can skip tachanun. For example: if there are mourners making up majority of the minyan, if there is a simcha (joyous occasion like a Brit Milah, Bar Mitzva, or Siyum Masechet), if tzet hacochavim/nightfall already passed, and many more cases."
+            }
+        case .purimMeshulash:
+            if Locale.isHebrewLocale() {
+                return "על פי ילקוט יוסף,פורים ,דיני פורים משולש, סימן תרפ\"ח, הלכות ל\"א–ל\"ב."
+            } else {
+                return "Based on Yalkut Yosef Purim, Halachot of Purim Meshulash, Siman 688, Halachot 31 and 32."
             }
         case .threeWeeks, .nineDays, .shevuaShechalBo:
             if Locale.isHebrewLocale() {

@@ -4,6 +4,8 @@ import Foundation
 /// Artificial Night Sky Brightness, Falchi et al. 2016) (light-pollution-client.js). No answer is not a dark sky: a
 /// failure is an error, never 0.
 public enum LightPollutionClient {
+    /// How long `fetch` waits, in all, for the server to download a place's atlas tile (503 "computing").
+    public static let maxWaitS = 60
     public struct Options: Sendable {
         public var area = false
         public var bbox: [Double]? = nil
@@ -28,7 +30,17 @@ public enum LightPollutionClient {
         if let v = options.version, !v.isEmpty { q.append(("v", v)) }
         let url = "\(env.serverURL)/v1/light-pollution?\(HorizonClient.query(q))"
         return try await env.memo.value(url) {
-            let r = try await env.get(url, timeout: 60)
+            // A place whose atlas tile the server is still downloading is answered 503 {"computing": true, "retryAfterS"}:
+            // wait and ask again (joining that download), up to maxWaitS in all.
+            var waited = 0
+            var r = try await env.get(url, timeout: 60)
+            while r.status == 503, let body = try? r.json(), body["computing"]?.bool == true {
+                let retryS = body["retryAfterS"]?.number.map { Int($0) }.flatMap { $0 > 0 ? $0 : nil } ?? 15
+                if waited + retryS > maxWaitS { break }
+                try await env.sleep(Double(retryS))
+                waited += retryS
+                r = try await env.get(url, timeout: 60)
+            }
             if !r.ok {
                 var msg = "HTTP \(r.status)"
                 if let e = (try? r.json())?["error"]?.string { msg = e }
