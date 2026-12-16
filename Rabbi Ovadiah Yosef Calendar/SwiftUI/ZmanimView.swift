@@ -1201,12 +1201,14 @@ struct ZmanimView: View {
 //            }
             Button(action: {
                 useElevation.toggle()
-                defaults.setUseElevationByUser(useElevation)
+                defaults.setUseElevationByUser(useElevation) // the ground elevation and the terrain horizon together
                 GlobalStruct.useElevation = useElevation
                 resolveElevation()
                 recreateZmanimCalendar()
                 setNextUpcomingZman()
                 updateZmanimList()
+                ROYZmanim.dataSettingsChanged() // the terrain follows it: the Netz countdown loads or drops it too
+                NotificationManager.instance.initializeLocationObjectsAndSetNotifications()
             }) {
                 if useElevation {
                     Label("Use Elevation", systemImage: "checkmark")
@@ -2828,6 +2830,18 @@ struct ZmanimView: View {
             setNextUpcomingZman()
             updateZmanimList()
         }
+        .onReceive(NotificationCenter.default.publisher(for: ServerReachability.didChange).receive(on: DispatchQueue.main)) { _ in
+            // the elevation setting's default follows whether the refraction server can be reached
+            let before = defaults.bool(forKey: ElevationSetting.effectiveKey)
+            guard defaults.applyUseElevationDefault() != before else { return }
+            useElevation = !before
+            GlobalStruct.useElevation = useElevation
+            resolveElevation()
+            ROYZmanim.dataSettingsChanged() // recomputes here and on the Netz countdown
+            WidgetCenter.shared.reloadAllTimelines()
+            NotificationManager.instance.initializeLocationObjectsAndSetNotifications()
+            sessionManager.sendSettings(locationName: locationName)
+        }
         .onReceive(NotificationCenter.default.publisher(for: GroundElevation.didChange)) { notification in
             // the server's height replaced AWS's stand-in after the times were shown: they move with it, here, on the Netz
             // countdown, the widgets, the notifications and the watch
@@ -2862,7 +2876,7 @@ struct ZmanimView: View {
                 defaults.set(true, forKey: "massUpdateCheck")// do not check again
             }
             defaults.removeChaiTablesLeftovers() // visible sunrise no longer comes from downloaded ChaiTables
-            defaults.migrateUseElevationUserChoiceIfNeeded() // after massUpdateCheck, which also wrote the default
+            defaults.removeRetiredElevationKeys() // the old elevation and terrain switches are reset (Android 66a82ca); after massUpdateCheck
             GlobalStruct.useElevation = defaults.bool(forKey: "useElevation")
             useElevation = GlobalStruct.useElevation
             CheckUpdate.shared.showUpdate(withConfirmation: true, isForSwiftUI: true) { needsUpdate, appURL in

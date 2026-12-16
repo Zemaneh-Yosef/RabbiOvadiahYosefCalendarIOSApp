@@ -101,6 +101,10 @@ final class CalendarParityTests: XCTestCase {
             else if let l = loaded { context = l.with(settings: settings) }
             else { context = ROYZmanimContext(settings: settings, data: data); loaded = context }
             let tag = "\(place.slug) \(name)"
+            // a variant without data is the refraction server not reached: the elevation default is then on in Israel only
+            // (Android 66a82ca), as the website's rule gives without a base level
+            ServerReachability.report(v["data"].b)
+            defer { ServerReachability.report(true) }
             XCTAssertEqual(context.baseLevelAvailable, v["data"].b && v["baseAvailable"].b, "\(tag): base level available")
             XCTAssertEqual(context.resolvedUseElevation, v["config"]["elevation"].b, "\(tag): resolved elevation")
             let cal = ROYZmanimCalendar(geoLocation: geo, context: context)

@@ -77,6 +77,18 @@ public final class RefractionLoader: @unchecked Sendable {
     static let hazeCalibrationMaxAgeMs = 30.0 * 24 * 60 * 60 * 1000
     static let hazeNormalsMaxAgeMs = 365.0 * 24 * 60 * 60 * 1000
     static let terrainCheckMs = 24.0 * 60 * 60 * 1000
+
+    /// The server answered with a horizon that can't be this location's terrain (guardHorizon).
+    struct HorizonRefusedError: Error, LocalizedError { var errorDescription: String? { "refused (not this place's terrain)" } }
+
+    /// Whether a failed request to the refraction server still got an answer from it (it can be reached).
+    static func serverAnswered(_ e: Error) -> Bool {
+        switch e {
+        case is HorizonPendingError, is HorizonRefusedError: return true
+        case let h as ServerHTTPError: return (200..<500).contains(h.status)
+        default: return false
+        }
+    }
     static let climateMaxAgeMs = 90.0 * 24 * 60 * 60 * 1000
     public static let minRecheckMs = 60.0 * 1000
 
@@ -370,16 +382,21 @@ public final class RefractionLoader: @unchecked Sendable {
             func fetchHorizon(_ version: String) async throws -> JSONValue {
                 let h = try await HorizonClient.fetchHorizonForArea(env, lat: p.horizon.lat, lon: p.horizon.lon,
                                                                     options: HorizonClient.Options(moon: options.moon, outline: true, version: version))
-                guard self.guardHorizon(h, lat, lon) != nil else { throw DataError.message("refused (not this place's terrain)") }
+                guard self.guardHorizon(h, lat, lon) != nil else { throw HorizonRefusedError() }
                 checkedAt = env.now()
                 return h
             }
             do {
-                if storedSet == nil { let h = try await fetchHorizon(RefractionStore.terrainVersion); return (h, checkedAt, nil) }
+                if storedSet == nil {
+                    let h = try await fetchHorizon(RefractionStore.terrainVersion)
+                    ServerReachability.report(true)
+                    return (h, checkedAt, nil)
+                }
                 if !options.force, let c = checkedAt, env.now() - c < Self.terrainCheckMs { return (storedSet, checkedAt, nil) }
                 var o = HorizonClient.Options(area: true, moon: options.moon)
                 o.outline = false
                 let now = try await HorizonClient.fetchTerrainVersion(env, lat: p.horizon.lat, lon: p.horizon.lon, options: o)
+                ServerReachability.report(true)
                 if HorizonClient.sameTerrain(now, HorizonClient.terrainOf(storedSet)) {
                     return (storedSet, env.now(), nil)
                 }
@@ -389,6 +406,10 @@ public final class RefractionLoader: @unchecked Sendable {
                 return (h, checkedAt, nil)
             } catch {
                 notes.add("horizon", error)
+                // the elevation setting's default falls back (on in Israel only) while the server can't be reached: no
+                // connection, or no answer from it (a server error). An answer that something is missing or still being
+                // built, or a horizon refused here, is an answer (Android 66a82ca).
+                if !(error is CancellationError) { ServerReachability.report(Self.serverAnswered(error)) }
                 let retry = (error as? HorizonPendingError)?.retryAfterS
                 return (cached?.horizonJSON, checkedAt, retry)
             }

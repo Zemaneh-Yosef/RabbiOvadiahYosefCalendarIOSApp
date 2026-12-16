@@ -143,7 +143,7 @@ public enum HorizonClient {
                 let eta = body?["etaS"]?.number ?? 0
                 throw HorizonPendingError(message: "\(what): \(msg)", retryAfterS: ra > 0 ? ra : 15, etaS: eta > 0 ? eta : nil)
             }
-            throw DataError.message("\(what) request failed: \(msg)")
+            throw ServerHTTPError(status: r.status, message: "\(what) request failed: \(msg)")
         }
         return try r.json()
     }
@@ -151,6 +151,14 @@ public enum HorizonClient {
 
 /// A place's first horizon, still being computed on the server (HTTP 503 with `computing`): ask again after
 /// `retryAfterS` seconds; the request joins the same computation.
+/// The refraction server answered with an error status (the same text as before in the notes): it was reached when the
+/// status is below 500.
+public struct ServerHTTPError: Error, LocalizedError {
+    public let status: Int
+    public let message: String
+    public var errorDescription: String? { message }
+}
+
 public struct HorizonPendingError: Error, LocalizedError {
     public let message: String
     public let retryAfterS: Double

@@ -90,9 +90,18 @@ final class ProviderTests: XCTestCase {
             XCTAssertTrue(c.resolvedUseElevation)
             XCTAssertNotNil(c.baseLevelDayInfo)
         }
-        // no data outside Israel, unset: off
+        // unset: on while the refraction server can be reached, also outside Israel (Android 66a82ca); when it can't, on in
+        // Israel only; a choice the user made wins either way
         let abroad = ROYZmanimContext.standard(ROYZmanimSettings(elevationChoice: .unset, inIsrael: false))
+        let home = ROYZmanimContext.standard(ROYZmanimSettings(elevationChoice: .unset, inIsrael: true))
+        let chosenOn = ROYZmanimContext.standard(ROYZmanimSettings(elevationChoice: .userOn, inIsrael: false))
+        XCTAssertTrue(abroad.resolvedUseElevation)
+        ServerReachability.report(false)
+        defer { ServerReachability.report(true) }
         XCTAssertFalse(abroad.resolvedUseElevation)
+        XCTAssertTrue(home.resolvedUseElevation)
+        XCTAssertTrue(chosenOn.resolvedUseElevation)
+        XCTAssertFalse(ElevationChoice.userOff.resolved(serverReachable: true, inIsrael: true))
     }
 
     /// A copy keeps the data (the app builds its list from copies): the same visible sunrise and offsets.

@@ -66,6 +66,11 @@ public final class TerrainTiles: PanoramaTileSource, @unchecked Sendable {
     /// The last 503 "computing" the server answered for a height tile: its etaS and retryAfterS (nil: none).
     private var serverEtaS: Int? = nil
     private var serverRetryAfterS: Int? = nil
+    private var lastServerReached: Bool? = nil
+
+    /// Whether the refraction server answered the last tile request made to it (busy making the tile counts as an answer);
+    /// nil when none was made (e.g. the tile was on disk). The elevation setting's default falls back while it isn't reached.
+    public var serverReached: Bool? { locked { lastServerReached } }
     private var trimmed = false
     private var pruned = false
 
@@ -138,6 +143,7 @@ public final class TerrainTiles: PanoramaTileSource, @unchecked Sendable {
             if !never && locked({ serverFails }) < Self.maxFails {
                 let v = terrainKey.map { "?v=\($0)" } ?? ""
                 let r = await get("\(server)/v1/terrain-tiles/\(k.z)/\(k.x)/\(k.y).png\(v)", Self.serverTimeoutS, counting: \.serverFails)
+                locked { lastServerReached = (200..<500).contains(r.status) || r.computing }// Android: busy making the tile is reached too
                 if r.computing { locked { serverEtaS = r.etaS; serverRetryAfterS = r.retryAfterS } }
                 if let body = r.body, let t = Self.decodeDem(body, clampSea: false) {
                     write(png, body)

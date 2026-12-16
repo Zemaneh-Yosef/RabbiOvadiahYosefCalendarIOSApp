@@ -63,7 +63,10 @@ enum GroundElevation {
                                queue: DispatchQueue = .main, completion: @escaping (Double?) -> Void) {
         Task.detached(priority: .utility) {
             let tiles = TerrainTiles(cacheDirectory: ROYZmanim.cacheDirectory, decodeImagery: nil)
-            let stored = store(await tiles.ground(lat: latitude, lon: longitude), defaults, name, latitude, longitude)
+            let ground = await tiles.ground(lat: latitude, lon: longitude)
+            // while the server can't be reached, the elevation setting falls back to its old default (Android 66a82ca)
+            if let reached = tiles.serverReached { ServerReachability.report(reached) }
+            let stored = store(ground, defaults, name, latitude, longitude)
             queue.async { completion(stored) }
         }
     }

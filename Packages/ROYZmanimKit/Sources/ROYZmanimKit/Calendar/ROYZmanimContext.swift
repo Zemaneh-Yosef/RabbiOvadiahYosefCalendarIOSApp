@@ -115,10 +115,9 @@ public final class ROYZmanimContext: @unchecked Sendable {
     /// The base level is used: available, and elevation not turned off by the user.
     public var usesBaseLevel: Bool { settings.elevationChoice != .userOff && baseLevelAvailable }
 
-    /// The elevation rule: the user's explicit choice wins; unset = on with a base level, else on in Israel only.
-    public var resolvedUseElevation: Bool {
-        settings.elevationChoice.resolved(baseLevelAvailable: baseLevelAvailable, inIsrael: settings.inIsrael)
-    }
+    /// The elevation rule (ElevationChoice.resolved): the user's explicit choice wins; unset = on, unless the refraction
+    /// server can't be reached, then on in Israel only.
+    public var resolvedUseElevation: Bool { settings.elevationChoice.resolved(inIsrael: settings.inIsrael) }
 
     // ── shared state ──
 

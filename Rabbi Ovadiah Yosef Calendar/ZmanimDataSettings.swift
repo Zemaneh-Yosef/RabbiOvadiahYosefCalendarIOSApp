@@ -10,19 +10,18 @@ import Foundation
 import KosherSwift
 import ROYZmanimKit
 
-// MARK: - Weather, terrain and haze switches
+// MARK: - Weather and haze switches
 
-/// The keys of the three data switches in Settings, the same keys and defaults (all on) as Android's zmanim_preferences.xml.
+/// The keys of the data switches in Settings, the same keys and defaults (all on) as Android's zmanim_preferences.xml. The
+/// terrain has no switch of its own: it follows the elevation setting (ElevationSetting, Android 66a82ca).
 /// They live in the app-group defaults (`UserDefaults.getMyUserDefaults()`), so the widget reads them too, and they are sent to the watch.
 enum ZmanimDataSwitch {
     /// Weather: sunrise and sunset traced through the day's actual air (Open-Meteo and the refraction server).
     static let useRefractionData = "useRefractionData"
-    /// Terrain: the visible sunrise over the terrain around the user (and the base level). Off: the sea-level sunrise.
-    static let useTerrainData = "useTerrainData"
     /// Haze: the time Shabbat ends by degrees (Luach Amudei Horaah) moved by the evening's haze, by at most 15 minutes.
     static let useHazeTzet = "useHazeTzet"
 
-    static let allKeys = [useRefractionData, useTerrainData, useHazeTzet]
+    static let allKeys = [useRefractionData, useHazeTzet]
     static let defaultValue = true
 
     /// Humidity: water vapour in the weather's refraction (dew points from Open-Meteo, downloaded only while on). Off by
@@ -33,8 +32,6 @@ enum ZmanimDataSwitch {
 extension UserDefaults {
     /// See `ZmanimDataSwitch.useRefractionData`. On unless the user turned it off.
     var useRefractionData: Bool { dataSwitch(ZmanimDataSwitch.useRefractionData) }
-    /// See `ZmanimDataSwitch.useTerrainData`. On unless the user turned it off.
-    var useTerrainData: Bool { dataSwitch(ZmanimDataSwitch.useTerrainData) }
     /// See `ZmanimDataSwitch.useHazeTzet`. On unless the user turned it off.
     var useHazeTzet: Bool { dataSwitch(ZmanimDataSwitch.useHazeTzet) }
     /// See `ZmanimDataSwitch.refrHumidity`. Off unless the user turned it on.

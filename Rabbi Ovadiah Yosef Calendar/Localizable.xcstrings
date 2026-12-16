@@ -729,6 +729,16 @@
         }
       }
     },
+    "Use the ground elevation of your location and the terrain horizon around you for sunrise and sunset (the ROYZmanim refraction server). Off: sea-level (mishor) times." : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שימוש בגובה הקרקע של המיקום שלך ובאופק פני השטח שמסביב לזריחה ולשקיעה (שרת השבירה של ROYZmanim). כבוי: זמנים לפי מישור."
+          }
+        }
+      }
+    },
     "View Horizon" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -838,17 +848,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "12 בצהריים (התחלה - אור החיים)"
-          }
-        }
-      }
-    },
-    "A base level was found for this place." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "נמצא מפלס בסיס למקום זה."
           }
         }
       }
@@ -1157,16 +1156,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "שריפת חמץ כל היום"
-          }
-        }
-      }
-    },
-    "By default, elevation is on wherever the base level (the height of the land the horizon lies on) can be loaded; otherwise it is on in Israel and off outside it. Your own choice is always kept, even in Israel." : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "כברירת מחדל, הגובה מופעל בכל מקום שבו ניתן לטעון את מפלס הבסיס (גובה הקרקע שעליה נמצא האופק); אחרת הוא מופעל בארץ ישראל וכבוי מחוצה לה. הבחירה שלך נשמרת תמיד, גם בארץ ישראל."
           }
         }
       }
@@ -1573,16 +1562,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "חישוב הזריחה והשקיעה לפי האוויר בפועל של אותו יום (Open-Meteo ושרת השבירה של ROYZmanim). נתוני מזג האוויר מ-Open-Meteo.com."
-          }
-        }
-      }
-    },
-    "Compute the visible sunrise over the terrain around you (the ROYZmanim refraction server). Off: the sea-level sunrise." : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "חישוב הנץ הנראה מעל פני השטח שמסביב (שרת השבירה של ROYZmanim). כבוי: הנץ במישור."
           }
         }
       }
@@ -3222,17 +3201,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "לא"
-          }
-        }
-      }
-    },
-    "No base level was found for this place (yet)." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "לא נמצא (עדיין) מפלס בסיס למקום זה."
           }
         }
       }
@@ -5003,16 +4971,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "הגדרות תקופה"
-          }
-        }
-      }
-    },
-    "Terrain (visible sunrise)" : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "פני השטח (הנץ הנראה)"
           }
         }
       }

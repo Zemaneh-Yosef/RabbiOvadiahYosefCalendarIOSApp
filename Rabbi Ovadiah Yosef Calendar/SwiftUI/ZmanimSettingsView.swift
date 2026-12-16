@@ -26,16 +26,13 @@ struct ZmanimSettingsView: View {
     @AppStorage("shabbatOffset", store: defaults) private var shabbatOffset = 40
     @AppStorage("endOfShabbatOpinion", store: defaults) private var endOfShabbatOpinion = 1
 
-    // The weather / terrain / haze switches (same keys and defaults, on, as Android) and the elevation setting
+    // The weather and haze switches (same keys and defaults, on, as Android) and the elevation setting (with the terrain)
     @AppStorage(ZmanimDataSwitch.useRefractionData, store: defaults) private var useRefractionData: Bool = ZmanimDataSwitch.defaultValue
-    @AppStorage(ZmanimDataSwitch.useTerrainData, store: defaults) private var useTerrainData: Bool = ZmanimDataSwitch.defaultValue
     @AppStorage(ZmanimDataSwitch.useHazeTzet, store: defaults) private var useHazeTzet: Bool = ZmanimDataSwitch.defaultValue
     @AppStorage(ZmanimDataSwitch.refrHumidity, store: defaults) private var useHumidity: Bool = false
     // The effective elevation setting; the user's own choice is kept apart from it (see ElevationSetting)
     @AppStorage(ElevationSetting.effectiveKey, store: defaults) private var useElevation: Bool = false
     @State private var hasElevationChoice = defaults.useElevationUserChoice != nil
-    /// Whether the place shown has a base level (from the weather / terrain data loaded; see ElevationSetting).
-    @State private var baseLevelAvailable = ElevationSetting.isBaseLevelAvailable()
     
     var body: some View {
         Form {
@@ -115,16 +112,6 @@ struct ZmanimSettingsView: View {
                 Text("Include water vapor in the refraction of the weather. Moves sunrise and sunset by a few seconds at most. Dew points by Open-Meteo.com.")
             }
             Section {
-                Toggle(isOn: $useTerrainData) {
-                    Label("Terrain (visible sunrise)", systemImage: "sunrise")
-                }
-                .onChange(of: useTerrainData) { _ in
-                    dataSwitchChanged()
-                }
-            } footer: {
-                Text("Compute the visible sunrise over the terrain around you (the ROYZmanim refraction server). Off: the sea-level sunrise.")
-            }
-            Section {
                 Toggle(isOn: $useHazeTzet) {
                     Label("Haze for Shabbat Ends", systemImage: "sun.haze")
                 }
@@ -139,7 +126,7 @@ struct ZmanimSettingsView: View {
                     Self.defaults.setUseElevationByUser(newValue)
                     elevationSettingChanged()
                 })) {
-                    Label("Use Elevation", systemImage: "arrow.up.and.down")
+                    Label("Elevation", systemImage: "arrow.up.and.down")
                 }
                 if hasElevationChoice {
                     Button("Use the Default") {
@@ -148,14 +135,9 @@ struct ZmanimSettingsView: View {
                     }
                 }
             } footer: {
-                Text("By default, elevation is on wherever the base level (the height of the land the horizon lies on) can be loaded; otherwise it is on in Israel and off outside it. Your own choice is always kept, even in Israel.")
+                Text("Use the ground elevation of your location and the terrain horizon around you for sunrise and sunset (the ROYZmanim refraction server). Off: sea-level (mishor) times.")
                     + Text(" ")
                     + (hasElevationChoice ? Text("You chose this setting.") : Text("Now following the default."))
-                    + Text(" ")
-                    + (baseLevelAvailable ? Text("A base level was found for this place.") : Text("No base level was found for this place (yet)."))
-            }
-            .onAppear {
-                baseLevelAvailable = ElevationSetting.isBaseLevelAvailable()
             }
             Section {
                 NavigationLink {
@@ -199,17 +181,15 @@ struct ZmanimSettingsView: View {
         hasElevationChoice = Self.defaults.useElevationUserChoice != nil
         useElevation = Self.defaults.bool(forKey: ElevationSetting.effectiveKey)
         GlobalStruct.useElevation = useElevation
-        baseLevelAvailable = ElevationSetting.isBaseLevelAvailable()
         NotificationManager.instance.initializeLocationObjectsAndSetNotifications()
         ROYZmanim.dataSettingsChanged() // the zmanim screen makes a new calendar with the new setting
     }
 
-    /// After the user turns weather, terrain or haze on or off: the zmanim screen loads the data now in use (or drops it) and
+    /// After the user turns the weather or haze on or off: the zmanim screen loads the data now in use (or drops it) and
     /// then refreshes the list, the widgets, the notifications and the watch.
     private func dataSwitchChanged() {
         NotificationManager.instance.initializeLocationObjectsAndSetNotifications() // the switches move the zmanim the notifications use
         ROYZmanim.dataSettingsChanged()
-        baseLevelAvailable = ElevationSetting.isBaseLevelAvailable()
     }
 
     private func tekufaOpinionText() -> String {

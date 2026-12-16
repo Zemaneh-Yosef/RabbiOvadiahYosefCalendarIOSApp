@@ -197,6 +197,28 @@ final class TerrainTilesTests: XCTestCase {
         XCTAssertNil(nothing)
     }
 
+    /// Whether the server answered the last tile request: an answer (a tile, a 404, busy making it) is; no answer or a
+    /// server error isn't; nil when no request was made (Android 66a82ca's TerrainTiles.serverReached).
+    func testServerReachedFollowsTheLastAnswer() async throws {
+        let busy = FakeTransport { url in
+            url.contains("/v1/terrain-tiles/")
+                ? HTTPResponse(status: 503, body: Data(#"{"error":"computing","computing":true,"etaS":240,"retryAfterS":30}"#.utf8))
+                : Self.ok(1)
+        }
+        let a = tiles(busy)
+        XCTAssertNil(a.serverReached)
+        _ = await a.ground(lat: 31.778, lon: 35.235)
+        XCTAssertEqual(a.serverReached, true)
+        let broken = FakeTransport { url in url.contains("/v1/terrain-tiles/") ? HTTPResponse(status: 500, body: Data()) : Self.ok(1) }
+        let b = tiles(broken)
+        _ = await b.ground(lat: 40.7, lon: -74.0)
+        XCTAssertEqual(b.serverReached, false)
+        let offline = FakeTransport { url in if url.contains("/v1/terrain-tiles/") { throw DataError.offline }; return Self.ok(1) }
+        let c = tiles(offline)
+        _ = await c.ground(lat: 48.85, lon: 2.35)
+        XCTAssertEqual(c.serverReached, false)
+    }
+
     // MARK: A Terrarium PNG of one height (RGB, stored deflate blocks)
 
     static func terrariumPNG(_ m: Double) -> Data {
