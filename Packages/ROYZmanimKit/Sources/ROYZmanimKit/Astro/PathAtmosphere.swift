@@ -40,25 +40,30 @@ func vapourColumn(_ pts: [(z: Double, T: Double)], _ levels: [ProfileLevel]) -> 
 /// about a tenth of its ~4,500 heights, so its memory is taken a page of COL_PAGE heights at a time as they reach them (the
 /// website's ColumnTable since 1 December 2026): a whole table was ~70 KB per column, 9 columns per sunrise or sunset, mostly
 /// never written. Height i is at pages[i >> COL_PAGE_BITS][2k] (N) and [2k + 1] (dN/dz), k = i % COL_PAGE; an empty page
-/// has no height filled yet.
+/// has no height filled yet, and a page's heights are NaN until written.
 final class ColumnTable {
     let size = COL_N1 + COL_N2 + 2
     private var pages: [[Double]]
-    var filled: [Bool]
     let exact: (Double) -> (Double, Double)
 
     init(exact: @escaping (Double) -> (Double, Double)) {
         self.exact = exact
         pages = [[Double]](repeating: [], count: (size + COL_PAGE - 1) / COL_PAGE)
-        filled = [Bool](repeating: false, count: size)
     }
 
     func fill(_ i: Int) {
         let z = i <= COL_N1 ? Double(i) * COL_D1 : COL_Z1 + Double(i - COL_N1) * COL_D2
         let v = exact(z)
         let p = i >> COL_PAGE_BITS, k = (i & (COL_PAGE - 1)) << 1
-        if pages[p].isEmpty { pages[p] = [Double](repeating: 0, count: 2 * COL_PAGE) }
-        pages[p][k] = v.0; pages[p][k + 1] = v.1; filled[i] = true
+        if pages[p].isEmpty { pages[p] = [Double](repeating: .nan, count: 2 * COL_PAGE) }
+        pages[p][k] = v.0; pages[p][k + 1] = v.1
+    }
+
+    /// Whether height i is in the table: a page is NaN until written, rather than a flag per height (~4,500 per table,
+    /// allocated whole) (Android 2b9b187). A height whose N is NaN is just worked out again each time, with the same answer.
+    @inline(__always) func has(_ i: Int) -> Bool {
+        let page = pages[i >> COL_PAGE_BITS]
+        return !page.isEmpty && !page[(i & (COL_PAGE - 1)) << 1].isNaN
     }
 
     /// N at a filled height.
@@ -73,8 +78,8 @@ final class ColumnTable {
         let fi = floor(x)
         let i = Int(fi)
         if i >= COL_N1 + COL_N2 + 1 { return exact(z) }
-        if !filled[i] { fill(i) }
-        if !filled[i + 1] { fill(i + 1) }
+        if !has(i) { fill(i) }
+        if !has(i + 1) { fill(i + 1) }
         let f = x - fi
         let n0 = n(i), d0 = dn(i)
         return (n0 + (n(i + 1) - n0) * f, d0 + (dn(i + 1) - d0) * f)
@@ -205,7 +210,7 @@ public final class PathMedium: Medium {
         let t = tabs[tabs.count - 1], rMax = R + COL_Z1 + Double(COL_N2 + 1) * COL_D2
         var i = COL_N1 + COL_N2 + 1
         while i >= 0 {
-            if !t.filled[i] { t.fill(i) }
+            if !t.has(i) { t.fill(i) }
             if !(1 + t.n(i) + rMax * t.dn(i) >= 0) { break }
             i -= 1
         }

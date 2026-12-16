@@ -417,6 +417,28 @@
         }
       }
     },
+    "Got it" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הבנתי"
+          }
+        }
+      }
+    },
+    "Hold your phone flat and turn slowly" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "החזיקו את הטלפון שטוח והסתובבו לאט"
+          }
+        }
+      }
+    },
     "Horizon" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -434,6 +456,27 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "לחות בחישוב השבירה"
+          }
+        }
+      }
+    },
+    "If the compass seems off, or a message says the sensor accuracy is low, move your phone in a figure 8 a few times to calibrate it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אם המצפן נראה לא מדויק, או שמופיעה הודעה שדיוק החיישן נמוך, הזיזו את הטלפון כמה פעמים בתנועה של הספרה 8 כדי לכייל אותו."
+          }
+        }
+      }
+    },
+    "If you want the ground height from the ROYZmanim terrain server (the same terrain the visible sunrise uses), press this button:" : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אם אתה רוצה לקבל את גובה הקרקע משרת הטופוגרפיה של זמני יוסף (אותה טופוגרפיה שהנץ הנראה מחושב עליה), לחץ על הכפתור הזה:"
           }
         }
       }
@@ -510,6 +553,17 @@
         }
       }
     },
+    "Kodesh HaKodashim" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "קודש הקדשים"
+          }
+        }
+      }
+    },
     "level with it" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -527,6 +581,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "מישור (גובה פני הים)"
+          }
+        }
+      }
+    },
+    "Next" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הבא"
           }
         }
       }
@@ -608,6 +673,16 @@
         }
       }
     },
+    "ROYZmanim terrain" : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "טופוגרפיית זמני יוסף"
+          }
+        }
+      }
+    },
     "Same, by the calendar's own test" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -626,6 +701,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "אופק מהשרת"
+          }
+        }
+      }
+    },
+    "Show me how" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הראו לי איך"
           }
         }
       }
@@ -707,6 +793,28 @@
         }
       }
     },
+    "This compass shows where your phone is pointing. Hold the phone flat." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "המצפן הזה מראה לאן הטלפון מכוון. החזיקו את הטלפון שטוח."
+          }
+        }
+      }
+    },
+    "This line points to the Kodesh HaKodashim." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הקו הזה מצביע לכיוון קודש הקדשים."
+          }
+        }
+      }
+    },
     "Time" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -725,6 +833,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "היום"
+          }
+        }
+      }
+    },
+    "Turn left %d°" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הסתובבו שמאלה %d°"
+          }
+        }
+      }
+    },
+    "Turn right %d°" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הסתובבו ימינה %d°"
+          }
+        }
+      }
+    },
+    "Turn until this says you are facing the Kodesh HaKodashim. The compass turns green and the phone vibrates." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הסתובבו עד שיופיע כאן שאתם פונים לקודש הקדשים. המצפן יהפוך לירוק והטלפון ירטוט."
           }
         }
       }
@@ -756,6 +897,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "⏱️"
+          }
+        }
+      }
+    },
+    "✓ Facing the Kodesh HaKodashim" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "✓ פונים לקודש הקדשים"
           }
         }
       }
@@ -2315,16 +2467,6 @@
         }
       }
     },
-    "Get From Online" : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "קבל מהאינטרנט"
-          }
-        }
-      }
-    },
     "Get Started" : {
       "localizations" : {
         "he" : {
@@ -2494,17 +2636,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "לחץ והחזק לאפשרויות נוספות"
-          }
-        }
-      }
-    },
-    "Holy of Holies" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "קודש הקדשים"
           }
         }
       }

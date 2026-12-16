@@ -71,17 +71,46 @@ public struct ChainedAtmosphereProvider: AtmosphereProvider {
 
 /// Built path media, per (profiles, settings): providers hand back the same profiles for a date / event, and
 /// building the columns costs more than the cached traces they feed.
+///
+/// Each holds a megabyte or more of tables (with its siblings' copies for the other cores), so they are held weakly: only the
+/// last `recentLimit` built or used are kept (in `recent`); the rest go when nothing else uses them (a calculation holds the
+/// ones it uses until it ends), and are built again, with the same answers, if needed. Held strongly, up to 64 stayed alive
+/// (Android 2b9b187).
 final class PathMediumCache: @unchecked Sendable {
     static let shared = PathMediumCache()
     private struct Key: Hashable { let path: [PathProfile]; let key: String?; let surfaceLayer: Bool; let humidity: Bool; let latBits: UInt64 }
+    private final class Weak { weak var medium: PathMedium?; init(_ m: PathMedium) { medium = m } }
+    /// Two threads trace (the visible sunrise's and the background's), one day's air each at a time; a few more for going back and forth.
+    static let recentLimit = 6
     private let lock = NSLock()
-    private var cache = BoundedCache<Key, PathMedium>(limit: 64)
+    private var media: [Key: Weak] = [:]
+    /// The last `recentLimit` used, most recent last.
+    private var recent: [PathMedium] = []
 
     func medium(_ path: [PathProfile], _ key: String?, _ surfaceLayer: Bool, _ humidity: Bool, _ latitudeDeg: Double) -> PathMedium {
         let k = Key(path: path, key: key, surfaceLayer: surfaceLayer, humidity: humidity, latBits: latitudeDeg.bitPattern)
         lock.lock(); defer { lock.unlock() }
-        return cache.get(k) { PathMedium(path, key: key, surfaceLayer: surfaceLayer, humidity: humidity, latitudeDeg: latitudeDeg) }
+        let m: PathMedium
+        if let live = media[k]?.medium {
+            m = live
+        } else {
+            m = PathMedium(path, key: key, surfaceLayer: surfaceLayer, humidity: humidity, latitudeDeg: latitudeDeg)
+            media = media.filter { $0.value.medium != nil }
+            media[k] = Weak(m)
+        }
+        touch(m)
+        return m
     }
+
+    /// Marks a medium as just used, keeping it among the recent ones.
+    private func touch(_ m: PathMedium) {
+        if let i = recent.firstIndex(where: { $0 === m }) { recent.remove(at: i) }
+        recent.append(m)
+        if recent.count > Self.recentLimit { recent.removeFirst() }
+    }
+
+    /// How many built media are still alive (for the tests).
+    var liveCount: Int { lock.lock(); defer { lock.unlock() }; return media.values.filter { $0.medium != nil }.count }
 }
 
 /// Built one-temperature media (cheap to build, but the calculator's trace caches key on the medium).

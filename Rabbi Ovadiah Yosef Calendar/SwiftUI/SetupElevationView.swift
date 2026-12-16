@@ -72,10 +72,14 @@ struct SetupElevationView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                 }
                 
+                Text("If you want the ground height from the ROYZmanim terrain server (the same terrain the visible sunrise uses), press this button:")
+                    .font(.body)
+                    .multilineTextAlignment(.center)
+                    .padding([.top, .horizontal])
                 Button {
                     fetchElevationFromSources()
                 } label: {
-                    Text("Get From Online")
+                    Text("ROYZmanim terrain")
                         .foregroundStyle(.black)
                         .font(.title3.bold())
                         .lineLimit(1)
