@@ -360,8 +360,9 @@ func updateZmanimList() -> Array<ZmanListEntry> {
     }
     let haftorah = WeeklySephardicHaftarot.getThisWeeksHaftarah(jCal: jewishCalendar)
     if !haftorah.text.isEmpty {
-        zmanimList.append(ZmanListEntry(title: (Locale.isHebrewLocale() ? "מפטירין" : "Haftarah: \u{202B}")
-            .appending(" (")
+        // The label on its own line, then the haftarah (as the Wear OS app does)
+        zmanimList.append(ZmanListEntry(title: (Locale.isHebrewLocale() ? "מפטירין:\n" : "Haftarah:\n\u{202B}")
+            .appending("(")
             .appending(haftorah.source)
             .appending(") ")
             .appending(haftorah.text)))
@@ -377,7 +378,7 @@ func updateZmanimList() -> Array<ZmanListEntry> {
     if Locale.isHebrewLocale() {
         zmanimList.append(ZmanListEntry(title:dateFormatter.string(from: zmanimCalendar.workingDate)))
     } else {
-        zmanimList.append(ZmanListEntry(title:dateFormatter.string(from: zmanimCalendar.workingDate) + " / " + "יום " + hebrewDateFormatter.formatDayOfWeek(jewishCalendar: jewishCalendar)))
+        zmanimList.append(ZmanListEntry(title:dateFormatter.string(from: zmanimCalendar.workingDate) + "\n" + "יום " + hebrewDateFormatter.formatDayOfWeek(jewishCalendar: jewishCalendar)))
     }
     hebrewDateFormatter.hebrewFormat = false
     let specialDay = jewishCalendar.getSpecialDay(addOmer:false)
@@ -738,7 +739,7 @@ private func saveComplicationZmanim(_ zmanim: [ZmanListEntry]) {
         .filter { $0.type.isZman && ($0.zman ?? .distantPast) > now }
         .sorted { $0.zman! < $1.zman! }
         .map { NextZmanimSnapshot.Zman(title: $0.title,
-                                       time: $0.zman!.format(defaults: defaults, timezone: timezone, secondTreatment: $0.secondTreatment),
+                                       time: $0.zman!.formatWithoutSeconds(timezone: timezone, secondTreatment: $0.secondTreatment),
                                        at: $0.zman!) }
     if NextZmanimSnapshot(zmanim: upcoming).save() {
         WidgetCenter.shared.reloadAllTimelines()

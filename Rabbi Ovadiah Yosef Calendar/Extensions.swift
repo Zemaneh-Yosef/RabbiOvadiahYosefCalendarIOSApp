@@ -734,6 +734,16 @@ public extension Locale {
 
 public extension Date {    
     func format(defaults: UserDefaults, timezone: TimeZone, secondTreatment: SecondTreatment) -> String {
+        format(timezone: timezone, secondTreatment: secondTreatment, showSeconds: defaults.bool(forKey: "showSeconds"))
+    }
+
+    /// The time without seconds, whatever the settings: complications have no room for them. The visible sunrise (always
+    /// shown with seconds elsewhere) is rounded later, like the elevated sunrise.
+    func formatWithoutSeconds(timezone: TimeZone, secondTreatment: SecondTreatment) -> String {
+        format(timezone: timezone, secondTreatment: secondTreatment == .alwaysDisplay ? .roundLater : secondTreatment, showSeconds: false)
+    }
+
+    private func format(timezone: TimeZone, secondTreatment: SecondTreatment, showSeconds: Bool) -> String {
         let dateFormatterYesSeconds = DateFormatter()
         dateFormatterYesSeconds.dateFormat = (Locale.isHebrewLocale() ? "H" : "h")
             + ":mm:ss"
@@ -745,7 +755,7 @@ public extension Date {
         dateFormatterYesSeconds.timeZone = timezone
         dateFormatterNoSeconds.timeZone = timezone
         
-        if secondTreatment == .alwaysDisplay || defaults.bool(forKey: "showSeconds") {
+        if secondTreatment == .alwaysDisplay || showSeconds {
             return dateFormatterYesSeconds.string(from: self)
         } else {
             guard let seconds = Calendar.current.dateComponents([.second], from: self).second else { return "XX:XX" }

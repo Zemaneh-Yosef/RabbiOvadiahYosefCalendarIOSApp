@@ -185,6 +185,37 @@ final class DataLayerTests: XCTestCase {
         XCTAssertTrue(data.notes.contains { $0.hasPrefix("horizon: horizon: computing") }, "\(data.notes)")
     }
 
+    func testLightPollutionComputingWaitsAndAsksAgain() async throws {
+        let calls = Counter()
+        let slept = Counter()
+        let env = DataEnvironment(transport: FakeTransport { url in
+            calls.add(url)
+            if calls.all.count < 3 {
+                return HTTPResponse(status: 503, body: Data(#"{"error":"computing","computing":true,"retryAfterS":20}"#.utf8))
+            }
+            return HTTPResponse(status: 200, body: Data(#"{"blpCdM2":0.5}"#.utf8))
+        }, sleep: { s in slept.add("\(s)") })
+        let j = try await LightPollutionClient.fetch(env, lat: 31.7833, lon: 35.2167)
+        XCTAssertEqual(j["blpCdM2"]?.number, 0.5)
+        XCTAssertEqual(calls.all.count, 3)
+        XCTAssertEqual(slept.all, ["20.0", "20.0"])
+    }
+
+    func testLightPollutionComputingGivesUpAfterAMinute() async throws {
+        let calls = Counter()
+        let env = DataEnvironment(transport: FakeTransport { url in
+            calls.add(url)
+            return HTTPResponse(status: 503, body: Data(#"{"error":"computing","computing":true,"retryAfterS":25}"#.utf8))
+        }, sleep: { _ in })
+        do {
+            _ = try await LightPollutionClient.fetch(env, lat: 31.7833, lon: 35.2167)
+            XCTFail("no error")
+        } catch {
+            XCTAssertEqual(messageOf(error), "light-pollution request failed: computing")
+        }
+        XCTAssertEqual(calls.all.count, 3)   // 25 + 25 s waited; a third wait would pass 60 s
+    }
+
     func testOpenMeteo429BlocksFurtherRequestsUntilRetryAfter() async throws {
         let t0 = 1_796_244_594_745.0
         let clock = TestClock(t0)
