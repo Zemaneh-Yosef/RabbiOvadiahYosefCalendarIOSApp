@@ -471,6 +471,16 @@
         }
       }
     },
+    "If you want the ground height from the ROYZmanim terrain server (the same terrain the visible sunrise uses), press this button:" : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אם אתה רוצה לקבל את גובה הקרקע משרת הטופוגרפיה של זמני יוסף (אותה טופוגרפיה שהנץ הנראה מחושב עליה), לחץ על הכפתור הזה:"
+          }
+        }
+      }
+    },
     "Include water vapor in the refraction of the weather. Moves sunrise and sunset by a few seconds at most. Dew points by Open-Meteo.com." : {
       "localizations" : {
         "he" : {
@@ -659,6 +669,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "הרכס בתמונה"
+          }
+        }
+      }
+    },
+    "ROYZmanim terrain" : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "טופוגרפיית זמני יוסף"
           }
         }
       }
@@ -2464,16 +2484,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "נץ – הופעת כל גוף השמש (הלכה ברורה)"
-          }
-        }
-      }
-    },
-    "Get From Online" : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "קבל מהאינטרנט"
           }
         }
       }
