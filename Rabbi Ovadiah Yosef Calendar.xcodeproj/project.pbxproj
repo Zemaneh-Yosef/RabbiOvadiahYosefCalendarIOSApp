@@ -26,7 +26,7 @@
 		5D19D36A29A3687B00F8033D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5D19D36929A3687B00F8033D /* Assets.xcassets */; };
 		5D19D36D29A3687B00F8033D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 5D19D36B29A3687B00F8033D /* LaunchScreen.storyboard */; };
 		5D19D37D29A36DB300F8033D /* Constants.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D19D37429A36DB200F8033D /* Constants.swift */; };
-		5D19D37E29A36DB300F8033D /* LSGeoLookup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D19D37629A36DB200F8033D /* LSGeoLookup.swift */; };
+		5D19D37E29A36DB300F8033D /* GroundElevation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D19D37629A36DB200F8033D /* GroundElevation.swift */; };
 		5D19D38129A36DB300F8033D /* LocationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D19D37A29A36DB300F8033D /* LocationManager.swift */; };
 		5D1CA12E2A021CA100F24323 /* Notifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D1CA12D2A021CA100F24323 /* Notifications.swift */; };
 		5D226EFD29D3B1E500D45E34 /* ZmanimTimeNames.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D226EFC29D3B1E500D45E34 /* ZmanimTimeNames.swift */; };
@@ -45,8 +45,8 @@
 		CE0CEBF42B07085100BFD068 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE0CEBF32B07085100BFD068 /* ContentView.swift */; };
 		CE1035492B4553F600193D1E /* ZmanListEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D0D7DB029A8AA3B003B6E43 /* ZmanListEntry.swift */; };
 		CE10354A2B4553F600193D1E /* ZmanListEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D0D7DB029A8AA3B003B6E43 /* ZmanListEntry.swift */; };
-		CE10354D2B45547900193D1E /* LSGeoLookup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D19D37629A36DB200F8033D /* LSGeoLookup.swift */; };
-		CE10354E2B45547900193D1E /* LSGeoLookup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D19D37629A36DB200F8033D /* LSGeoLookup.swift */; };
+		CE10354D2B45547900193D1E /* GroundElevation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D19D37629A36DB200F8033D /* GroundElevation.swift */; };
+		CE10354E2B45547900193D1E /* GroundElevation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D19D37629A36DB200F8033D /* GroundElevation.swift */; };
 		CE10354F2B45548B00193D1E /* Constants.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D19D37429A36DB200F8033D /* Constants.swift */; };
 		CE1035502B45548B00193D1E /* Constants.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D19D37429A36DB200F8033D /* Constants.swift */; };
 		CE1035512B4554AC00193D1E /* ZmanimTimeNames.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D226EFC29D3B1E500D45E34 /* ZmanimTimeNames.swift */; };
@@ -237,7 +237,7 @@
 		5D19D36C29A3687B00F8033D /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		5D19D36E29A3687B00F8033D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		5D19D37429A36DB200F8033D /* Constants.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Constants.swift; sourceTree = "<group>"; };
-		5D19D37629A36DB200F8033D /* LSGeoLookup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LSGeoLookup.swift; sourceTree = "<group>"; };
+		5D19D37629A36DB200F8033D /* GroundElevation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroundElevation.swift; sourceTree = "<group>"; };
 		5D19D37A29A36DB300F8033D /* LocationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationManager.swift; sourceTree = "<group>"; };
 		5D1CA12D2A021CA100F24323 /* Notifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications.swift; sourceTree = "<group>"; };
 		5D226EFC29D3B1E500D45E34 /* ZmanimTimeNames.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZmanimTimeNames.swift; sourceTree = "<group>"; };
@@ -465,7 +465,7 @@
 				CE57CD092CB39D300042A43F /* SwiftUI */,
 				52119EE02A7F8C5100661D63 /* ViewControllers */,
 				5D0D7DAF29A8AA23003B6E43 /* Models */,
-				5D19D37629A36DB200F8033D /* LSGeoLookup.swift */,
+				5D19D37629A36DB200F8033D /* GroundElevation.swift */,
 				CEB980D92D5F1A68003D96F4 /* WCSessionManager.swift */,
 				5D19D37A29A36DB300F8033D /* LocationManager.swift */,
 				5D19D37429A36DB200F8033D /* Constants.swift */,
@@ -830,7 +830,7 @@
 				CE0CE7D62B4B6ABF00913F40 /* Notifications.swift in Sources */,
 				525950992A9B3AE500872955 /* Rabbi_Ovadiah_Yosef_Calendar_WidgetBundle.swift in Sources */,
 				CEB21E3B2B7B37FE0081C142 /* Rabbi_Ovadiah_Yosef_Calendar_Widget.intentdefinition in Sources */,
-				CE10354D2B45547900193D1E /* LSGeoLookup.swift in Sources */,
+				CE10354D2B45547900193D1E /* GroundElevation.swift in Sources */,
 				CE2C3BD4307CD7F3001C4374 /* ZmanListEntryType.swift in Sources */,
 				CE1035492B4553F600193D1E /* ZmanListEntry.swift in Sources */,
 				CE302EA22F6287BA0030E340 /* SecondTreatment.swift in Sources */,
@@ -867,7 +867,7 @@
 				5D0D7DB129A8AA3B003B6E43 /* ZmanListEntry.swift in Sources */,
 				CEB21E3A2B7B37FE0081C142 /* Rabbi_Ovadiah_Yosef_Calendar_Widget.intentdefinition in Sources */,
 				CE3C5B442DA4F6B7003AD67D /* NisanLimudYomi.swift in Sources */,
-				5D19D37E29A36DB300F8033D /* LSGeoLookup.swift in Sources */,
+				5D19D37E29A36DB300F8033D /* GroundElevation.swift in Sources */,
 				CE97D7C32D4C95FF00C019AA /* ZmanimFactory.swift in Sources */,
 				CE5A7E022F9A000100C0FFEE /* ZmanimDataSettings.swift in Sources */,
 				CE5A7E322F9A000100C0FFEE /* ElevationSetting.swift in Sources */,
@@ -925,7 +925,7 @@
 				CE5A7E242F9A000100C0FFEE /* SyncedZmanim.swift in Sources */,
 				CE5A7E142F9A000100C0FFEE /* ROYZmanim.swift in Sources */,
 				CE2C3BD5307CD7F3001C4374 /* ZmanListEntryType.swift in Sources */,
-				CE10354E2B45547900193D1E /* LSGeoLookup.swift in Sources */,
+				CE10354E2B45547900193D1E /* GroundElevation.swift in Sources */,
 				CE6F525B2DC9E52900D3296A /* HighlightString.swift in Sources */,
 				CE10354A2B4553F600193D1E /* ZmanListEntry.swift in Sources */,
 				65869F8CB2D3FB1768F10C46 /* NextZmanimSnapshot.swift in Sources */,

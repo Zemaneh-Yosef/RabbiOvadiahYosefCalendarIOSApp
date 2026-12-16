@@ -8,6 +8,8 @@
 import SwiftUI
 
 struct SetupElevationView: View {
+    /// The current location's name: its elevation is stored under "elevation" + this.
+    var locationName: String = ""
     @State private var text: String = ""
     @State private var showManualAlert = false
     @State private var showAlert = false
@@ -20,6 +22,10 @@ struct SetupElevationView: View {
     var body: some View {
         ZStack {
             ScrollView {
+                Text(currentElevationText)
+                    .font(.headline)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal)
                 Text(Locale.isHebrewLocale() ? hebrewText : englishText)
                     .font(.body)
                     .multilineTextAlignment(.center)
@@ -123,6 +129,7 @@ struct SetupElevationView: View {
 
         if CharacterSet(charactersIn: text).isSubset(of: acceptableCharacters) && text.range(of: "^[0-9]+(\\.[0-9]+)?$", options: .regularExpression) != nil { // a whole or decimal number of meters, as on Android
             setUseElevation(useElevation)
+            GroundElevation.markSetByUser(UserDefaults.getMyUserDefaults(), locationName) // typed (or Mishor): not looked up again
             NotificationCenter.default.post(name: NSNotification.Name("elevation"), object: text)
             goBackToRootView()
         } else {
@@ -132,8 +139,10 @@ struct SetupElevationView: View {
 
     private func fetchElevationFromSources() {
         isLoading = true
-        LSGeoLookup.groundElevation(latitude: GlobalStruct.geoLocation.latitude, longitude: GlobalStruct.geoLocation.longitude) { ground in
-            guard let ground else { // every source failed (offline): keep the current elevation
+        // the ground height from the ROYZmanim terrain server (else AWS's, temporary), stored for the location
+        GroundElevation.lookUpAndStore(UserDefaults.getMyUserDefaults(), name: locationName,
+                                       latitude: GlobalStruct.geoLocation.latitude, longitude: GlobalStruct.geoLocation.longitude) { ground in
+            guard let ground else { // every source failed (offline), and there was none: keep the current elevation
                 isLoading = false
                 showDownloadFailedAlert = true
                 return
@@ -145,6 +154,28 @@ struct SetupElevationView: View {
         }
     }
     
+    /// The location and the elevation used for it (or Mishor), so the user knows what is set before changing it (as on Android),
+    /// with a note when it is AWS's temporary stand-in.
+    private var currentElevationText: String {
+        let defaults = UserDefaults.getMyUserDefaults()
+        let value = defaults.bool(forKey: "useElevation")
+            ? String(defaults.double(forKey: "elevation" + locationName)) + " " + "meters".localized()
+            : "Mishor (Sea Level)".localized()
+        return locationName + "\n" + "Elevation:".localized() + " " + value + temporaryElevationNote(defaults)
+    }
+
+    /// For AWS's stand-in: that it is temporary, and when the ROYZmanim terrain server expected its own height to be ready (it
+    /// replaces the stand-in then, and the times move with it). Empty for any other elevation.
+    private func temporaryElevationNote(_ defaults: UserDefaults) -> String {
+        guard defaults.bool(forKey: "useElevation"), GroundElevation.hasTemporaryElevation(defaults, locationName) else { return "" }
+        let left = (GroundElevation.serverReadyAt(defaults, locationName)?.timeIntervalSinceNow ?? 0)
+        if left <= 0 {
+            return "\n" + "(temporary, from the AWS Terrain Tiles: the height from the ROYZmanim terrain server replaces it once it is ready)".localized()
+        }
+        let minutes = max(1, Int((left / 60).rounded()))
+        return "\n" + String.localizedStringWithFormat(NSLocalizedString("(temporary, from the AWS Terrain Tiles: the ROYZmanim terrain server is preparing this area, ready in about %lld minutes)", comment: ""), minutes)
+    }
+
     private func setUseElevation(_ useElevation: Bool) {
         UserDefaults.getMyUserDefaults().setUseElevationByUser(useElevation) // chosen here by the user
         GlobalStruct.useElevation = useElevation

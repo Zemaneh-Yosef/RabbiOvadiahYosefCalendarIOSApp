@@ -163,6 +163,40 @@ final class TerrainTilesTests: XCTestCase {
         XCTAssertEqual(t.asked, ["\(server)/v1/terrain-tiles/14/9795/6665.png?v=abc_def"])
     }
 
+    // MARK: The ground height and where it came from (Android c0a05ef)
+
+    func testGroundFromTheServerIsMarkedSo() async throws {
+        let t = FakeTransport { url in url.contains("/v1/terrain-tiles/") ? Self.ok(754.5) : Self.ok(1) }
+        let g = await tiles(t).ground(lat: 31.778, lon: 35.235)
+        XCTAssertEqual(g, TerrainTiles.Ground(metres: 754.5, fromServer: true))
+        XCTAssertEqual(t.count("amazonaws"), 0)
+    }
+
+    func testGroundWhileTheServerIsComputingIsAwsWithItsEstimate() async throws {
+        let t = FakeTransport { url in
+            url.contains("/v1/terrain-tiles/")
+                ? HTTPResponse(status: 503, body: Data(#"{"error":"computing","computing":true,"etaS":240,"retryAfterS":30}"#.utf8))
+                : Self.ok(-3)
+        }
+        let g = await tiles(t).ground(lat: 31.778, lon: 35.235)
+        XCTAssertEqual(g, TerrainTiles.Ground(metres: 0, fromServer: false, serverEtaS: 240, retryAfterS: 30), "AWS's sea bed at 0")
+        XCTAssertEqual(t.count("/v1/terrain-tiles/"), 1)
+        XCTAssertEqual(t.count("amazonaws"), 1)
+    }
+
+    func testGroundWithTheServerUnreachableIsAwsWithoutAnEstimate() async throws {
+        let t = FakeTransport { url in
+            if url.contains("/v1/terrain-tiles/") { throw DataError.offline }
+            return Self.ok(321)
+        }
+        let g = await tiles(t).ground(lat: 31.778, lon: 35.235)
+        XCTAssertEqual(g, TerrainTiles.Ground(metres: 321, fromServer: false))
+        // neither answers (a place with no tile on disk): nil, so nothing is stored
+        let none = FakeTransport { _ in throw DataError.offline }
+        let nothing = await tiles(none).ground(lat: 40.7, lon: -74.0)
+        XCTAssertNil(nothing)
+    }
+
     // MARK: A Terrarium PNG of one height (RGB, stored deflate blocks)
 
     static func terrariumPNG(_ m: Double) -> Data {

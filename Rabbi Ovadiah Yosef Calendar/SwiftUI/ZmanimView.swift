@@ -937,13 +937,15 @@ struct ZmanimView: View {
                 return
             }
         }
-        if self.defaults.object(forKey: "elevation" + self.locationName) != nil {//if we have been here before, use the elevation saved for this location
+        if GroundElevation.hasUsableElevation(defaults, locationName) {//if we have been here before, use the elevation saved for this location
             if self.defaults.bool(forKey: "useElevation") {
                 self.elevation = self.defaults.double(forKey: "elevation" + self.locationName)
+                // an AWS stand-in: asked of the server again in the background (didChange then recomputes)
+                GroundElevation.refreshTemporary(defaults, name: locationName, latitude: lat, longitude: long)
             } else {
                 self.elevation = 0
             }
-        } else {//we have never been here before, get the elevation from online
+        } else {//never set, or stored before it came from the refraction server: get the elevation from online
             if self.defaults.bool(forKey: "useElevation") {
                 self.getElevationFromOnline()
             } else {
@@ -953,11 +955,10 @@ struct ZmanimView: View {
     }
     
     func getElevationFromOnline() {
-        LSGeoLookup.groundElevation(latitude: lat, longitude: long) { ground in
-            // every source failed (offline): keep the current elevation and save nothing, so the next time tries again
+        GroundElevation.lookUpAndStore(defaults, name: locationName, latitude: lat, longitude: long) { ground in
+            // every source failed (offline): keep the current elevation; nothing new was saved, so the next time tries again
             guard let ground else { return }
             self.elevation = ground
-            self.defaults.set(ground, forKey: "elevation" + self.locationName)
             self.recreateZmanimCalendar()
             self.jewishCalendar = JewishCalendar(workingDate: Date(), timezone: self.timezone, inIsrael: self.defaults.bool(forKey: "inIsrael"), useModernHolidays: true)
             self.syncCalendarDates()
@@ -2827,6 +2828,16 @@ struct ZmanimView: View {
             setNextUpcomingZman()
             updateZmanimList()
         }
+        .onReceive(NotificationCenter.default.publisher(for: GroundElevation.didChange)) { notification in
+            // the server's height replaced AWS's stand-in after the times were shown: they move with it, here, on the Netz
+            // countdown, the widgets, the notifications and the watch
+            guard notification.object as? String == locationName, defaults.bool(forKey: "useElevation") else { return }
+            elevation = defaults.double(forKey: "elevation" + locationName)
+            ROYZmanim.dataSettingsChanged()
+            WidgetCenter.shared.reloadAllTimelines()
+            NotificationManager.instance.initializeLocationObjectsAndSetNotifications()
+            sessionManager.sendSettings(locationName: locationName)
+        }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("elevation"))) { notification in
             if let value = notification.object as? String,
                let doubleValue = Double(value) {
@@ -2967,7 +2978,7 @@ struct ZmanimView: View {
                         .navigationBarBackButtonHidden(!defaults.bool(forKey: "isSetup"))
                         .applyToolbarHidden()
                 case .setupElevation:
-                    SetupElevationView().applyToolbarHidden()
+                    SetupElevationView(locationName: locationName).applyToolbarHidden()
                 case .searchForPlace:
                     GetUserLocationView().applyToolbarHidden()
                 case .settings:
