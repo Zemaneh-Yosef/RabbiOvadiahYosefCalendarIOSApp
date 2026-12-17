@@ -63,6 +63,9 @@ public final class TerrainTiles: PanoramaTileSource, @unchecked Sendable {
     private var serverFails = 0
     private var imageryFails = 0
     private var substituted = false
+    /// The last 503 "computing" the server answered for a height tile: its etaS and retryAfterS (nil: none).
+    private var serverEtaS: Int? = nil
+    private var serverRetryAfterS: Int? = nil
     private var trimmed = false
     private var pruned = false
 
@@ -124,7 +127,8 @@ public final class TerrainTiles: PanoramaTileSource, @unchecked Sendable {
     /// 256 x 256 heights (packed, rows north to south): the server's tile of this terrain version (cached, else downloaded);
     /// a tile the server will never have (a 404 without "pending", remembered for a week) or a zoom it doesn't serve comes
     /// from AWS. A "pending" 404, or the server slow or unreachable, uses AWS's for this render only and marks it incomplete.
-    public func heights(_ k: TileKey) async -> [UInt16]? {
+    /// `serverOnly`: never AWS (nil instead), so the caller knows the height is not the server's (`ground`).
+    public func heights(_ k: TileKey, serverOnly: Bool = false) async -> [UInt16]? {
         pruneOldVersions()
         if Self.serverZooms.contains(k.z) {
             let png = file(demServerDir, k, "png")
@@ -134,6 +138,7 @@ public final class TerrainTiles: PanoramaTileSource, @unchecked Sendable {
             if !never && locked({ serverFails }) < Self.maxFails {
                 let v = terrainKey.map { "?v=\($0)" } ?? ""
                 let r = await get("\(server)/v1/terrain-tiles/\(k.z)/\(k.x)/\(k.y).png\(v)", Self.serverTimeoutS, counting: \.serverFails)
+                if r.computing { locked { serverEtaS = r.etaS; serverRetryAfterS = r.retryAfterS } }
                 if let body = r.body, let t = Self.decodeDem(body, clampSea: false) {
                     write(png, body)
                     remember(png, t)
@@ -144,6 +149,11 @@ public final class TerrainTiles: PanoramaTileSource, @unchecked Sendable {
                 locked { substituted = true }
             }
         }
+        return serverOnly ? nil : await awsHeights(k)
+    }
+
+    /// The AWS Terrain Tiles' tile (cached, else downloaded), the sea bed flattened to 0.
+    private func awsHeights(_ k: TileKey) async -> [UInt16]? {
         let aws = file("dem-aws", k, "png")
         if let t = recalled(aws) ?? readDem(aws, clampSea: true) { return t }
         let r = await get("\(Self.awsTerrarium)/\(k.z)/\(k.x)/\(k.y).png", Self.awsTimeoutS, counting: nil)
@@ -169,17 +179,42 @@ public final class TerrainTiles: PanoramaTileSource, @unchecked Sendable {
         return remember(f, TileMath.packColours(px))
     }
 
-    /// The ground height (m above sea level) at a point from the zoom-14 tile under it (the eye's height when the horizon
-    /// set gives none).
-    public func groundHeight(lat: Double, lon: Double) async -> Double? {
+    /// A ground height (m above sea level) and whether it came from the refraction server (else AWS, a stand-in). With AWS's,
+    /// when the server was making the tile: about how long it said that takes (`serverEtaS`) and when to ask again
+    /// (`retryAfterS`), in seconds.
+    public struct Ground: Sendable, Equatable {
+        public var metres: Double
+        public var fromServer: Bool
+        public var serverEtaS: Int? = nil
+        public var retryAfterS: Int? = nil
+        public init(metres: Double, fromServer: Bool, serverEtaS: Int? = nil, retryAfterS: Int? = nil) {
+            self.metres = metres; self.fromServer = fromServer; self.serverEtaS = serverEtaS; self.retryAfterS = retryAfterS
+        }
+    }
+
+    /// `ground`'s height alone (server, else AWS): the eye's height when the horizon set gives none.
+    public func groundHeight(lat: Double, lon: Double) async -> Double? { await ground(lat: lat, lon: lon)?.metres }
+
+    /// The ground height at a point from the refraction server's terrain tiles (the heights its horizons, and so the sunrise
+    /// and sunset base levels, are computed from), the zoom-14 tile under it. When the server has no tile or can't be reached,
+    /// the AWS Terrain Tiles stand in (`fromServer` false, the sea at 0): a value a few metres off beats none (sea level), but
+    /// it should be asked of the server again later. nil when neither answers (Android c0a05ef).
+    public func ground(lat: Double, lon: Double) async -> Ground? {
         let p = TileMath.pixel(lat: lat, lon: lon, zoom: 14)
-        guard let t = await heights(p.key) else { return nil }
-        return Double(TileMath.unpackHeight(t[p.index]))
+        if let t = await heights(p.key, serverOnly: true) { return Ground(metres: Double(TileMath.unpackHeight(t[p.index])), fromServer: true) }
+        guard let t = await awsHeights(p.key) else { return nil }
+        let (eta, retry) = locked { (serverEtaS, serverRetryAfterS) }
+        return Ground(metres: Double(TileMath.unpackHeight(t[p.index])), fromServer: false, serverEtaS: eta, retryAfterS: retry)
     }
 
     // MARK: Plumbing
 
-    struct Answer { var body: Data?; var status: Int; var pending = false }
+    struct Answer {
+        var body: Data?; var status: Int; var pending = false
+        var etaS: Int? = nil, retryAfterS: Int? = nil
+        /// A 503 "computing": the server is making the tile now (its terrain fetched or built), ready in about `etaS`.
+        var computing: Bool { retryAfterS != nil }
+    }
 
     /// A download: its body on a 200, its status (0 when none came), and an error answer's "pending" (will be there later).
     /// `counting`: the host's consecutive failures to answer, reset by any answer, so a dead host is skipped quickly.
@@ -188,8 +223,13 @@ public final class TerrainTiles: PanoramaTileSource, @unchecked Sendable {
             let r = try await transport.get(url, headers: ["User-Agent": userAgent], timeout: timeout)
             if let c = counting { locked { self[keyPath: c] = 0 } }
             if r.status == 200 { return Answer(body: r.body, status: 200) }
-            let pending = (try? r.json())?["pending"]?.truthy ?? false
-            return Answer(body: nil, status: r.status, pending: pending)
+            let body = try? r.json()
+            if r.status == 503, body?["computing"]?.truthy == true {
+                let eta = body?["etaS"]?.number.map { Int($0) }.flatMap { $0 > 0 ? $0 : nil }
+                let retry = body?["retryAfterS"]?.number.map { Int($0) }.flatMap { $0 > 0 ? $0 : nil } ?? 15
+                return Answer(body: nil, status: r.status, etaS: eta, retryAfterS: retry)
+            }
+            return Answer(body: nil, status: r.status, pending: body?["pending"]?.truthy ?? false)
         } catch {
             if let c = counting { locked { self[keyPath: c] += 1 } }
             return Answer(body: nil, status: 0)

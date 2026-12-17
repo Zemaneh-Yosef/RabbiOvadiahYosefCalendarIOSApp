@@ -211,6 +211,7 @@ struct GetiOS17PlusUserLocationView: View {
         defaults.setValue(lat, forKey: "advancedLat")
         defaults.setValue(long, forKey: "advancedLong")
         defaults.setValue(elevation, forKey: "elevation".appending(locationName))
+        if elevation != nil { GroundElevation.markSetByUser(defaults, locationName) } // typed: not looked up again
         defaults.setValue(timezone.identifier, forKey: "advancedTimezone")
         position = .item(MKMapItem(placemark: .init(coordinate: .init(latitude: lat, longitude: long))))
     }
@@ -659,6 +660,7 @@ struct GetiOS16MinusUserLocationView: View {
         defaults.setValue(lat, forKey: "advancedLat")
         defaults.setValue(long, forKey: "advancedLong")
         defaults.setValue(elevation, forKey: "elevation".appending(locationName))
+        if elevation != nil { GroundElevation.markSetByUser(defaults, locationName) } // typed: not looked up again
         defaults.setValue(timezone.identifier, forKey: "advancedTimezone")
         region = .init(center: .init(latitude: lat, longitude: long), span: MKCoordinateSpan(latitudeDelta: 0.005, longitudeDelta: 0.005))
     }

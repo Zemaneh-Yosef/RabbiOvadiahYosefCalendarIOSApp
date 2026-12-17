@@ -122,6 +122,62 @@
         }
       }
     },
+    "(temporary, from the AWS Terrain Tiles: the height from the ROYZmanim terrain server replaces it once it is ready)" : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "(זמני, מ-AWS Terrain Tiles: הגובה משרת הטופוגרפיה של זמני יוסף יחליף אותו כשיהיה מוכן)"
+          }
+        }
+      }
+    },
+    "(temporary, from the AWS Terrain Tiles: the ROYZmanim terrain server is preparing this area, ready in about %lld minutes)" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "(temporary, from the AWS Terrain Tiles: the ROYZmanim terrain server is preparing this area, ready in about %lld minute)"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "(temporary, from the AWS Terrain Tiles: the ROYZmanim terrain server is preparing this area, ready in about %lld minutes)"
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "(זמני, מ-AWS Terrain Tiles: שרת הטופוגרפיה של זמני יוסף מכין את האזור, מוכן בעוד כדקה)"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "(זמני, מ-AWS Terrain Tiles: שרת הטופוגרפיה של זמני יוסף מכין את האזור, מוכן בעוד כ-%lld דקות)"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "(זמני, מ-AWS Terrain Tiles: שרת הטופוגרפיה של זמני יוסף מכין את האזור, מוכן בעוד כ-%lld דקות)"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "--:--:--" : {
       "shouldTranslate" : false
     },
@@ -329,6 +385,16 @@
         }
       }
     },
+    "Elevation:" : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "גובה:"
+          }
+        }
+      }
+    },
     "Eye above the vantage point" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -401,6 +467,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "אם המצפן נראה לא מדויק, או שמופיעה הודעה שדיוק החיישן נמוך, הזיזו את הטלפון כמה פעמים בתנועה של הספרה 8 כדי לכייל אותו."
+          }
+        }
+      }
+    },
+    "If you want the ground height from the ROYZmanim terrain server (the same terrain the visible sunrise uses), press this button:" : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אם אתה רוצה לקבל את גובה הקרקע משרת הטופוגרפיה של זמני יוסף (אותה טופוגרפיה שהנץ הנראה מחושב עליה), לחץ על הכפתור הזה:"
           }
         }
       }
@@ -499,6 +575,16 @@
         }
       }
     },
+    "Mishor (Sea Level)" : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מישור (גובה פני הים)"
+          }
+        }
+      }
+    },
     "Next" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -583,6 +669,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "הרכס בתמונה"
+          }
+        }
+      }
+    },
+    "ROYZmanim terrain" : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "טופוגרפיית זמני יוסף"
           }
         }
       }
@@ -2392,16 +2488,6 @@
         }
       }
     },
-    "Get From Online" : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "קבל מהאינטרנט"
-          }
-        }
-      }
-    },
     "Get Started" : {
       "localizations" : {
         "he" : {
@@ -3628,17 +3714,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "חיפוש מקומות (Nominatim) וגבולות (תמצית Geofabrik)"
-          }
-        }
-      }
-    },
-    "Place search and elevation" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "חיפוש מקומות וגובה"
           }
         }
       }

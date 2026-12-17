@@ -860,13 +860,15 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
             }
         }
         let elevationKey = "elevation" + self.locationName
-        if self.defaults.object(forKey: elevationKey) != nil {//if we have been here before, use the elevation saved for this location
+        if GroundElevation.hasUsableElevation(defaults, locationName) {//if we have been here before, use the elevation saved for this location
             if self.defaults.bool(forKey: "useElevation") {
                 self.elevation = self.defaults.double(forKey: elevationKey)
+                // an AWS stand-in: asked of the server again in the background
+                GroundElevation.refreshTemporary(defaults, name: locationName, latitude: lat, longitude: long)
             } else {
                 self.elevation = 0
             }
-        } else {//we have never been here before, get the elevation from online
+        } else {//never set, or stored before it came from the refraction server: get the elevation from online
             if self.defaults.bool(forKey: "useElevation") {
                 self.elevation = 0 // not the previous location's elevation; the notifications are set once the lookup finishes
                 if !currentRun.onlyForElevation {
@@ -897,14 +899,11 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
         }
     }
     
-    /// Looks the elevation up and saves it under elevationKey, then calls completion on the work queue, also when the lookup failed.
-    /// The run that continues with it (from the saved device location, without another GPS fix) never looks up again, so a lookup can't repeat forever.
+    /// Looks the elevation up and saves it for the location (GroundElevation), then calls completion on the work queue, also when
+    /// the lookup failed (nothing is saved then, so the next time tries again instead of storing 0 forever). The run that
+    /// continues with it (from the saved device location, without another GPS fix) never looks up again, so a lookup can't repeat forever.
     func getElevationFromOnline(saveAs elevationKey: String, completion: @escaping () -> Void) {
-        LSGeoLookup.groundElevation(latitude: lat, longitude: long, queue: workQueue) { [self] ground in
-            // every source failed (offline): save nothing, so the next time tries again instead of storing 0 forever
-            if let ground {
-                defaults.set(ground, forKey: elevationKey)
-            }
+        GroundElevation.lookUpAndStore(defaults, name: locationName, latitude: lat, longitude: long, queue: workQueue) { _ in
             completion()
         }
     }
