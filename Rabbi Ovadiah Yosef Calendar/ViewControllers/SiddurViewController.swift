@@ -42,6 +42,10 @@ class SiddurViewController: UIViewController, UITableViewDataSource, UITableView
     private var textSize = SiddurTextStyle.defaultTextSize
     private var scrollsToTehilim = true
 
+    /// The card that shows, the first time the siddur opens, that pinching changes the text size (as Android's "siddurPinchHintShown")
+    private static let pinchHintShownKey = "siddurPinchHintShown"
+    private var pinchHint: SiddurPinchHintView?
+
     /// The rows' text laid out ahead of time, in the background, so a row that comes on screen only shows its layout
     private let layouts = SiddurLayoutCache()
     private let layoutQueue = DispatchQueue(label: "siddur.layouts", qos: .utility)
@@ -349,6 +353,7 @@ class SiddurViewController: UIViewController, UITableViewDataSource, UITableView
         case .began:
             // two fingers change the size, they don't scroll too
             tableView.panGestureRecognizer.isEnabled = false
+            hidePinchHint()
         case .changed:
             resize(to: textSize * gesture.scale, focalY: gesture.location(in: tableView).y - tableView.contentOffset.y)
             gesture.scale = 1
@@ -430,6 +435,37 @@ class SiddurViewController: UIViewController, UITableViewDataSource, UITableView
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         becomeFirstResponder()
+        showPinchHintTheFirstTime()
+    }
+
+    // MARK: The pinch hint
+
+    /// The first time a prayer opens: a card in the middle with two fingertips spreading apart and together, over a line saying what
+    /// pinching does. It fades after 5 seconds, or when the user pinches or taps it.
+    private func showPinchHintTheFirstTime() {
+        guard pinchHint == nil, !defaults.bool(forKey: SiddurViewController.pinchHintShownKey) else { return }
+        defaults.set(true, forKey: SiddurViewController.pinchHintShownKey)
+        let hint = SiddurPinchHintView()
+        hint.translatesAutoresizingMaskIntoConstraints = false
+        hint.alpha = 0
+        hint.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(hidePinchHint)))
+        view.addSubview(hint)
+        NSLayoutConstraint.activate([
+            hint.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
+            hint.centerYAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerYAnchor),
+            hint.widthAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.widthAnchor, constant: -64),
+            hint.widthAnchor.constraint(lessThanOrEqualToConstant: 360),
+        ])
+        pinchHint = hint
+        UIView.animate(withDuration: 0.25) { hint.alpha = 1 }
+        hint.startAnimating()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.hidePinchHint() }
+    }
+
+    @objc private func hidePinchHint() {
+        guard let hint = pinchHint else { return }
+        pinchHint = nil
+        UIView.animate(withDuration: 0.25, animations: { hint.alpha = 0 }, completion: { _ in hint.removeFromSuperview() })
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -449,6 +485,119 @@ class SiddurViewController: UIViewController, UITableViewDataSource, UITableView
     func tapFunctionSefaria() {
         if let url = URL(string: "https://www.sefaria.org/Siddur_Edot_HaMizrach?tab=contents") {
             UIApplication.shared.open(url)
+        }
+    }
+}
+
+/// Two fingertips spreading apart and coming back together along a diagonal, over a line saying what pinching does (Android's
+/// PinchHint): a 140-point drawing in the tint colour on a rounded card.
+private final class SiddurPinchHintView: UIView {
+    private let drawing = UIView()
+    private let track = CAShapeLayer()
+    private let fingertips = [CAShapeLayer(), CAShapeLayer()]
+    private let halos = [CAShapeLayer(), CAShapeLayer()]
+    private let label = UILabel()
+    private let size: CGFloat = 140
+    private let near: CGFloat = 18
+    private let far: CGFloat = 52
+    private let along = CGPoint(x: 0.7071, y: -0.7071)// the diagonal a thumb and finger pinch along
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .secondarySystemBackground
+        layer.cornerRadius = 28
+        isAccessibilityElement = true
+        accessibilityTraits = .button
+        label.text = "Pinch with two fingers to make the text bigger or smaller".localized()
+        accessibilityLabel = label.text
+        label.font = .preferredFont(forTextStyle: .body)
+        label.adjustsFontForContentSizeCategory = true
+        label.textColor = .label
+        label.textAlignment = .center
+        label.numberOfLines = 0
+        let stack = UIStackView(arrangedSubviews: [drawing, label])
+        stack.axis = .vertical
+        stack.alignment = .center
+        stack.spacing = 12
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+        NSLayoutConstraint.activate([
+            drawing.widthAnchor.constraint(equalToConstant: size),
+            drawing.heightAnchor.constraint(equalToConstant: size),
+            stack.topAnchor.constraint(equalTo: topAnchor, constant: 24),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -24),
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 28),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -28),
+        ])
+        let center = CGPoint(x: size / 2, y: size / 2)
+        let line = UIBezierPath()
+        line.move(to: point(center, -far))
+        line.addLine(to: point(center, far))
+        track.path = line.cgPath
+        track.lineWidth = 3
+        drawing.layer.addSublayer(track)
+        for (halo, tip) in zip(halos, fingertips) {
+            halo.path = UIBezierPath(ovalIn: CGRect(x: -13 * 1.7, y: -13 * 1.7, width: 26 * 1.7, height: 26 * 1.7)).cgPath
+            tip.path = UIBezierPath(ovalIn: CGRect(x: -13, y: -13, width: 26, height: 26)).cgPath
+            drawing.layer.addSublayer(halo)
+            drawing.layer.addSublayer(tip)
+        }
+        updateColors()
+        placeFingertips(distance: near)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    private func point(_ center: CGPoint, _ distance: CGFloat) -> CGPoint {
+        CGPoint(x: center.x + along.x * distance, y: center.y + along.y * distance)
+    }
+
+    private func placeFingertips(distance: CGFloat) {
+        let center = CGPoint(x: size / 2, y: size / 2)
+        for (i, side) in [CGFloat(1), -1].enumerated() {
+            halos[i].position = point(center, distance * side)
+            fingertips[i].position = point(center, distance * side)
+        }
+    }
+
+    private func updateColors() {
+        let finger = tintColor.resolvedColor(with: traitCollection)
+        track.strokeColor = finger.withAlphaComponent(0.2).cgColor
+        for (halo, tip) in zip(halos, fingertips) {
+            halo.fillColor = finger.withAlphaComponent(0.25).cgColor
+            tip.fillColor = finger.cgColor
+        }
+    }
+
+    override func tintColorDidChange() {
+        super.tintColorDidChange()
+        updateColors()
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        updateColors()
+    }
+
+    /// Apart in 0.9 s after a 0.15 s pause, then back together, over and over (Android: tween(900, delay 150), reversed)
+    func startAnimating() {
+        let center = CGPoint(x: size / 2, y: size / 2)
+        for (i, side) in [CGFloat(1), -1].enumerated() {
+            for layer in [halos[i], fingertips[i]] {
+                let move = CABasicAnimation(keyPath: "position")
+                move.fromValue = NSValue(cgPoint: point(center, near * side))
+                move.toValue = NSValue(cgPoint: point(center, far * side))
+                move.duration = 0.9
+                move.beginTime = 0.15
+                move.timingFunction = CAMediaTimingFunction(controlPoints: 0.4, 0, 0.2, 1)// FastOutSlowIn
+                move.fillMode = .both
+                let cycle = CAAnimationGroup()
+                cycle.animations = [move]
+                cycle.duration = 1.05
+                cycle.autoreverses = true
+                cycle.repeatCount = .infinity
+                layer.add(cycle, forKey: "pinch")
+            }
         }
     }
 }

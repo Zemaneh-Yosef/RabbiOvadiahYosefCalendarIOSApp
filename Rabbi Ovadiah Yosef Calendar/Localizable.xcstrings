@@ -618,6 +618,16 @@
         }
       }
     },
+    "Pinch with two fingers to make the text bigger or smaller" : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הרחיבו או כווצו בשתי אצבעות כדי להגדיל או להקטין את הטקסט"
+          }
+        }
+      }
+    },
     "Readouts" : {
       "extractionState" : "manual",
       "localizations" : {
