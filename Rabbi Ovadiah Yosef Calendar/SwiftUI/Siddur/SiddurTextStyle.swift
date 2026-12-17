@@ -47,13 +47,58 @@ enum SiddurTextStyle {
 
     /// Right to left if the text's first strong character is.
     static func isRtl(_ text: String) -> Bool {
+        firstStrongIsRtl(text) ?? false
+    }
+
+    /// Whether the first strong character of [text] is right-to-left, nil if it has none: Android's FIRSTSTRONG, where the
+    /// direction marks count (U+200F and the right-to-left embedding and override are right-to-left, U+200E and the left-to-right
+    /// ones left-to-right), so "\u{200F}The leader says" reads right to left.
+    static func firstStrongIsRtl(_ text: String) -> Bool? {
         for scalar in text.unicodeScalars {
             switch scalar.value {
+            case 0x200F, 0x202B, 0x202E: return true
+            case 0x200E, 0x202A, 0x202D: return false
             case 0x0590...0x08FF, 0xFB1D...0xFDFF, 0xFE70...0xFEFF: return true// Hebrew, Arabic, and their presentation forms
             default: if scalar.properties.isAlphabetic { return false }
             }
         }
-        return false
+        return nil
+    }
+
+    /// The direction a direction mark at the start of [paragraph] (after any spaces) gives it, nil if it starts with none
+    static func markedIsRtl(_ paragraph: String) -> Bool? {
+        for scalar in paragraph.unicodeScalars {
+            switch scalar.value {
+            case 0x200F, 0x202B, 0x202E: return true
+            case 0x200E, 0x202A, 0x202D: return false
+            case 0x20, 0x09, 0x0A, 0x0D, 0x2028, 0x2029: continue
+            default: return nil
+            }
+        }
+        return nil
+    }
+
+    /**
+     * A paragraph of [text] that starts with a direction mark in that direction, as Android lays it out: "\u{200F}The leader says"
+     * in Birkat Hamazon goes to the right like the Hebrew around it. Every other paragraph keeps the row's direction (Android
+     * would set each by its own first letter, which would move the English lines of a Hebrew row that have no mark to the left).
+     */
+    static func directParagraphs(_ text: NSMutableAttributedString) {
+        let string = text.string as NSString
+        var location = 0
+        while location < string.length {
+            let range = string.paragraphRange(for: NSRange(location: location, length: 0))
+            if let rtl = markedIsRtl(string.substring(with: range)),
+               let style = text.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle {
+                let direction: NSWritingDirection = rtl ? .rightToLeft : .leftToRight
+                if style.baseWritingDirection != direction {
+                    let directed = style.mutableCopy() as! NSMutableParagraphStyle
+                    directed.baseWritingDirection = direction
+                    text.addAttribute(.paragraphStyle, value: directed, range: range)
+                }
+            }
+            location = NSMaxRange(range)
+        }
     }
 
     /// The space above and below a row: it grows with the text, 16 at the default size (Android: textSize * 2 / 3). Sideways it stays 16.
@@ -84,7 +129,9 @@ enum SiddurTextStyle {
         paragraph.baseWritingDirection = isRtl ? .rightToLeft : .leftToRight
         // the line with a paragraph's big first words grows to fit them, and no line is squeezed below 1.2 times the size
         paragraph.minimumLineHeight = (font.pointSize * 1.2).rounded()
-        return (resolve(content, font: font, color: color, paragraph: paragraph), isRtl)
+        let resolved = NSMutableAttributedString(attributedString: resolve(content, font: font, color: color, paragraph: paragraph))
+        directParagraphs(resolved)
+        return (resolved, isRtl)
     }
 
     /// The row's font, color and paragraph style on [content], with its smaller and bold parts in that font.
