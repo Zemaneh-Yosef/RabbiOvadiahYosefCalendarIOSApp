@@ -52,17 +52,19 @@ enum ROYZmanim {
         return provider
     }()
 
-    /// The place the zmanim screen shows (set by it), for `ElevationSetting.isBaseLevelAvailable`. nil in the widget and the watch.
+    /// The place the zmanim screen shows (set by it), for the refresh schedule. nil in the widget and the watch.
     static var currentGeoLocation: GeoLocation?
 
     /// The calendar's settings from the app's keys: in Israel (default: the stored setting), the user's own elevation choice
-    /// (nil = never chose: the calendar decides by the base level and Israel), and the three data switches.
+    /// (nil = never chose: on unless the refraction server can't be reached, then in Israel only), the weather and haze
+    /// switches, and the terrain, which follows the elevation setting (Android 66a82ca: one switch for both).
     static func settings(defaults: UserDefaults, inIsrael: Bool? = nil) -> ROYZmanimSettings {
-        let choice = defaults.useElevationUserChoice
-        return ROYZmanimSettings(elevationChoice: choice.map { $0 ? .userOn : .userOff } ?? .unset,
-                                 inIsrael: inIsrael ?? defaults.bool(forKey: "inIsrael"),
+        let choice: ElevationChoice = defaults.useElevationUserChoice.map { $0 ? .userOn : .userOff } ?? .unset
+        let israel = inIsrael ?? defaults.bool(forKey: "inIsrael")
+        return ROYZmanimSettings(elevationChoice: choice,
+                                 inIsrael: israel,
                                  weather: defaults.useRefractionData,
-                                 terrain: defaults.useTerrainData,
+                                 terrain: choice.resolved(inIsrael: israel),
                                  haze: defaults.useHazeTzet,
                                  humidity: defaults.useHumidity)
     }

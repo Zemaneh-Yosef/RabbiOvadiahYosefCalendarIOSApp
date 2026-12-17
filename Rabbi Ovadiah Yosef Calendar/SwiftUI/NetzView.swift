@@ -285,7 +285,7 @@ final class NetzViewModel: ObservableObject {
     /// sunrise, the data, the terrain switch or the screen changes.
     private func updatePicture() {
         if let context = context, let target = phase?.day.sunrise { updateSkyAir(context: context, target: target) }
-        guard defaults.useTerrainData, let context = context, let target = phase?.day.sunrise, let skyAir = skyAir,
+        guard defaults.bool(forKey: ElevationSetting.effectiveKey), let context = context, let target = phase?.day.sunrise, let skyAir = skyAir,
               pixelSize.width >= 1, pixelSize.height >= 1 else {
             if picture != nil || renderTask != nil { picture = nil; renderTask?.cancel(); renderTask = nil; pictureKey = nil }
             return

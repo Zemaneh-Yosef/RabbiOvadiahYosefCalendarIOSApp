@@ -9,17 +9,40 @@ public enum ElevationChoice: String, Codable, Sendable, Hashable {
     case userOn
     /// The user turned elevation off: sea-level times and no base level, also in Israel.
     case userOff
-    /// No choice made: on where the place has a base level, else on in Israel and off outside it.
+    /// No choice made: on, unless the refraction server can't be reached; then on in Israel and off outside it.
     case unset
 
-    /// The elevation setting in effect: the user's choice when they made one; else on with a base level, else on only in
-    /// Israel. The one place this rule lives (the calendars and the app's stored setting use it).
-    public func resolved(baseLevelAvailable: Bool, inIsrael: Bool) -> Bool {
+    /// The elevation setting in effect (the ground elevation and the terrain horizon together, Android 66a82ca): the user's
+    /// choice when they made one; else on, unless the refraction server can't be reached, then on only in Israel. The one
+    /// place this rule lives (the calendars and the app's stored setting use it).
+    public func resolved(serverReachable: Bool = ServerReachability.isReachable, inIsrael: Bool) -> Bool {
         switch self {
         case .userOn: return true
         case .userOff: return false
-        case .unset: return baseLevelAvailable || inIsrael
+        case .unset: return serverReachable || inIsrael
         }
+    }
+}
+
+/// Whether the refraction server can be reached, as the last request to it found (Android's ElevationSetting
+/// reportServerReachable): assumed so each time the app starts, until a request to it fails to get an answer. The elevation
+/// setting's default follows it.
+public enum ServerReachability {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var unreachable = false
+
+    /// Posted (on the thread that found out) when the server becomes reachable or unreachable.
+    public static let didChange = Notification.Name("ROYZmanimServerReachabilityDidChange")
+
+    public static var isReachable: Bool { lock.lock(); defer { lock.unlock() }; return !unreachable }
+
+    /// Whether the server answered (true) or could not be reached (false) on the last request to it.
+    public static func report(_ reachable: Bool) {
+        lock.lock()
+        let changed = unreachable == reachable
+        unreachable = !reachable
+        lock.unlock()
+        if changed { NotificationCenter.default.post(name: didChange, object: nil) }
     }
 }
 
