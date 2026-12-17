@@ -13,7 +13,7 @@ struct NextZmanimSnapshot: Codable {
     struct Zman: Codable, Hashable {
         /// The name as the app shows it (its language and spelling settings).
         let title: String
-        /// The time as the app shows it (seconds, 12/24 hours).
+        /// The time as the app shows it (12/24 hours), but never with seconds: complications have no room for them.
         let time: String
         let at: Date
     }

@@ -53,6 +53,10 @@ class JerusalemDirectionViewController: UIViewController, CLLocationManagerDeleg
     let userAnnotation = MKPointAnnotation()
     var polyline: MKPolyline?
     public static var hideQuitButton: Bool = false
+    /// Says which way to turn, and turns green when facing the Kodesh HaKodashim (as Android's bar under the map).
+    let instructionBar = UIView()
+    let instructionLabel = UILabel()
+    let facingFeedback = UINotificationFeedbackGenerator()
     
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -102,11 +106,47 @@ class JerusalemDirectionViewController: UIViewController, CLLocationManagerDeleg
         let jerusalemAnnotation = MKPointAnnotation()
         jerusalemAnnotation.coordinate = jerusalemCoordinate
         jerusalemAnnotation.title = "Jerusalem".localized()
-        jerusalemAnnotation.subtitle = "Holy of Holies".localized()
+        jerusalemAnnotation.subtitle = "Kodesh HaKodashim".localized()
         map.addAnnotation(jerusalemAnnotation)
         
         showLine(from: centerCoordinate)
         map.addAnnotation(userAnnotation)
+        addInstructionBar()
+    }
+    
+    private func addInstructionBar() {
+        instructionLabel.font = .preferredFont(forTextStyle: .title2)
+        instructionLabel.adjustsFontForContentSizeCategory = true
+        instructionLabel.textAlignment = .center
+        instructionLabel.numberOfLines = 0
+        instructionLabel.translatesAutoresizingMaskIntoConstraints = false
+        instructionBar.translatesAutoresizingMaskIntoConstraints = false
+        instructionBar.addSubview(instructionLabel)
+        view.addSubview(instructionBar)
+        NSLayoutConstraint.activate([
+            instructionBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            instructionBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            instructionBar.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            instructionLabel.leadingAnchor.constraint(equalTo: instructionBar.leadingAnchor, constant: 16),
+            instructionLabel.trailingAnchor.constraint(equalTo: instructionBar.trailingAnchor, constant: -16),
+            instructionLabel.topAnchor.constraint(equalTo: instructionBar.topAnchor, constant: 16),
+            instructionLabel.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -16),
+            instructionLabel.heightAnchor.constraint(greaterThanOrEqualToConstant: 40),
+        ])
+        updateInstructionBar(turn: nil)
+    }
+    
+    /// Android's words: which way to turn and by how much, or that you are facing the Kodesh HaKodashim.
+    private func updateInstructionBar(turn: Double?) {
+        let facing = turn.map { abs($0) <= 10 } ?? false
+        if let turn, !facing {
+            let degrees = abs(Int(turn.rounded()))
+            instructionLabel.text = String(format: (turn > 0 ? "Turn right %d°" : "Turn left %d°").localized(), degrees)
+        } else {
+            instructionLabel.text = (facing ? "✓ Facing the Kodesh HaKodashim" : "Hold your phone flat and turn slowly").localized()
+        }
+        instructionBar.backgroundColor = facing ? UIColor(red: 0x4C / 255, green: 0xAF / 255, blue: 0x50 / 255, alpha: 1) : .secondarySystemBackground
+        instructionLabel.textColor = facing ? .black : .label
     }
     
     /// Moves the compass and the line to Jerusalem to the given location.
@@ -170,7 +210,7 @@ class JerusalemDirectionViewController: UIViewController, CLLocationManagerDeleg
         if let polyline = overlay as? MKPolyline {
             let renderer = MKPolylineRenderer(polyline: polyline)
             renderer.strokeColor = UIColor.blue
-            renderer.lineWidth = 3
+            renderer.lineWidth = 10
             return renderer
         }
         return MKOverlayRenderer()
@@ -187,10 +227,15 @@ class JerusalemDirectionViewController: UIViewController, CLLocationManagerDeleg
         
         let bearing = currentGeolocation.getRhumbLineBearing(location: jerGeolocation)
         
-        let rawDifference = abs(Double(heading) - bearing).truncatingRemainder(dividingBy: 360)
-        let directionDifference = min(rawDifference, 360 - rawDifference)
+        // Signed, as Android's: positive is a turn to the right
+        let turn = ((bearing - Double(heading)).truncatingRemainder(dividingBy: 360) + 540).truncatingRemainder(dividingBy: 360) - 180
+        let directionDifference = abs(turn)
         
         let threshold = 10.0
+        
+        DispatchQueue.main.async { [self] in
+            updateInstructionBar(turn: turn)
+        }
         
         if directionDifference <= threshold {
             if (!isCompassGreen) {
@@ -198,6 +243,7 @@ class JerusalemDirectionViewController: UIViewController, CLLocationManagerDeleg
                     annotationView.image = nil
                     annotationView.image = UIImage(named: "green_compass")
                     isCompassGreen = true
+                    facingFeedback.notificationOccurred(.success)// once, when it turns green
                 }
             }
         } else {
