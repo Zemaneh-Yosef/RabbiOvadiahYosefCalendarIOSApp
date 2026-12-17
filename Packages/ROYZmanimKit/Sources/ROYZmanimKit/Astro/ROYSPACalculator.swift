@@ -1026,7 +1026,7 @@ open class ROYSPACalculator: SPACalculator {
         weak var weakAtm = atm
         func air() -> Medium { kept ?? weakAtm ?? remake() }
         let terrainRays = self.terrainRays, images = self.terrainImages, earlySunImages = self.earlySunImages
-        let store = refrTableStore
+        let store = refrTableStore, cores = parallelCores
         // a floor's NearFloor: the base surface within nearM, where the floor is higher
         func nearFor(_ fl: Double) -> NearFloor? { nearM > 0 && fl > base ? NearFloor(m: nearM, floorM: base) : nil }
         let near = nearFor(floorM)
@@ -1088,7 +1088,7 @@ open class ROYSPACalculator: SPACalculator {
         func tableFor(_ app: Double) -> RefractionTable {
             if table == nil || app > tableTop {
                 tableTop = jsMax(app, tableTop) + 1
-                table = ROYSPACalculator.refractionTable(store, air(), ho, R, seaAlt, tableTop, floorM, near)
+                table = ROYSPACalculator.refractionTable(store, air(), ho, R, seaAlt, tableTop, floorM, near, cores: cores)
             }
             return table!
         }
@@ -1119,7 +1119,7 @@ open class ROYSPACalculator: SPACalculator {
             // point, so every point is traced first, as before
             for k in 0..<n { _ = appAt(k) }
             let maxApp = apps.reduce(-Double.infinity, jsMax)
-            let tb = ROYSPACalculator.refractionTable(store, air(), ho, R, seaAlt, maxApp, floorM, near)
+            let tb = ROYSPACalculator.refractionTable(store, air(), ho, R, seaAlt, maxApp, floorM, near, cores: cores)
             table = tb
             tableTop = maxApp
             let A = tb.a, tab = tb.refr, N = tab.count
@@ -1151,38 +1151,89 @@ open class ROYSPACalculator: SPACalculator {
     @inline(__always) func nanPropagatingMax(_ a: Double, _ b: Double) -> Double { jsMax(a, b) }
 
     private func refractionTable(_ atm: Medium, _ ho: Double, _ R: Double, _ seaAlt: Double, _ maxApp: Double, _ floorM: Double, _ near: NearFloor? = nil) -> RefractionTable {
-        ROYSPACalculator.refractionTable(refrTableStore, atm, ho, R, seaAlt, maxApp, floorM, near)
+        ROYSPACalculator.refractionTable(refrTableStore, atm, ho, R, seaAlt, maxApp, floorM, near, cores: parallelCores)
     }
 
-    private static func refractionTable(_ store: RefractionTableStore, _ atm: Medium, _ ho: Double, _ R: Double, _ seaAlt: Double, _ maxApp: Double, _ floorM: Double, _ near: NearFloor? = nil) -> RefractionTable {
+    /// The refraction at apparent altitudes from the sea horizon up to maxApp + 0.5 deg: a node every 0.1 deg, and the gaps in
+    /// the first degree halved (at most 5 times) until the refraction is linear across them. Its rays are shared out among
+    /// `cores` cores (Android 8b9a3a2), each with its own copy of the air (Medium.sibling): the same table as on one.
+    private static func refractionTable(_ store: RefractionTableStore, _ atm: Medium, _ ho: Double, _ R: Double, _ seaAlt: Double, _ maxApp: Double, _ floorM: Double, _ near: NearFloor? = nil, cores: Int) -> RefractionTable {
         let step = 0.1
         let top = jsMax(maxApp, seaAlt) + 0.5
         let n = Int(ceil((top - seaAlt) / step)) + 1
         return store.get("\(atm.key)|\(ho)|\(R)|\(n)|\(floorM)|\(near.map { "\($0.m)" } ?? "nil")|\(near.map { "\($0.floorM)" } ?? "nil")") {
-            let at: (Double) -> Double = { a in atm.refraction(ho, a, R, floorM, near) }
-            var nodes: [(Double, Double)] = []
-            for i in 0..<n {
+            // Every node, and the refinement of every gap between two, is a ray of its own: shared out among the cores
+            let nodes: [(Double, Double)] = onCores(n, atm, cores) { m, i in
                 let a = i == 0 && (ho > floorM || near != nil) ? seaAlt + 1e-7 : seaAlt + Double(i) * step
-                nodes.append((a, at(a)))
+                return (a, m.refraction(ho, a, R, floorM, near))
+            }
+            // The gaps near the sea horizon are halved until the refraction is linear across them (at most 5 times). Each round
+            // halves all the gaps still open at once, so the rays of a round (most in a few gaps, the ones nearest the horizon)
+            // are shared out among the cores too. The same table as halving them one gap at a time, depth first.
+            struct Gap { var p: (Double, Double); var q: (Double, Double); var depth: Int; var mid: (Double, Double)? = nil; var rough = false; var done = false }
+            func gap(_ p: (Double, Double), _ q: (Double, Double), _ depth: Int) -> Gap { Gap(p: p, q: q, depth: depth, done: !(p.0 < seaAlt + 1)) }
+            var gaps: [Gap] = n >= 2 ? (0..<(n - 1)).map { gap(nodes[$0], nodes[$0 + 1], 0) } : []
+            while true {
+                let open = gaps.filter { !$0.done }
+                if open.isEmpty { break }
+                let mids: [(Double, Double)] = onCores(open.count, atm, cores) { m, i in
+                    let am = (open[i].p.0 + open[i].q.0) / 2
+                    return (am, m.refraction(ho, am, R, floorM, near))
+                }
+                var next: [Gap] = []
+                next.reserveCapacity(gaps.count + open.count)
+                var k = 0
+                for var g in gaps {
+                    if g.done { next.append(g); continue }
+                    let m = mids[k]; k += 1
+                    let lin = (g.p.1 + g.q.1) / 2
+                    if abs(m.1 - lin) <= 1e-4 {
+                        g.done = true; next.append(g)
+                    } else if g.depth < 5 {
+                        next.append(gap(g.p, m, g.depth + 1))
+                        next.append(gap(m, g.q, g.depth + 1))
+                    } else {
+                        g.mid = m; g.rough = true; g.done = true; next.append(g)
+                    }
+                }
+                gaps = next
             }
             var out: [(Double, Double)] = [nodes[0]]
             var rough: [Int] = []
-            func refine(_ p: (Double, Double), _ q: (Double, Double), _ depth: Int) {
-                if p.0 < seaAlt + 1 {
-                    let am = (p.0 + q.0) / 2, m = (am, at(am))
-                    let lin = (p.1 + q.1) / 2
-                    if !(abs(m.1 - lin) <= 1e-4) {
-                        if depth < 5 { refine(p, m, depth + 1); refine(m, q, depth + 1); return }
-                        out.append(m); rough.append(out.count - 2); rough.append(out.count - 1)
-                    }
-                }
-                out.append(q)
+            for g in gaps {
+                if g.rough, let m = g.mid { rough.append(out.count - 1); out.append(m); rough.append(out.count - 1) }
+                out.append(g.q)
             }
-            if n >= 2 { for i in 0..<(n - 1) { refine(nodes[i], nodes[i + 1], 0) } }
             var flags = [Bool](repeating: false, count: out.count)
             for i in rough { flags[i] = true }
             return RefractionTable(a: out.map { $0.0 }, refr: out.map { $0.1 }, rough: flags)
         }
+    }
+
+    /// `work` for 0..<n, shared out in contiguous runs among up to `cores` cores, each run with its own copy of `atm`
+    /// (Medium.sibling); on this thread with `atm` itself when the medium has no copies, or for one item. The results in order,
+    /// the same either way.
+    private static func onCores<T>(_ n: Int, _ atm: Medium, _ cores: Int, _ work: (Medium, Int) -> T) -> [T] {
+        let k = n < 2 || atm.sibling(1) == nil ? 1 : min(n, min(cores, ProcessInfo.processInfo.activeProcessorCount))
+        if k <= 1 { return (0..<n).map { work(atm, $0) } }
+        let results = CoreResults<T>(n)
+        withoutActuallyEscaping(work) { work in
+            DispatchQueue.concurrentPerform(iterations: k) { c in
+                let m = atm.sibling(c)!
+                let r = (n * c / k)..<(n * (c + 1) / k)
+                results.put(r, r.map { work(m, $0) })
+            }
+        }
+        return results.all
+    }
+
+    /// The cores' results, put in from the Dispatch threads.
+    private final class CoreResults<T>: @unchecked Sendable {
+        private let lock = NSLock()
+        private var items: [T?]
+        init(_ n: Int) { items = [T?](repeating: nil, count: n) }
+        func put(_ at: Range<Int>, _ v: [T]) { lock.lock(); for (j, i) in at.enumerated() { items[i] = v[j] }; lock.unlock() }
+        var all: [T] { lock.lock(); defer { lock.unlock() }; return items.map { $0! } }
     }
 
     // MARK: The visible event
