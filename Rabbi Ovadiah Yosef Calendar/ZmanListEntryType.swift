@@ -7,6 +7,7 @@
 
 enum ZmanListEntryType: CaseIterable {
     case unspecified
+    case location
     case shabbatMevarchim
     case specialDay
     case eruvTavshilin

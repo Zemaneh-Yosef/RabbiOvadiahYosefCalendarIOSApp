@@ -47,7 +47,6 @@ struct ZmanimView: View {
     @State var contentHeight: CGFloat = 0 // for weekly view
     @State var scrollToTop = false
     
-    @State var showLocationInfoAlert = false
     @State var showLocationServicesDisabledAlert = false
     @State var showInIsraelAlert = false
     @State var showOutOfIsraelAlert = false
@@ -1327,20 +1326,6 @@ struct ZmanimView: View {
                     } message: {
                         Text("A new version of our app is available on the App Store. Update now!".localized())
                     }
-                ZStack { }
-                    .confirmationDialog("Location info for: " + locationName, isPresented: $showLocationInfoAlert) {
-                        Button("Change Location".localized(), action: changeLocation)
-                        Button("Set Elevation".localized(), action: setElevation)
-                        Button("View Horizon".localized()) {
-                            nextView = .horizon
-                            showNextView = true
-                        }
-                        Button("Share".localized()) {
-                            showShareSheet = true
-                        }
-                    } message: {
-                        Text(locationInfoMessage)
-                    }
                 ZStack {
                     if datePickerIsVisible {
                         VStack {
@@ -2086,6 +2071,14 @@ struct ZmanimView: View {
                 datePickerIsVisible.toggle()
             }
             return
+        case .changeLocation:
+            GetUserLocationView.loneView = true
+            nextView = .searchForPlace
+        case .viewHorizon:
+            nextView = .horizon
+        case .shareLocation:
+            showShareSheet = true
+            return
         }
         showNextView = true
     }
@@ -2107,7 +2100,13 @@ struct ZmanimView: View {
                                     .minimumScaleFactor(0.5)
                                     .frame(maxWidth: .infinity, alignment: .center)
                                     .onTapGesture {
-                                        showLocationInfoAlert.toggle()
+                                        zmanInfoRequest = ZmanInfoRequest(
+                                            type: .location,
+                                            title: locationName,
+                                            zman: nil,
+                                            jewishMonth: 0,
+                                            alternateType: nil
+                                        )
                                     }
                             
                                 if let dataStatus {// the weather / terrain / haze data loading (Android's refraction status banner)
@@ -2320,6 +2319,7 @@ struct ZmanimView: View {
                     zman: request.zman,
                     jewishMonth: request.jewishMonth,
                     candleLightingOffset: String(ZmanimFactory.candleLightingOffset(defaults: defaults)),
+                    locationInfo: request.type == .location ? locationInfoMessage : "",
                     defaults: defaults
                 ) { action in
                     pendingZmanInfoAction = action

@@ -13,6 +13,9 @@ struct ZmanEntryInfoView: View {
         case showFullText(prayer: String)
         case showDatePicker
         case setupElevation
+        case changeLocation
+        case viewHorizon
+        case shareLocation
     }
 
     @Environment(\.dismiss) private var dismiss
@@ -23,6 +26,8 @@ struct ZmanEntryInfoView: View {
     let zman: Date?
     let jewishMonth: Int
     let candleLightingOffset: String
+    /// For the location row: the place, coordinates, time zone and app version
+    let locationInfo: String
     let defaults: UserDefaults
     let onAction: (Action) -> Void
 
@@ -35,6 +40,7 @@ struct ZmanEntryInfoView: View {
          zman: Date? = nil,
          jewishMonth: Int = 0,
          candleLightingOffset: String = "20",
+         locationInfo: String = "",
          defaults: UserDefaults = UserDefaults.getMyUserDefaults(),
          onAction: @escaping (Action) -> Void) {
         self.type = type
@@ -43,6 +49,7 @@ struct ZmanEntryInfoView: View {
         self.zman = zman
         self.jewishMonth = jewishMonth
         self.candleLightingOffset = candleLightingOffset
+        self.locationInfo = locationInfo
         self.defaults = defaults
         self.onAction = onAction
         _currentType = State(initialValue: type)
@@ -52,6 +59,12 @@ struct ZmanEntryInfoView: View {
         ZmanimAlertInfoHolder(type: currentType, jewishMonth: jewishMonth)
     }
 
+    private var showsLocationDetails: Bool { currentType == .location }
+
+    /// The location row's title names the place; every other row's comes from its info
+    private var title: String {
+        showsLocationDetails ? "Location info for: " + entryTitle : info.getFullTitle()
+    }
     private var showsDatePicker: Bool { currentType == .jewishMonth }
     private var showsBirchatHalevana: Bool { currentType == .birchatHalevana }
     private var showsOmer: Bool { currentType == .dayOfOmer }
@@ -64,7 +77,7 @@ struct ZmanEntryInfoView: View {
     }
 
     private var hasActions: Bool {
-        showsBirchatHalevana || showsOmer || showsDatePicker || showsSetupElevation || canStartLiveActivity
+        showsLocationDetails || showsBirchatHalevana || showsOmer || showsDatePicker || showsSetupElevation || canStartLiveActivity
     }
 
     var body: some View {
@@ -79,7 +92,7 @@ struct ZmanEntryInfoView: View {
                 .padding()
             }
             .background(Color(UIColor.systemGroupedBackground).ignoresSafeArea())
-            .navigationTitle(info.getFullTitle())
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
@@ -109,13 +122,24 @@ struct ZmanEntryInfoView: View {
 
     private var infoCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label(info.getFullTitle().addingShabbatOpinion(defaults: defaults), systemImage: "info.circle.fill")
-                .font(.headline.bold())
+            if showsLocationDetails {
+                Label(title, systemImage: "location.fill")
+                    .font(.headline.bold())
 
-            MarkdownSections(markdown: info.getFullMessage().replacingOccurrences(of: "%c", with: candleLightingOffset))
-                .font(.subheadline)
-                .foregroundColor(.primary.opacity(0.8))
-                .lineSpacing(4)
+                Text(verbatim: locationInfo)
+                    .font(.subheadline)
+                    .foregroundColor(.primary.opacity(0.8))
+                    .lineSpacing(4)
+                    .textSelection(.enabled)
+            } else {
+                Label(info.getFullTitle().addingShabbatOpinion(defaults: defaults), systemImage: "info.circle.fill")
+                    .font(.headline.bold())
+
+                MarkdownSections(markdown: info.getFullMessage().replacingOccurrences(of: "%c", with: candleLightingOffset))
+                    .font(.subheadline)
+                    .foregroundColor(.primary.opacity(0.8))
+                    .lineSpacing(4)
+            }
         }
         .padding()
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -126,6 +150,20 @@ struct ZmanEntryInfoView: View {
 
     private var actionsCard: some View {
         VStack(spacing: 12) {
+            if showsLocationDetails {
+                actionButton("Change Location", icon: "mappin.and.ellipse") {
+                    perform(.changeLocation)
+                }
+                actionButton("Set Elevation", icon: "mountain.2.fill") {
+                    perform(.setupElevation)
+                }
+                actionButton("View Horizon", icon: "sun.horizon.fill") {
+                    perform(.viewHorizon)
+                }
+                actionButton("Share", icon: "square.and.arrow.up") {
+                    perform(.shareLocation)
+                }
+            }
             if showsBirchatHalevana {
                 actionButton("Show Full Text", icon: "book.fill") {
                     perform(.showFullText(prayer: "Birchat Halevana"))

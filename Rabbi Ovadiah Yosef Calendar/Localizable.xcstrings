@@ -111,73 +111,6 @@
     " מפטירין:" : {
 
     },
-    "%@, computed now" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@, מחושב עכשיו"
-          }
-        }
-      }
-    },
-    "(temporary, from the AWS Terrain Tiles: the height from the ROYZmanim terrain server replaces it once it is ready)" : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "(זמני, מ-AWS Terrain Tiles: הגובה משרת הטופוגרפיה של זמני יוסף יחליף אותו כשיהיה מוכן)"
-          }
-        }
-      }
-    },
-    "(temporary, from the AWS Terrain Tiles: the ROYZmanim terrain server is preparing this area, ready in about %lld minutes)" : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "(temporary, from the AWS Terrain Tiles: the ROYZmanim terrain server is preparing this area, ready in about %lld minute)"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "(temporary, from the AWS Terrain Tiles: the ROYZmanim terrain server is preparing this area, ready in about %lld minutes)"
-                }
-              }
-            }
-          }
-        },
-        "he" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "(זמני, מ-AWS Terrain Tiles: שרת הטופוגרפיה של זמני יוסף מכין את האזור, מוכן בעוד כדקה)"
-                }
-              },
-              "two" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "(זמני, מ-AWS Terrain Tiles: שרת הטופוגרפיה של זמני יוסף מכין את האזור, מוכן בעוד כ-%lld דקות)"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "(זמני, מ-AWS Terrain Tiles: שרת הטופוגרפיה של זמני יוסף מכין את האזור, מוכן בעוד כ-%lld דקות)"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "--:--:--" : {
       "shouldTranslate" : false
     },
@@ -253,6 +186,63 @@
         }
       }
     },
+    "(temporary, from the AWS Terrain Tiles: the height from the ROYZmanim terrain server replaces it once it is ready)" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "(זמני, מ-AWS Terrain Tiles: הגובה משרת הטופוגרפיה של זמני יוסף יחליף אותו כשיהיה מוכן)"
+          }
+        }
+      }
+    },
+    "(temporary, from the AWS Terrain Tiles: the ROYZmanim terrain server is preparing this area, ready in about %lld minutes)" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "(temporary, from the AWS Terrain Tiles: the ROYZmanim terrain server is preparing this area, ready in about %lld minute)"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "(temporary, from the AWS Terrain Tiles: the ROYZmanim terrain server is preparing this area, ready in about %lld minutes)"
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "(זמני, מ-AWS Terrain Tiles: שרת הטופוגרפיה של זמני יוסף מכין את האזור, מוכן בעוד כדקה)"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "(זמני, מ-AWS Terrain Tiles: שרת הטופוגרפיה של זמני יוסף מכין את האזור, מוכן בעוד כ-%lld דקות)"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "(זמני, מ-AWS Terrain Tiles: שרת הטופוגרפיה של זמני יוסף מכין את האזור, מוכן בעוד כ-%lld דקות)"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "(Weekly)" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -260,233 +250,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "(שבועי)"
-          }
-        }
-      }
-    },
-    "above by %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "מעל ב־%@"
-          }
-        }
-      }
-    },
-    "Air" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "אוויר"
-          }
-        }
-      }
-    },
-    "below by %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "מתחת ב־%@"
-          }
-        }
-      }
-    },
-    "calendar %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "לפי הלוח %@"
-          }
-        }
-      }
-    },
-    "Calendar's (standard model)" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "של הלוח (מודל רגיל)"
-          }
-        }
-      }
-    },
-    "Calendar's (that day's weather)" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "של הלוח (מזג האוויר של אותו יום)"
-          }
-        }
-      }
-    },
-    "Clear the mark" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ניקוי הסימון"
-          }
-        }
-      }
-    },
-    "Date" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "תאריך"
-          }
-        }
-      }
-    },
-    "Drawing the terrain…" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "משרטט את פני השטח…"
-          }
-        }
-      }
-    },
-    "drawn %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "משורטט %@"
-          }
-        }
-      }
-    },
-    "Drawn terrain" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "פני שטח משורטטים"
-          }
-        }
-      }
-    },
-    "Elevation:" : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "גובה:"
-          }
-        }
-      }
-    },
-    "Eye above the vantage point" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "גובה העין מעל נקודת התצפית"
-          }
-        }
-      }
-    },
-    "Follow sun" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "עקוב אחר השמש"
-          }
-        }
-      }
-    },
-    "Got it" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "הבנתי"
-          }
-        }
-      }
-    },
-    "Hold your phone flat and turn slowly" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "החזיקו את הטלפון שטוח והסתובבו לאט"
-          }
-        }
-      }
-    },
-    "Horizon" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "אופק"
-          }
-        }
-      }
-    },
-    "Humidity in the Refraction" : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "לחות בחישוב השבירה"
-          }
-        }
-      }
-    },
-    "If the compass seems off, or a message says the sensor accuracy is low, move your phone in a figure 8 a few times to calibrate it." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "אם המצפן נראה לא מדויק, או שמופיעה הודעה שדיוק החיישן נמוך, הזיזו את הטלפון כמה פעמים בתנועה של הספרה 8 כדי לכייל אותו."
-          }
-        }
-      }
-    },
-    "If you want the ground height from the ROYZmanim terrain server (the same terrain the visible sunrise uses), press this button:" : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "אם אתה רוצה לקבל את גובה הקרקע משרת הטופוגרפיה של זמני יוסף (אותה טופוגרפיה שהנץ הנראה מחושב עליה), לחץ על הכפתור הזה:"
-          }
-        }
-      }
-    },
-    "Include water vapor in the refraction of the weather. Moves sunrise and sunset by a few seconds at most. Dew points by Open-Meteo.com." : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "הכללת אדי מים בחישוב השבירה לפי מזג האוויר. משנה את הזריחה והשקיעה בשניות ספורות לכל היותר. נקודות טל מ־Open-Meteo.com."
           }
         }
       }
@@ -543,360 +306,23 @@
         }
       }
     },
+    "%@, computed now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, מחושב עכשיו"
+          }
+        }
+      }
+    },
     "%lld Minutes" : {
       "localizations" : {
         "he" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld דקות"
-          }
-        }
-      }
-    },
-    "Kodesh HaKodashim" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "קודש הקדשים"
-          }
-        }
-      }
-    },
-    "level with it" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "בגובה הרכס"
-          }
-        }
-      }
-    },
-    "Mishor (Sea Level)" : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "מישור (גובה פני הים)"
-          }
-        }
-      }
-    },
-    "Next" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "הבא"
-          }
-        }
-      }
-    },
-    "no server data" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "אין נתוני שרת"
-          }
-        }
-      }
-    },
-    "partly from AWS" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "חלקם מ־AWS"
-          }
-        }
-      }
-    },
-    "Pinch with two fingers to make the text bigger or smaller" : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "הרחיבו או כווצו בשתי אצבעות כדי להגדיל או להקטין את הטקסט"
-          }
-        }
-      }
-    },
-    "Readouts" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "נתונים"
-          }
-        }
-      }
-    },
-    "Refraction · azimuth" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "שבירה · אזימוט"
-          }
-        }
-      }
-    },
-    "Reset view" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "איפוס התצוגה"
-          }
-        }
-      }
-    },
-    "Ridge altitude · distance" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "גובה הרכס · מרחק"
-          }
-        }
-      }
-    },
-    "Ridge in the picture" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "הרכס בתמונה"
-          }
-        }
-      }
-    },
-    "ROYZmanim terrain" : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "טופוגרפיית זמני יוסף"
-          }
-        }
-      }
-    },
-    "Same, by the calendar's own test" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "כנ״ל, לפי הבדיקה של הלוח עצמו"
-          }
-        }
-      }
-    },
-    "Server horizon" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "אופק מהשרת"
-          }
-        }
-      }
-    },
-    "Show me how" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "הראו לי איך"
-          }
-        }
-      }
-    },
-    "Source" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "מקור"
-          }
-        }
-      }
-    },
-    "Standard (calendar's not ready)" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "רגיל (של הלוח עוד לא מוכן)"
-          }
-        }
-      }
-    },
-    "Sun altitude, true / apparent" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "גובה השמש, אמיתי / נראה"
-          }
-        }
-      }
-    },
-    "Sun's bottom vs ridge" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "תחתית השמש מול הרכס"
-          }
-        }
-      }
-    },
-    "Sun's top vs ridge" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ראש השמש מול הרכס"
-          }
-        }
-      }
-    },
-    "Terrain tiles" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "אריחי פני שטח"
-          }
-        }
-      }
-    },
-    "The eye is %@ higher than the calendar's vantage point: the picture and the Sun move with it, the calendar's times don't." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "העין גבוהה ב־%@ מנקודת התצפית של הלוח: התמונה והשמש זזות איתה, זמני הלוח לא."
-          }
-        }
-      }
-    },
-    "This compass shows where your phone is pointing. Hold the phone flat." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "המצפן הזה מראה לאן הטלפון מכוון. החזיקו את הטלפון שטוח."
-          }
-        }
-      }
-    },
-    "This line points to the Kodesh HaKodashim." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "הקו הזה מצביע לכיוון קודש הקדשים."
-          }
-        }
-      }
-    },
-    "Time" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "שעה"
-          }
-        }
-      }
-    },
-    "Today" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "היום"
-          }
-        }
-      }
-    },
-    "Turn left %d°" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "הסתובבו שמאלה %d°"
-          }
-        }
-      }
-    },
-    "Turn right %d°" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "הסתובבו ימינה %d°"
-          }
-        }
-      }
-    },
-    "Turn until this says you are facing the Kodesh HaKodashim. The compass turns green and the phone vibrates." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "הסתובבו עד שיופיע כאן שאתם פונים לקודש הקדשים. המצפן יהפוך לירוק והטלפון ירטוט."
-          }
-        }
-      }
-    },
-    "Use the ground elevation of your location and the terrain horizon around you for sunrise and sunset (the ROYZmanim refraction server). Off: sea-level (mishor) times." : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "שימוש בגובה הקרקע של המיקום שלך ובאופק פני השטח שמסביב לזריחה ולשקיעה (שרת השבירה של ROYZmanim). כבוי: זמנים לפי מישור."
-          }
-        }
-      }
-    },
-    "View Horizon" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "הצג אופק"
           }
         }
       }
@@ -1036,6 +462,17 @@
         }
       }
     },
+    "above by %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מעל ב־%@"
+          }
+        }
+      }
+    },
     "Achilat Chametz" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1087,6 +524,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "תצפיות אירוסולים המכיילות את תחזית האובך"
+          }
+        }
+      }
+    },
+    "Air" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אוויר"
           }
         }
       }
@@ -1267,6 +715,17 @@
         }
       }
     },
+    "below by %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מתחת ב־%@"
+          }
+        }
+      }
+    },
     "Birkat Ha'Ḥamah is said today" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1344,6 +803,17 @@
         }
       }
     },
+    "calendar %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לפי הלוח %@"
+          }
+        }
+      }
+    },
     "Calendar Based" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1362,6 +832,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "דף בחירת לוח שנה מסופק"
+          }
+        }
+      }
+    },
+    "Calendar's (standard model)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "של הלוח (מודל רגיל)"
+          }
+        }
+      }
+    },
+    "Calendar's (that day's weather)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "של הלוח (מזג האוויר של אותו יום)"
           }
         }
       }
@@ -1696,6 +1188,17 @@
         }
       }
     },
+    "Clear the mark" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ניקוי הסימון"
+          }
+        }
+      }
+    },
     "Climate of the air where there is no forecast" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1854,6 +1357,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "מקורות מידע"
+          }
+        }
+      }
+    },
+    "Date" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תאריך"
           }
         }
       }
@@ -2053,6 +1567,39 @@
         }
       }
     },
+    "Drawing the terrain…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "משרטט את פני השטח…"
+          }
+        }
+      }
+    },
+    "drawn %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "משורטט %@"
+          }
+        }
+      }
+    },
+    "Drawn terrain" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פני שטח משורטטים"
+          }
+        }
+      }
+    },
     "During the three weeks, some say a shorter Tikkun Chatzot after mid-day. Are you looking to say this version of Tikkun Chatzot?" : {
       "localizations" : {
         "he" : {
@@ -2147,6 +1694,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "גובה, דרך מאגר Terrain Tiles הפתוח ב-AWS (Mapzen)"
+          }
+        }
+      }
+    },
+    "Elevation:" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "גובה:"
           }
         }
       }
@@ -2367,6 +1925,17 @@
         }
       }
     },
+    "Eye above the vantage point" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "גובה העין מעל נקודת התצפית"
+          }
+        }
+      }
+    },
     "Fast Ends" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2444,6 +2013,17 @@
         }
       }
     },
+    "Follow sun" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "עקוב אחר השמש"
+          }
+        }
+      }
+    },
     "Forecast, archive, marine and air-quality data" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2498,6 +2078,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "תחזיות GFS ו-GEFS, ותחזית האירוסולים של GEFS מ-NOAA AOML"
+          }
+        }
+      }
+    },
+    "Got it" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הבנתי"
           }
         }
       }
@@ -2650,6 +2241,28 @@
         }
       }
     },
+    "Hold your phone flat and turn slowly" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "החזיקו את הטלפון שטוח והסתובבו לאט"
+          }
+        }
+      }
+    },
+    "Horizon" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אופק"
+          }
+        }
+      }
+    },
     "How bright the night sky is, for nightfall by the haze" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2668,6 +2281,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ש׳"
+          }
+        }
+      }
+    },
+    "Humidity in the Refraction" : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לחות בחישוב השבירה"
           }
         }
       }
@@ -2705,6 +2328,17 @@
         }
       }
     },
+    "If the compass seems off, or a message says the sensor accuracy is low, move your phone in a figure 8 a few times to calibrate it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אם המצפן נראה לא מדויק, או שמופיעה הודעה שדיוק החיישן נמוך, הזיזו את הטלפון כמה פעמים בתנועה של הספרה 8 כדי לכייל אותו."
+          }
+        }
+      }
+    },
     "If you are in Israel, please confirm below." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2723,6 +2357,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "אם אינך בישראל כעת, אנא אשר למטה. אחרת, התעלם מהודעה זו."
+          }
+        }
+      }
+    },
+    "If you want the ground height from the ROYZmanim terrain server (the same terrain the visible sunrise uses), press this button:" : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אם אתה רוצה לקבל את גובה הקרקע משרת הטופוגרפיה של זמני יוסף (אותה טופוגרפיה שהנץ הנראה מחושב עליה), לחץ על הכפתור הזה:"
+          }
+        }
+      }
+    },
+    "Include water vapor in the refraction of the weather. Moves sunrise and sunset by a few seconds at most. Dew points by Open-Meteo.com." : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הכללת אדי מים בחישוב השבירה לפי מזג האוויר. משנה את הזריחה והשקיעה בשניות ספורות לכל היותר. נקודות טל מ־Open-Meteo.com."
           }
         }
       }
@@ -2849,6 +2503,17 @@
         }
       }
     },
+    "Kodesh HaKodashim" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "קודש הקדשים"
+          }
+        }
+      }
+    },
     "Land cover, to tell forest and buildings from the ground" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2921,6 +2586,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "הקטן מביניהם"
+          }
+        }
+      }
+    },
+    "level with it" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "בגובה הרכס"
           }
         }
       }
@@ -3181,6 +2857,17 @@
         }
       }
     },
+    "Mishor (Sea Level)" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מישור (גובה פני הים)"
+          }
+        }
+      }
+    },
     "Molad Calculator" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3313,6 +3000,17 @@
         }
       }
     },
+    "Next" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הבא"
+          }
+        }
+      }
+    },
     "Nine Days" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3409,6 +3107,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "אין צורך בתזכורת החודש"
+          }
+        }
+      }
+    },
+    "no server data" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אין נתוני שרת"
           }
         }
       }
@@ -3641,6 +3350,17 @@
         }
       }
     },
+    "partly from AWS" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "חלקם מ־AWS"
+          }
+        }
+      }
+    },
     "Past weather for the climate normals, via Open-Meteo" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3681,6 +3401,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "פסח"
+          }
+        }
+      }
+    },
+    "Pinch with two fingers to make the text bigger or smaller" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הרחיבו או כווצו בשתי אצבעות כדי להגדיל או להקטין את הטקסט"
           }
         }
       }
@@ -3983,6 +3714,17 @@
         }
       }
     },
+    "Readouts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "נתונים"
+          }
+        }
+      }
+    },
     "Receive Birkat Halevana notifications" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4050,6 +3792,17 @@
         }
       }
     },
+    "Refraction · azimuth" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שבירה · אזימוט"
+          }
+        }
+      }
+    },
     "Regular Minutes" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4057,6 +3810,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "דקות רגילות"
+          }
+        }
+      }
+    },
+    "Reset view" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "איפוס התצוגה"
+          }
+        }
+      }
+    },
+    "Ridge altitude · distance" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "גובה הרכס · מרחק"
+          }
+        }
+      }
+    },
+    "Ridge in the picture" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הרכס בתמונה"
           }
         }
       }
@@ -4101,6 +3887,27 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "זמן רבנו תם מעוגל"
+          }
+        }
+      }
+    },
+    "ROYZmanim terrain" : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "טופוגרפיית זמני יוסף"
+          }
+        }
+      }
+    },
+    "Same, by the calendar's own test" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "כנ״ל, לפי הבדיקה של הלוח עצמו"
           }
         }
       }
@@ -4252,6 +4059,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "בחר בשורת הזמן כדי לשנות את כמות הדקות"
+          }
+        }
+      }
+    },
+    "Server horizon" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אופק מהשרת"
           }
         }
       }
@@ -4584,6 +4402,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "להראות אם זו שנה מעוברת"
+          }
+        }
+      }
+    },
+    "Show me how" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הראו לי איך"
           }
         }
       }
@@ -4933,6 +4762,61 @@
         }
       }
     },
+    "Source" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מקור"
+          }
+        }
+      }
+    },
+    "Standard (calendar's not ready)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "רגיל (של הלוח עוד לא מוכן)"
+          }
+        }
+      }
+    },
+    "Sun altitude, true / apparent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "גובה השמש, אמיתי / נראה"
+          }
+        }
+      }
+    },
+    "Sun's bottom vs ridge" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תחתית השמש מול הרכס"
+          }
+        }
+      }
+    },
+    "Sun's top vs ridge" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ראש השמש מול הרכס"
+          }
+        }
+      }
+    },
     "Sunrise" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5127,6 +5011,17 @@
         }
       }
     },
+    "Terrain tiles" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אריחי פני שטח"
+          }
+        }
+      }
+    },
     "Tevet" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5189,6 +5084,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "לא ניתן היה להוריד את הגובה. בדקו את החיבור לאינטרנט ונסו שוב, או הזינו אותו ידנית."
+          }
+        }
+      }
+    },
+    "The eye is %@ higher than the calendar's vantage point: the picture and the Sun move with it, the calendar's times don't." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "העין גבוהה ב־%@ מנקודת התצפית של הלוח: התמונה והשמש זזות איתה, זמני הלוח לא."
           }
         }
       }
@@ -5334,6 +5240,28 @@
         }
       }
     },
+    "This compass shows where your phone is pointing. Hold the phone flat." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "המצפן הזה מראה לאן הטלפון מכוון. החזיקו את הטלפון שטוח."
+          }
+        }
+      }
+    },
+    "This line points to the Kodesh HaKodashim." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הקו הזה מצביע לכיוון קודש הקדשים."
+          }
+        }
+      }
+    },
     "This will open the Sefaria website or app in a new window with the page." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5445,6 +5373,17 @@
         }
       }
     },
+    "Time" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שעה"
+          }
+        }
+      }
+    },
     "Time Zone" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5463,6 +5402,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "תשרי"
+          }
+        }
+      }
+    },
+    "Today" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "היום"
           }
         }
       }
@@ -5514,6 +5464,39 @@
       "comment" : "A translation option for the Zmanim app, which transliterates Hebrew text using the Sepharadic articulation system.",
       "isCommentAutoGenerated" : true,
       "shouldTranslate" : false
+    },
+    "Turn left %d°" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הסתובבו שמאלה %d°"
+          }
+        }
+      }
+    },
+    "Turn right %d°" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הסתובבו ימינה %d°"
+          }
+        }
+      }
+    },
+    "Turn until this says you are facing the Kodesh HaKodashim. The compass turns green and the phone vibrates." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הסתובבו עד שיופיע כאן שאתם פונים לקודש הקדשים. המצפן יהפוך לירוק והטלפון ירטוט."
+          }
+        }
+      }
     },
     "Tzeit Hacochavim" : {
       "extractionState" : "manual",
@@ -5618,6 +5601,27 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "שימוש בברירת המחדל"
+          }
+        }
+      }
+    },
+    "Use the ground elevation of your location and the terrain horizon around you for sunrise and sunset (the ROYZmanim refraction server). Off: sea-level (mishor) times." : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שימוש בגובה הקרקע של המיקום שלך ובאופק פני השטח שמסביב לזריחה ולשקיעה (שרת השבירה של ROYZmanim). כבוי: זמנים לפי מישור."
+          }
+        }
+      }
+    },
+    "View Horizon" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הצג אופק"
           }
         }
       }
