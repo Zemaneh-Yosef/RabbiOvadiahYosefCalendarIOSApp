@@ -16,7 +16,7 @@ struct HaftarahReading {
 struct WeeklySephardicHaftarot {
     
     private static let specialShabbatot: [JewishCalendar.Parshah: HaftarahReading] = [
-        .SHKALIM: HaftarahReading(text: "ויכרות יהוידע", source: "מלכים ב י\"א"),
+        .SHKALIM: HaftarahReading(text: "ויכרת יהוידע", source: "מלכים ב י\"א"),
         .ZACHOR: HaftarahReading(text: "ויאמר שמואל", source: "שמואל א ט\"ו"),
         .PARA: HaftarahReading(text: "ויהי דבר", source: "יחזקאל ל\"ו"),
         .HACHODESH: HaftarahReading(text: "כה אמר", source: "יחזקאל מ\"ה"),
@@ -38,7 +38,7 @@ struct WeeklySephardicHaftarot {
             case JewishCalendar.ROSH_HASHANA: return HaftarahReading(text: "ויהי איש", source: "שמואל א א")
             case JewishCalendar.YOM_KIPPUR: return HaftarahReading(text: "סלו סלו", source: "ישעיה נ\"ז")
             case JewishCalendar.SUCCOS: return HaftarahReading(text: "הנה יום", source: "זכריה י\"ד")
-            case JewishCalendar.CHOL_HAMOED_SUCCOS: return HaftarahReading(text: "ויהי ביום", source: "יחזקאל לח")
+            case JewishCalendar.CHOL_HAMOED_SUCCOS: return HaftarahReading(text: "והיה ביום", source: "יחזקאל ל\"ח")
             case JewishCalendar.SHEMINI_ATZERES, JewishCalendar.SIMCHAS_TORAH:
                 if jCal.inIsrael {
                     return HaftarahReading(text: "ויהי אחרי", source: "יהושע א")
@@ -64,23 +64,19 @@ struct WeeklySephardicHaftarot {
         
         // Chanukah
         if jCal.isChanukah() {
-            return [7, 8].contains(jCal.getDayOfChanukah())
+            return jCal.getDayOfChanukah() == 8
                 ? HaftarahReading(text: "ויעש חירום", source: "מלכים א ז")
                 : HaftarahReading(text: "רני ושמחי", source: "זכריה ב")
         }
         
         // Rosh Chodesh / Erev Rosh Chodesh
-        if !([JewishCalendar.Parshah.MATOS_MASEI, JewishCalendar.Parshah.REEH].contains(jCal.getParshah())) {
+        if !([JewishCalendar.Parshah.MASEI, JewishCalendar.Parshah.MATOS_MASEI, JewishCalendar.Parshah.REEH].contains(jCal.getParshah())) {
             if jCal.isErevRoshChodesh() {
                 return HaftarahReading(text: "מחר חודש", source: "שמואל א כ")
             } else if jCal.isRoshChodesh() {
                 return HaftarahReading(text: "השמים כסאי", source: "ישעיה ס\"ו [הפטרת ר\"ח]")
             }
         }
-        
-        // Prepare 17 Tammuz date for Pinchas logic
-        let tammuz17 = jCal.copy() 
-        tammuz17.setJewishDate(year: jCal.getJewishYear(), month: JewishCalendar.TAMMUZ, dayOfMonth: 17)
         
         // Default weekly parasha mapping
         switch jCal.getParshah() {
@@ -99,7 +95,7 @@ struct WeeklySephardicHaftarot {
         case .SHEMOS: return HaftarahReading(text: "דברי ירמיהו", source: "ירמיה א")
         case .VAERA: return HaftarahReading(text: "כה אמר", source: "יחזקאל כ\"ח")
         case .BO: return HaftarahReading(text: "הדבר אשר", source: "ירמיה מ\"ו")
-        case .BESHALACH: return HaftarahReading(text: "ותשר דבורה", source: "שופטים ד")
+        case .BESHALACH: return HaftarahReading(text: "ותשר דבורה", source: "שופטים ה")
         case .YISRO: return HaftarahReading(text: "בשנת מות", source: "ישעיה ו")
         case .MISHPATIM: return HaftarahReading(text: "הדבר אשר", source: "ירמיה ל\"ד")
         case .TERUMAH: return HaftarahReading(text: "וה' נתן", source: "מלכים א ה")
@@ -125,8 +121,9 @@ struct WeeklySephardicHaftarot {
         case .CHUKAS: return HaftarahReading(text: "ויפתח הגלעדי", source: "שופטים י\"א")
         case .BALAK, .CHUKAS_BALAK: return HaftarahReading(text: "והיה שארית", source: "מיכה ה")
         case .PINCHAS:
-            return jCal.workingDate < tammuz17.workingDate
-                ? HaftarahReading(text: "ויד יהוה", source: "מלכים י\"ח")
+            // On or before 17 Tammuz (Shabbat 17 Tammuz reads Pinchas's own haftarah, the fast is pushed off)
+            return jCal.getJewishMonth() == JewishCalendar.TAMMUZ && jCal.getJewishDayOfMonth() <= 17
+                ? HaftarahReading(text: "ויד יהוה", source: "מלכים א י\"ח")
                 : HaftarahReading(text: "דברי ירמיהו", source: "ירמיה א")
         case .MATOS: return HaftarahReading(text: "דברי ירמיהו", source: "ירמיה א")
         case .MASEI, .MATOS_MASEI: return HaftarahReading(text: "שמעו דבר", source: "ירמיה ב")
@@ -135,7 +132,7 @@ struct WeeklySephardicHaftarot {
         case .EIKEV: return HaftarahReading(text: "ותאמר ציון", source: "ישעיה מ\"ט")
         case .REEH: return HaftarahReading(text: "עניה סערה", source: "ישעיה נ\"ד")
         case .SHOFTIM: return HaftarahReading(text: "אנכי אנכי", source: "ישעיה נ\"א")
-        case .KI_SEITZEI: return HaftarahReading(text: "רוני עקרה", source: "ישעיה נ\"ד")
+        case .KI_SEITZEI: return HaftarahReading(text: "רני עקרה", source: "ישעיה נ\"ד")
         case .KI_SAVO: return HaftarahReading(text: "קומי אורי", source: "ישעיה ס")
         case .NITZAVIM, .NITZAVIM_VAYEILECH: return HaftarahReading(text: "שוש אשיש", source: "ישעיה ס\"א")
         case .VAYEILECH: return HaftarahReading(text: "שובה ישראל", source: "הושע י\"ד")
