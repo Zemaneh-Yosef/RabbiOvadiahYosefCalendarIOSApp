@@ -15,11 +15,6 @@ enum DataGuard {
         AtmosphereGuard.cleanSeries(series, kind, source: source)
     }
 
-    /// Why a horizon set from the server (as JSON) cannot be this location's terrain, or nil (`horizonProblem`).
-    static func horizonProblem(_ set: JSONValue, lat: Double, lon: Double) -> String? {
-        guard set.object != nil, let typed = try? set.decode(HorizonSet.self) else { return "not a horizon" }
-        return AtmosphereGuard.horizonProblem(typed, lat, lon)
-    }
 }
 
 enum DataSunsetAir {

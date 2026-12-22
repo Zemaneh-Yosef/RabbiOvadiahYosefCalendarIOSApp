@@ -1079,7 +1079,7 @@ struct SiddurChooserView: View {
             if (solarMidnight != nil && calendar.component(.hour, from: Date()) < 3 && calendar.component(.hour, from: solarMidnight!) <= 3) {
                 currentZmanimCalendar.workingDate = currentZmanimCalendar.workingDate.addingTimeInterval(-86400)
             }
-            if Date() > currentZmanimCalendar.getSecondAshmora() ?? Date() && Date() < currentZmanimCalendar.getSolarMidnightIfSunTransitNil() ?? Date() {
+            if Date() > currentZmanimCalendar.getSecondAshmora() ?? Date() && Date() < currentZmanimCalendar.getSolarMidnight() ?? Date() {
                 return true
             }
         case "תיקון חצות" :

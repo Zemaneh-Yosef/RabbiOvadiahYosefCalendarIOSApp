@@ -157,41 +157,9 @@ struct UpcomingZmanim: Widget {
 
 func getNextUpcomingZmanim(forTime: Date, zmanimCalendar: ROYZmanimCalendar, count: Int = 5) -> [ZmanListEntry] {
     let defaults = UserDefaults.getMyUserDefaults()
-    var upcomingZmanim: [ZmanListEntry] = []
-    var zmanim = Array<ZmanListEntry>()
-    var today = forTime
     let jewishCalendar = getJewishCalendar(timezone: zmanimCalendar.geoLocation.timeZone)
-    
-    // Load yesterday's zmanim
-    today = today.advanced(by: -86400)
-    jewishCalendar.workingDate = today
-    zmanimCalendar.workingDate = today
-    zmanim = ZmanimFactory.addZmanim(list: zmanim, defaults: defaults, zmanimCalendar: zmanimCalendar, jewishCalendar: jewishCalendar)
+    let upcomingZmanim = ZmanimFactory.upcomingZmanim(after: forTime, count: count, defaults: defaults, zmanimCalendar: zmanimCalendar, jewishCalendar: jewishCalendar)
 
-    // Load today's zmanim
-    today = today.advanced(by: 86400)
-    jewishCalendar.workingDate = today
-    zmanimCalendar.workingDate = today
-    zmanim = ZmanimFactory.addZmanim(list: zmanim, defaults: defaults, zmanimCalendar: zmanimCalendar, jewishCalendar: jewishCalendar)
-
-    // Load tomorrow's zmanim
-    today = today.advanced(by: 86400)
-    jewishCalendar.workingDate = today
-    zmanimCalendar.workingDate = today
-    zmanim = ZmanimFactory.addZmanim(list: zmanim, defaults: defaults, zmanimCalendar: zmanimCalendar, jewishCalendar: jewishCalendar)
-
-    // Reset to the original date
-    zmanimCalendar.workingDate = forTime
-    jewishCalendar.workingDate = forTime
-    
-    // Filter upcoming zmanim (sorted by time)
-    let filteredZmanim: [ZmanListEntry] = zmanim
-        .filter { $0.zman != nil && $0.zman! > Date() }
-        .sorted { $0.zman! < $1.zman! }
-    
-    // Take the next `count` zmanim (five by default)
-    upcomingZmanim = Array(filteredZmanim.prefix(count))
-    
     // Ensure at least one entry is returned, even if there's an error
     if upcomingZmanim.isEmpty {
         return [ZmanListEntry(title: "Error", zman: Date())]

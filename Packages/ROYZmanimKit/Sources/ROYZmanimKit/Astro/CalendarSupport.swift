@@ -21,10 +21,10 @@ public extension ROYSPACalculator {
 
     /// The base level of the day's sunrise or sunset for the person's place (ROYZmanim.baseLevelDay's levelOf): the Sun's
     /// azimuth at the sea-level time (seaLevelEpochMs) picks the horizon set's entry. nil = count as before.
-    func baseLevel(on date: LocalDate, geoLocation: GeoLocation, horizon: HorizonSet, event: SolarEvent, seaLevelEpochMs: Double) -> SetBaseLevel? {
+    func baseLevel(on date: LocalDate, geoLocation: GeoLocation, horizon: HorizonSet, event: SolarEvent, seaLevelEpochMs: Double, own: OwnBase? = nil) -> SetBaseLevel? {
         guard seaLevelEpochMs.isFinite else { return nil }
         let az = solarAzimuth(epochMs: seaLevelEpochMs.rounded(), geoLocation: geoLocation)
-        return getBaseLevelFromSet(date, geoLocation, horizon, event, azimuthDeg: az)
+        return getBaseLevelFromSet(date, geoLocation, horizon, event, azimuthDeg: az, own: own)
     }
 }
 

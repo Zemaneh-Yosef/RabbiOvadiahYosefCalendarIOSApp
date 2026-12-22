@@ -753,37 +753,11 @@ struct ZmanimView: View {
     }
 
     func setNextUpcomingZman() {
-        var theZman: Date? = nil
-        var zmanim = Array<ZmanListEntry>()
-        var today = Date()
-        
-        let jCal = jewishCalendar.copy()
-        let zmanCal = zmanimCalendar.copy()
-        
-        today = today.advanced(by: -86400)//yesterday
-        jCal.workingDate = today
-        zmanCal.workingDate = today
-        zmanim = ZmanimFactory.addZmanim(list: zmanim, defaults: defaults, zmanimCalendar: zmanCal, jewishCalendar: jCal, add66Misheyakir: useWeeklyView)
-        
-        today = today.advanced(by: 86400)//today
-        jCal.workingDate = today
-        zmanCal.workingDate = today
-        zmanim = ZmanimFactory.addZmanim(list: zmanim, defaults: defaults, zmanimCalendar: zmanCal, jewishCalendar: jCal, add66Misheyakir: useWeeklyView)
-        
-        today = today.advanced(by: 86400)//tomorrow
-        jCal.workingDate = today
-        zmanCal.workingDate = today
-        zmanim = ZmanimFactory.addZmanim(list: zmanim, defaults: defaults, zmanimCalendar: zmanCal, jewishCalendar: jCal, add66Misheyakir: useWeeklyView)
-                
-        for entry in zmanim {
-            let zman = entry.zman
-            if zman != nil {
-                if zman! > Date() && (theZman == nil || zman! < theZman!) {
-                    theZman = zman
-                }
-            }
-        }
-        nextUpcomingZman = theZman
+        nextUpcomingZman = ZmanimFactory.upcomingZmanim(count: 1, defaults: defaults, zmanimCalendar: zmanimCalendar, jewishCalendar: jewishCalendar, add66Misheyakir: useWeeklyView).first?.zman
+        // today's visible sunrise was asked for above: tomorrow's is computed after it (in the background), ready for a swipe to the next day
+        let tomorrow = zmanimCalendar.copy()
+        tomorrow.workingDate = Date().addingTimeInterval(86400)
+        _ = tomorrow.getHaNetz()
     }
     
     func createBackgroundThreadForNextUpcomingZman() {
@@ -1200,13 +1174,13 @@ struct ZmanimView: View {
 //            }
             Button(action: {
                 useElevation.toggle()
-                defaults.setUseElevationByUser(useElevation) // the ground elevation and the terrain horizon together
+                defaults.setUseElevationByUser(useElevation) // the ground elevation (not the visible sunrise)
                 GlobalStruct.useElevation = useElevation
                 resolveElevation()
                 recreateZmanimCalendar()
                 setNextUpcomingZman()
                 updateZmanimList()
-                ROYZmanim.dataSettingsChanged() // the terrain follows it: the Netz countdown loads or drops it too
+                ROYZmanim.dataSettingsChanged() // the other screens draw with it too
                 NotificationManager.instance.initializeLocationObjectsAndSetNotifications()
             }) {
                 if useElevation {
@@ -2820,6 +2794,17 @@ struct ZmanimView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: ROYZmanimContext.deferredTracesDidFinish)) { _ in
             zmanimDataDidLoad(computedVisibleSunrise: true)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: OwnBases.didArrive)) { _ in
+            // the base level of this very place arrived after the times were shown (a new elevation, or the server was still
+            // building it): the elevated times move with it, here, on the widgets, the notifications and the watch
+            recreateZmanimCalendar(loadData: false)
+            syncCalendarDates()
+            setNextUpcomingZman()
+            updateZmanimList()
+            WidgetCenter.shared.reloadAllTimelines()
+            NotificationManager.instance.initializeLocationObjectsAndSetNotifications()
+            sessionManager.sendSettings(locationName: locationName)
         }
         .onReceive(NotificationCenter.default.publisher(for: ROYZmanim.statusDidChange)) { _ in
             refreshDataStatus()

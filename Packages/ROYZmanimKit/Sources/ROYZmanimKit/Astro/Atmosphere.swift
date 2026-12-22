@@ -350,6 +350,33 @@ public func seaHorizonAltitude(_ atm: Atmosphere, _ ho: Double, _ R: Double, _ f
     return -acos(min(1, (1 + atm.nm1(floorM)) * (R + floorM) / ((1 + atm.nm1(ho)) * (R + ho)))) / DEG
 }
 
+/// Ground distance (m) from the eye to where its level horizon over a surface at floorM lies, with rays bent by one curvature,
+/// -dn/dh at the mean height of the eye and the floor (as terrestrialRefraction bends them): over an Earth of radius
+/// 1 / (1/R - curvature) they are straight, and touch it at Re * acos(Re / (Re + ho - floorM)). 0 when the eye is not above the
+/// floor; infinite where the rays bend as sharply as the Earth curves (they never come down to it).
+public func floorTangentM(_ atm: Medium, _ ho: Double, _ floorM: Double, _ R: Double) -> Double {
+    if !(ho > floorM) { return 0 }
+    let inv = 1 / R + atm.dndh((ho + floorM) / 2)
+    if !(inv > 0) { return .infinity }
+    let re = 1 / inv
+    return re * acos(re / (re + ho - floorM))
+}
+
+/// Whether the level horizon over a direction's floor counts for its point of the server's horizon (`heightM`, the farthest of it
+/// and its alternates `farM` away). The floor is the lowest surface out to the farthest point only: it says nothing of the land
+/// beyond, so the level horizon over it (a plain at that height out to wherever its horizon lies) holds only where that surface is
+/// known to be there:
+///  - the point itself is on the floor: the horizon is that surface (the sea, a lake, a plain);
+///  - the floor's horizon lies nearer than the farthest point: a ray to the point would pass beneath it (the far shore across Lake
+///    Michigan). A ray traced through the air (`supportsHeightAt`, `terrainRays`) finds that itself: it stops at the surface, and
+///    the point's elevation is the surface's edge.
+/// A ridge nearer than the floor's horizon (a hill's valley below a nearer ridge) stands as it is seen.
+func floorHorizonCounts(_ atm: Medium, _ ho: Double, _ heightM: Double, _ farM: Double, _ floorM: Double, _ R: Double, terrainRays: Bool) -> Bool {
+    if !(heightM > floorM) { return true }
+    if terrainRays && atm.supportsHeightAt { return false }
+    return floorTangentM(atm, ho, floorM, R) <= farM
+}
+
 /// Terrestrial refraction (deg): -dn/dh at the mean height times half the path.
 public func terrestrialRefraction(_ atm: Medium, _ h1: Double, _ h2: Double, _ pathM: Double) -> Double {
     -atm.dndh((h1 + h2) / 2) * pathM / 2 / DEG

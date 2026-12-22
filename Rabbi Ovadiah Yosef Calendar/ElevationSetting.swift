@@ -10,8 +10,8 @@ import Foundation
 import KosherSwift
 import ROYZmanimKit
 
-/// The one elevation setting (Android 66a82ca): the ground elevation of each location (its height above sea level) and the
-/// terrain horizon downloaded for the visible sunrise and sunset (the ROYZmanim refraction server), on or off together.
+/// The elevation setting: whether sunrise and sunset, and the zmanim counted from them, are the elevated ones (the ground elevation
+/// of each location, over its base level) or the sea-level (mishor) ones. The visible sunrise doesn't depend on it.
 ///
 /// Until the user sets it, it is on, unless the refraction server could not be reached: then it falls back to the old default,
 /// on in Israel and off outside it (ElevationChoice.resolved; ServerReachability). The server is assumed reachable each time

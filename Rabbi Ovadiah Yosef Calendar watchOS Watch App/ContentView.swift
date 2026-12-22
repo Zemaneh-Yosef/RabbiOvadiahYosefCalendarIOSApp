@@ -698,38 +698,11 @@ func addTekufaLength(list: Array<ZmanListEntry>, tekufa: Date?, dateFormatter: D
 }
 
 func setNextUpcomingZman() {
-    var theZman: ZmanListEntry? = nil
-    var zmanim = Array<ZmanListEntry>()
-    var today = Date()
-    
-    today = today.advanced(by: -86400)//yesterday
-    jewishCalendar.workingDate = today
-    zmanimCalendar.workingDate = today
-    zmanim = ZmanimFactory.addZmanim(list: zmanim, defaults: defaults, zmanimCalendar: zmanimCalendar, jewishCalendar: jewishCalendar)
-    
-    today = today.advanced(by: 86400)//today
-    jewishCalendar.workingDate = today
-    zmanimCalendar.workingDate = today
-    zmanim = ZmanimFactory.addZmanim(list: zmanim, defaults: defaults, zmanimCalendar: zmanimCalendar, jewishCalendar: jewishCalendar)
-
-    today = today.advanced(by: 86400)//tomorrow
-    jewishCalendar.workingDate = today
-    zmanimCalendar.workingDate = today
-    zmanim = ZmanimFactory.addZmanim(list: zmanim, defaults: defaults, zmanimCalendar: zmanimCalendar, jewishCalendar: jewishCalendar)
-
+    let upcoming = ZmanimFactory.upcomingZmanim(count: nil, defaults: defaults, zmanimCalendar: zmanimCalendar, jewishCalendar: jewishCalendar)
     zmanimCalendar.workingDate = userChosenDate//reset
     jewishCalendar.workingDate = userChosenDate//reset
-    
-    for entry in zmanim {
-        let zman = entry.zman
-        if zman != nil {
-            if zman! > Date() && (theZman == nil || zman! < theZman?.zman ?? Date()) {
-                theZman = entry
-            }
-        }
-    }
-    nextUpcomingZman = theZman
-    saveComplicationZmanim(zmanim)
+    nextUpcomingZman = upcoming.first
+    saveComplicationZmanim(upcoming)
 }
 
 /// Gives the complication the zmanim still to come (today's and tomorrow's), as shown here, and reloads it when they changed.

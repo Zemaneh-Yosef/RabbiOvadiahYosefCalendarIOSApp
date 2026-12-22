@@ -15,17 +15,7 @@ class ZmanimFactory {
         let useAHZmanim = defaults.bool(forKey: "LuachAmudeiHoraah")
         var temp = list
         let zmanimNames = ZmanimTimeNames(defaults: defaults)
-        if jewishCalendar.isRegularTaanis() && jewishCalendar.getYomTovIndex() != JewishCalendar.TISHA_BEAV {
-            temp.append(ZmanListEntry(title: zmanimNames.getTaanitString() + zmanimNames.getStartsString(),
-                                      zman: useAHZmanim ? zmanimCalendar.getAlosAmudeiHoraah() : zmanimCalendar.getAlos72Zmanis(),
-                                      type: .fastStartsNonTishaBavZman,
-                                      secondTreatment: .roundEarlier))
-        }
-        temp.append(ZmanListEntry(title: zmanimNames.getAlotString(),
-                                  desc: "Alot Hashachar",
-                                  zman: useAHZmanim ? zmanimCalendar.getAlosAmudeiHoraah() : zmanimCalendar.getAlos72Zmanis(),
-                                  type: .alotHashacharZman,
-                                  secondTreatment: .roundEarlier))
+        temp += dawn(defaults: defaults, zmanimCalendar: zmanimCalendar, jewishCalendar: jewishCalendar)
         temp.append(ZmanListEntry(title: zmanimNames.getTalitTefilinString(),
                                   desc: "Talit And Tefilin",
                                   zman: useAHZmanim ? zmanimCalendar.getMisheyakir60AmudeiHoraah() : zmanimCalendar.getMisheyakir60MinutesZmanis(),
@@ -262,12 +252,71 @@ class ZmanimFactory {
                                  isForTommorow: false)
             }
         }
-        temp.append(ZmanListEntry(title: zmanimNames.getChatzotLaylaString(),
-                                  desc: "Chatzot Layla",
-                                  zman:zmanimCalendar.getSolarMidnightIfSunTransitNil(),
-                                  type: .chatzotLaylaZman,
-                                  secondTreatment: .roundLater))
+        temp.append(chatzotLayla(defaults: defaults, zmanimCalendar: zmanimCalendar))
         return temp
+    }
+
+    /// The first zman of a day's list: dawn, and on a fast day its start.
+    private static func dawn(defaults: UserDefaults, zmanimCalendar: ROYZmanimCalendar, jewishCalendar: JewishCalendar) -> [ZmanListEntry] {
+        let useAHZmanim = defaults.bool(forKey: "LuachAmudeiHoraah")
+        let zmanimNames = ZmanimTimeNames(defaults: defaults)
+        var temp: [ZmanListEntry] = []
+        if jewishCalendar.isRegularTaanis() && jewishCalendar.getYomTovIndex() != JewishCalendar.TISHA_BEAV {
+            temp.append(ZmanListEntry(title: zmanimNames.getTaanitString() + zmanimNames.getStartsString(),
+                                      zman: useAHZmanim ? zmanimCalendar.getAlosAmudeiHoraah() : zmanimCalendar.getAlos72Zmanis(),
+                                      type: .fastStartsNonTishaBavZman,
+                                      secondTreatment: .roundEarlier))
+        }
+        temp.append(ZmanListEntry(title: zmanimNames.getAlotString(),
+                                  desc: "Alot Hashachar",
+                                  zman: useAHZmanim ? zmanimCalendar.getAlosAmudeiHoraah() : zmanimCalendar.getAlos72Zmanis(),
+                                  type: .alotHashacharZman,
+                                  secondTreatment: .roundEarlier))
+        return temp
+    }
+
+    /// The last zman of a day's list. It needs no sunrise or sunset, so it is known without the day's weather.
+    private static func chatzotLayla(defaults: UserDefaults, zmanimCalendar: ROYZmanimCalendar) -> ZmanListEntry {
+        ZmanListEntry(title: ZmanimTimeNames(defaults: defaults).getChatzotLaylaString(),
+                      desc: "Chatzot Layla",
+                      zman: zmanimCalendar.getSolarMidnight(),
+                      type: .chatzotLaylaZman,
+                      secondTreatment: .roundLater)
+    }
+
+    /// The next `count` zmanim after `now`, in time order, from the lists the app shows (nil: all of today's and tomorrow's). Only
+    /// what can hold them is calculated: today's list; last night's chatzot, which may be after 12 AM (the rest of yesterday's list
+    /// has passed by then, up to about 62 degrees north or south, where the nights are always long enough); and tomorrow's list once
+    /// today's hasn't enough left (only tomorrow's dawn, for the single next zman). The calendars passed in are left as they are.
+    static func upcomingZmanim(after now: Date = Date(), count: Int?, defaults: UserDefaults, zmanimCalendar: ROYZmanimCalendar, jewishCalendar: JewishCalendar, add66Misheyakir: Bool = false) -> [ZmanListEntry] {
+        let zmanCal = zmanimCalendar.copy()
+        let jCal = jewishCalendar.copy()
+        var placeCalendar = Calendar(identifier: .gregorian)
+        placeCalendar.timeZone = zmanCal.geoLocation.timeZone
+        func setDay(_ offset: Int) {
+            let day = placeCalendar.date(byAdding: .day, value: offset, to: now) ?? now.addingTimeInterval(Double(offset) * 86400)
+            zmanCal.workingDate = day
+            jCal.workingDate = day
+        }
+        setDay(-1)
+        var zmanim = [chatzotLayla(defaults: defaults, zmanimCalendar: zmanCal)]
+        setDay(0)
+        zmanim = addZmanim(list: zmanim, defaults: defaults, zmanimCalendar: zmanCal, jewishCalendar: jCal, add66Misheyakir: add66Misheyakir)
+
+        // today's list may also hold times of tomorrow (when Shabbat or Yom Tov ends): those come after tomorrow's own first zmanim
+        let tonight = zmanCal.getSolarMidnight() ?? .distantFuture
+        let left = zmanim.filter { $0.zman.map { $0 > now && $0 <= tonight } ?? false }.count
+        if count.map({ left < $0 }) ?? true {
+            setDay(1)
+            let tomorrowsDawn = count == 1 ? dawn(defaults: defaults, zmanimCalendar: zmanCal, jewishCalendar: jCal) : []
+            if tomorrowsDawn.contains(where: { $0.zman != nil }) {
+                zmanim += tomorrowsDawn
+            } else {
+                zmanim = addZmanim(list: zmanim, defaults: defaults, zmanimCalendar: zmanCal, jewishCalendar: jCal, add66Misheyakir: add66Misheyakir)
+            }
+        }
+        let upcoming = zmanim.filter { ($0.zman ?? .distantPast) > now }.sorted { $0.zman! < $1.zman! }
+        return count.map { Array(upcoming.prefix($0)) } ?? upcoming
     }
     
     /// Minutes before sunset for candle lighting: the user's setting, or 20 by default. Shown as a whole number (20, not 20.0).

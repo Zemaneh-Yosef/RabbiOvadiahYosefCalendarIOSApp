@@ -37,7 +37,8 @@ final class ProviderTests: XCTestCase {
         let date = PlainDate(string: "2026-12-03")!.localDate
 
         let cal = await p.calendar(for: geo, date: date, settings: settings)
-        XCTAssertEqual(replay.unknown, [])
+        // the place's own base level is newer than the recordings (OwnBaseTests): without it, the nearest vantage point's
+        XCTAssertEqual(replay.unknown.filter { !$0.contains("/v1/base?") }, [])
         XCTAssertTrue(cal.baseLevelAvailable)
         XCTAssertTrue(cal.resolvedUseElevation)
         XCTAssertNotNil(p.nextRefresh(for: geo, settings: settings))
@@ -70,9 +71,10 @@ final class ProviderTests: XCTestCase {
     /// The user's explicit "off" wins in Israel, even where the place has a base level: sea-level times.
     func testExplicitOffInIsraelIsSeaLevel() async throws {
         let (place, g, geo) = try jerusalem()
-        let (p, _) = try provider(place, cache: MemoryRefractionCache())
+        let (p, replay) = try provider(place, cache: MemoryRefractionCache())
         let off = ROYZmanimSettings(elevationChoice: .userOff, inIsrael: true)
         let cal = await p.calendar(for: geo, date: PlainDate(string: "2026-12-05")!.localDate, settings: off)
+        let askedBefore = replay.asked.count
         XCTAssertTrue(cal.baseLevelAvailable)
         XCTAssertFalse(cal.resolvedUseElevation)
         XCTAssertNil(cal.baseLevelDayInfo)
@@ -90,6 +92,12 @@ final class ProviderTests: XCTestCase {
             XCTAssertTrue(c.resolvedUseElevation)
             XCTAssertNotNil(c.baseLevelDayInfo)
         }
+        // the switch loads nothing again, and the visible sunrise is the same either way
+        XCTAssertEqual(replay.asked.filter { !$0.contains("/v1/base?") }.count, askedBefore)
+        let onCal = p.cachedCalendar(for: geo, date: PlainDate(string: "2026-12-05")!.localDate, settings: on)
+        XCTAssertNotNil(cal.getHaNetz())
+        XCTAssertTrue(onCal.hasVisibleSunrise)
+        XCTAssertEqual(onCal.getHaNetz(), cal.getHaNetz())
         // unset: on while the refraction server can be reached, also outside Israel (Android 66a82ca); when it can't, on in
         // Israel only; a choice the user made wins either way
         let abroad = ROYZmanimContext.standard(ROYZmanimSettings(elevationChoice: .unset, inIsrael: false))

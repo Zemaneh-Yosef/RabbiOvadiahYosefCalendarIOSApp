@@ -86,7 +86,7 @@ public struct SetBaseLevel: Hashable, Sendable {
     public var eyeM: Double
     public var horizonKm: Double
     public var apparentDeg: Double
-    /// Distance (km) from the person to the vantage point whose candidates were used.
+    /// Distance (km) from the person to the vantage point whose candidates were used (0: the person's own place).
     public var fromKm: Double
 }
 
@@ -164,6 +164,9 @@ public final class HorizonThresholds: @unchecked Sendable {
 private let RIDGE_RUN = 16
 /// Where the ray tracer's search for a ridge stops: within this of the target, m (secantElevation).
 private let RAY_TOLERANCE_M = 0.01
+/// How much lower (deg) a threshold interpolated in the refraction table is taken to be than one from a ray of its own, at most (the
+/// website's THRESHOLD_SLACK_DEG): it decides only which points are traced.
+private let THRESHOLD_SLACK_DEG = 0.01
 /// How closely a visible sunrise / sunset is searched for, seconds.
 private let SEARCH_TOLERANCE_S = 1e-3
 
@@ -1122,11 +1125,17 @@ open class ROYSPACalculator: SPACalculator {
                 lk.lock(); defer { lk.unlock() }
                 if let el = p.elevationDeg { return nanMax(el, seaAlt) }
                 let fl = (p.floorM?.isFinite ?? false) ? p.floorM! : floorM
-                let sea: Double
-                if let v = seaOver.m[fl] { sea = v } else { sea = atm.seaHorizon(ho, R, fl, nearFor(fl)); seaOver.m[fl] = sea }
-                var a = elevationOver(fl, p.heightM ?? .nan, (p.distanceKm ?? .nan) * 1000)
-                for alt in p.alternates ?? [] where alt.count >= 2 { a = nanMax(a, elevationOver(fl, alt[1], alt[0] * 1000)) }
-                return nanMax(a, sea)
+                func seaAltOver(_ f: Double) -> Double {
+                    if let v = seaOver.m[f] { return v }
+                    let v = atm.seaHorizon(ho, R, f, nearFor(f))
+                    seaOver.m[f] = v
+                    return v
+                }
+                var farM = (p.distanceKm ?? .nan) * 1000
+                var a = elevationOver(fl, p.heightM ?? .nan, farM)
+                for alt in p.alternates ?? [] where alt.count >= 2 { a = nanMax(a, elevationOver(fl, alt[1], alt[0] * 1000)); farM = nanMax(farM, alt[0] * 1000) }
+                if floorHorizonCounts(atm, ho, p.heightM ?? .nan, farM, fl, R, terrainRays: terrainRays) { a = nanMax(a, seaAltOver(fl)) }
+                return nanMax(a, seaAltOver(min(floorM, fl)))
             })
     }
 
@@ -1162,10 +1171,25 @@ open class ROYSPACalculator: SPACalculator {
     }
 
     /// getBaseLevel for a horizon set from the server, for the person's own place and height (geoLocation's elevation is
-    /// the eye): the candidates of the set's point nearest the place with an entry within 1 deg of the Sun's azimuth.
+    /// the eye). With the server's candidates for this very place and height (`own`), the base is found from that place and
+    /// eye, at the entry nearest the Sun's azimuth (they lie every 0.5 deg, so at most 0.25 off), and fromKm is 0. Without
+    /// them: the candidates of the set's point nearest the place with an entry within 1 deg of the Sun's azimuth.
     /// nil when no point has candidates there (the caller counts as before).
-    public func getBaseLevelFromSet(_ date: LocalDate, _ g: GeoLocation, _ set: HorizonSet, _ ev: SolarEvent, azimuthDeg: Double) -> SetBaseLevel? {
+    public func getBaseLevelFromSet(_ date: LocalDate, _ g: GeoLocation, _ set: HorizonSet, _ ev: SolarEvent, azimuthDeg: Double, own: OwnBase? = nil) -> SetBaseLevel? {
         lock.lock(); defer { lock.unlock() }
+        if let own = own {
+            func gap(_ q: HorizonPoint) -> Double {
+                let turn = ((q.azimuthDeg - azimuthDeg).truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
+                return abs((turn + 540).truncatingRemainder(dividingBy: 360) - 180)
+            }
+            if let e = (own.point.horizon(ev) ?? []).filter({ $0.baseCandidates != nil }).min(by: { gap($0) < gap($1) }) {
+                let eye = own.point.height
+                let spot = GeoLocation(locationName: "base", latitude: g.getLatitude(), longitude: g.getLongitude(), elevation: max(0, eye), timeZone: g.getTimeZone())
+                if let b = getBaseLevel(date, spot, e.baseCandidates!, ev, ObserverHeight(heightM: eye, groundM: own.point.ground)) {
+                    return SetBaseLevel(baseM: b.baseM, aboveM: max(0, eye - b.baseM), eyeM: eye, horizonKm: b.horizonKm, apparentDeg: b.apparentDeg, fromKm: 0)
+                }
+            }
+        }
         let lat = g.getLatitude(), lon = g.getLongitude()
         let kx = cos(lat * Double.pi / 180)
         var entry: HorizonPoint? = nil, point: HorizonSetPoint? = nil
@@ -1248,6 +1272,10 @@ open class ROYSPACalculator: SPACalculator {
         }
         /// the one over the lowest floor, which every point is at or above
         func seaAlt() -> Double { seaAltOver(floorM) }
+        // Behind a ridge its floor says nothing, but the sea (or the basin floor) is still there: no ray aimed below its horizon gets
+        // past, so a point seen lower than that (a hilltop with the open sea beyond) is hidden by it
+        let lowFloor = min(base, floorM)
+        func lowSea() -> Double { seaAltOver(lowFloor) }
         let n = profile.count
         precondition(n >= 2, "Horizon profile needs at least two points")
         /// a point's azimuth in [0, 360)
@@ -1263,20 +1291,22 @@ open class ROYSPACalculator: SPACalculator {
             let hint = RidgeHint()
             for i in (r * RIDGE_RUN)..<min(n, (r + 1) * RIDGE_RUN) {
                 let p = profile[i]
-                var app: Double, sea = seaAlt()
+                var app: Double, sea = lowSea()
                 if let el = p.elevationDeg {
                     app = el
+                    sea = jsMax(sea, seaAlt())
                 } else {
                     // this direction's own floor (the server's floorM), else the one for the whole horizon
                     let fl = floorOf(p)
-                    sea = seaAltOver(fl)
                     let elevation: (Double, Double, Bool) -> Double = { hm, dm, main in
                         terrainRays
                             ? terrainElevation(air(), ho, hm, dm, R, fl, images, nearFor(fl), main ? hint : nil)
                             : geometricElevation(ho, hm, dm, R) + terrestrialRefraction(air(), ho, hm, hypot(dm, (R + hm) * cos(dm / R) - (R + ho)))
                     }
                     app = elevation(p.heightM ?? .nan, (p.distanceKm ?? .nan) * 1000, true)
-                    for alt in p.alternates ?? [] where alt.count >= 2 { app = jsMax(app, elevation(alt[1], alt[0] * 1000, false)) }
+                    var farM = (p.distanceKm ?? .nan) * 1000
+                    for alt in p.alternates ?? [] where alt.count >= 2 { app = jsMax(app, elevation(alt[1], alt[0] * 1000, false)); farM = jsMax(farM, alt[0] * 1000) }
+                    if floorHorizonCounts(air(), ho, p.heightM ?? .nan, farM, fl, R, terrainRays: terrainRays) { sea = jsMax(sea, seaAltOver(fl)) }
                 }
                 apps[i] = jsMax(app, sea)
             }
@@ -1296,6 +1326,8 @@ open class ROYSPACalculator: SPACalculator {
             return l
         }
         func refrAt(_ a: Double) -> Double {
+            // a ridge below the level horizon over floorM: outside the table, and beyond the ridge only lowFloor holds
+            if a < seaAlt() { return scale * air().refraction(ho, max(a, lowSea() + 1e-7), R, lowFloor) }
             let tb = ladder().around(a, air, cores: cores()), A = tb.a, tab = tb.refr, N = tab.count
             var i = 0, j = N - 1
             if a <= A[0] { j = 1 }
@@ -1342,12 +1374,12 @@ open class ROYSPACalculator: SPACalculator {
                 if thr[k].isNaN { let app = appAt(k); thr[k] = app - refrAt(app) }
                 return thr[k]
             }
-            // every point is at or above the sea horizon over the lowest floor (seaAlt), so its threshold is at or above that
-            // horizon's (the true altitude climbs with the apparent one)
+            // every point is at or above the sea horizon over lowFloor (lowSea), so its threshold is at or above that horizon's
+            // (the true altitude climbs with the apparent one)
             var lowest: Double? = nil
             lowerBound = {
                 if let v = lowest { return v }
-                let v = seaAlt() - refrAt(seaAlt())
+                let v = lowSea() - refrAt(lowSea())
                 lowest = v
                 return v
             }
@@ -1384,7 +1416,11 @@ open class ROYSPACalculator: SPACalculator {
                 low = lowestSeen(p.distanceKm ?? .nan, p.heightM ?? .nan)
                 for alt in p.alternates ?? [] where alt.count >= 2 { low = jsMax(low, lowestSeen(alt[0], alt[1])) }
             }
-            bounds[k] = low <= seaAlt() ? lowerBound() : low - refrAt(low)
+            if low <= lowSea() { bounds[k] = lowerBound() } else {
+                bounds[k] = low - refrAt(low)
+                // from a ray of its own (refrAt), while the point's threshold may be interpolated in the table
+                if low < seaAlt() { bounds[k] = bounds[k].isFinite ? max(bounds[k] - THRESHOLD_SLACK_DEG, lowerBound()) : lowerBound() }
+            }
             return bounds[k]
         }
         return HorizonThresholds(azimuthDeg: azimuthDeg, core: core, lowerBound: lowerBound, apparent: appAt, threshold: thrAt, bound: boundAt)

@@ -135,7 +135,7 @@ struct ZmanimSettingsView: View {
                     }
                 }
             } footer: {
-                Text("Use the ground elevation of your location and the terrain horizon around you for sunrise and sunset (the ROYZmanim refraction server). Off: sea-level (mishor) times.")
+                Text("Use the ground elevation of your location for sunrise and sunset. Off: sea-level (mishor) times. The visible sunrise is the same either way.")
                     + Text(" ")
                     + (hasElevationChoice ? Text("You chose this setting.") : Text("Now following the default."))
             }

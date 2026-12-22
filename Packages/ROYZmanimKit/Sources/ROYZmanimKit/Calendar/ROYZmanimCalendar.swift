@@ -188,7 +188,9 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
 
     /// `minutes` fixed minutes after the listed sunset.
     override open func getTzaisAteretTorah(minutes: Double) -> Date? {
-        getListedSunset()?.addingTimeInterval(minutes * 60)
+        guard let tzeit = getListedSunset()?.addingTimeInterval(minutes * 60) else { return nil }
+        // never later than chatzot layla, which comes first only in the far north or south (from about 65 degrees)
+        return getSolarMidnight().map { min($0, tzeit) } ?? tzeit
     }
 
     // MARK: Visible sunrise
@@ -198,7 +200,15 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
     /// website's getNetz since 2 December 2026).
     static let firstGlimpse = VisibleOptions(inversionCorrection: true)
 
-    private var visibleKey: String { "\(placeKey)|\(PlainDate(localDate).description)" }
+    /// Without the elevation: it is traced from the horizon's own vantage points at their own heights, so the place's (which the
+    /// elevation setting changes) has no part in it.
+    private var visibleKey: String {
+        "\(geoLocation.getLatitude())|\(geoLocation.getLongitude())|\(geoLocation.getTimeZone().identifier)|\(PlainDate(localDate).description)"
+    }
+    private var visiblePlace: GeoLocation {
+        GeoLocation(locationName: geoLocation.getLocationName(), latitude: geoLocation.getLatitude(), longitude: geoLocation.getLongitude(),
+                    elevation: 0, timeZone: geoLocation.getTimeZone())
+    }
 
     /// The visible sunrise over the terrain horizon; nil without terrain data or when the Sun isn't seen to rise. Ray
     /// traced once per date and place, then kept in the context.
@@ -211,7 +221,8 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
             context.traceInBackground(visibleKey) { _ = calendar.getHaNetz() }
             return nil
         }
-        let ms = context.visibleSunrise(visibleKey) { tracer.getVisibleSunrise(date, geo, horizon, Self.firstGlimpse) }
+        let place = visiblePlace
+        let ms = context.visibleSunrise(visibleKey) { tracer.getVisibleSunrise(date, place, horizon, Self.firstGlimpse) }
         return ms.isFinite ? Date(timeIntervalSince1970: ms.rounded() / 1000) : nil
     }
 
@@ -225,7 +236,7 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
     open func getSunriseFullDisk() -> Date? {
         if synced == nil, let horizon = context.horizon {
             let options = VisibleOptions(limbPoints: 24, stepSeconds: 10, inversionCorrection: false, limb: "full")
-            let date = localDate, geo = geoLocation, tracer = self.tracer
+            let date = localDate, geo = visiblePlace, tracer = self.tracer
             let ms = context.visibleSunrise("full|\(visibleKey)") { tracer.getVisibleSunrise(date, geo, horizon, options) }
             if ms.isFinite { return Date(timeIntervalSince1970: ms.rounded() / 1000) }
         }
@@ -235,10 +246,9 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
         return netz.addingTimeInterval(diameter.timeIntervalSince(seaLevel))
     }
 
-    /// Chatzot: halfway between the sunrise and sunset the seasonal hours count from, else the Sun's transit.
-    open func getChatzot() -> Date? {
-        getChatzos(begin: getSunriseBasedOnElevationSetting(), end: getSunsetBasedOnElevationSetting()) ?? getSunTransit()
-    }
+    /// Chatzot: when the Sun is highest. It needs no sunrise or sunset, so it is known without the weather and never moves when that
+    /// loads. Chatzot layla (`getSolarMidnight()`) is likewise when the Sun is lowest, the night after this date's day.
+    open func getChatzot() -> Date? { getSunTransit() }
 
     /// Whether the visible sunrise is traced through the day's weather (then it is shown to the second).
     public var isHaNetzWeatherBased: Bool {
@@ -256,7 +266,7 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
     open func getHazeDelay(degree: Double) -> TimeInterval? {
         guard let haze = context.haze else { return nil }
         let geo = geoLocation, date = PlainDate(localDate), cap = context.settings.hazeMaxDelayMinutes
-        let entry = context.hazeDelay("\(visibleKey)|\(degree)") {
+        let entry = context.hazeDelay("\(placeKey)|\(date)|\(degree)") {
             StarNightfall.hazeDelayEntry(haze, date, latitude: geo.getLatitude(), longitude: geo.getLongitude(),
                                          elevationM: geo.getElevation(), degree: degree, maxDelayMinutes: cap)
         }
@@ -276,12 +286,13 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
         return tzeit?.addingTimeInterval(delay)
     }
 
-    /// The times the watch needs for the current date (see ``ROYSyncedDay``).
-    public func syncedDay() -> ROYSyncedDay {
+    /// The times the watch needs for the current date (see ``ROYSyncedDay``). onlyKnownNetz: the visible sunrise only if it is already
+    /// computed (yesterday's, which has passed).
+    public func syncedDay(onlyKnownNetz: Bool = false) -> ROYSyncedDay {
         ROYSyncedDay(seaLevelSunrise: getSeaLevelSunrise(), seaLevelSunset: getSeaLevelSunset(), sunrise: getSunrise(),
                      sunset: getSunset(), listedSunrise: getListedSunrise(), listedSunset: getListedSunset(),
                      hoursSunrise: getSunriseBasedOnElevationSetting(),
-                     hoursSunset: getSunsetBasedOnElevationSetting(), haNetz: getHaNetz(),
+                     hoursSunset: getSunsetBasedOnElevationSetting(), haNetz: !onlyKnownNetz || hasVisibleSunrise ? getHaNetz() : nil,
                      haNetzWeatherBased: isHaNetzWeatherBased, tzeit7165WithHaze: getDegreeTzetWithHaze(degree: 7.165))
     }
 
@@ -297,7 +308,7 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
     private func current() -> Day {
         // the context decides the elevation, whatever the app sets on the property
         if useElevation != context.resolvedUseElevation { useElevation = context.resolvedUseElevation }
-        let key = "\(PlainDate(localDate).description)|\(placeKey)"
+        let key = "\(PlainDate(localDate).description)|\(placeKey)|\(context.ownBases?.version ?? 0)"
         if let d = day, dayKey == key { return d }
         if astronomicalCalculator !== calc { astronomicalCalculator = calc }
         if context.defersTraces && !hasBaseLevels {
@@ -320,10 +331,11 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
     private func baseLevelDay() -> (listed: (Date?, Date?), hours: (Date?, Date?), base: ROYBaseLevelDay)? {
         guard context.usesBaseLevel, let horizon = context.horizon else { return nil }
         let geo = geoLocation, calc = self.calc, date = localDate
+        let own = self.own
         func levelOf(_ ev: ROYZmanimKit.SolarEvent) -> SetBaseLevel? {
-            context.baseLevel(baseLevelKey(ev)) {
+            context.baseLevel(baseLevelKey(ev, own)) {
                 guard let t = ev == .sunrise ? super.getSeaLevelSunrise() : super.getSeaLevelSunset() else { return nil }
-                return tracer.baseLevel(on: date, geoLocation: geo, horizon: horizon, event: ev, seaLevelEpochMs: t.timeIntervalSince1970 * 1000)
+                return tracer.baseLevel(on: date, geoLocation: geo, horizon: horizon, event: ev, seaLevelEpochMs: t.timeIntervalSince1970 * 1000, own: own)
             }
         }
         let levels = (levelOf(.sunrise), levelOf(.sunset))
@@ -348,14 +360,21 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
                 ROYBaseLevelDay(sunriseBaseM: rise.baseM, sunsetBaseM: set.baseM, hoursFrom: fromSet ? .sunset : .sunrise))
     }
 
-    private func baseLevelKey(_ ev: ROYZmanimKit.SolarEvent) -> String {
+    /// The candidates for this very place and elevation; nil while they aren't here (the nearest vantage point's are used).
+    private var own: OwnBase? {
+        guard let horizon = context.horizon else { return nil }
+        return context.ownBases?.find(geoLocation.getLatitude(), geoLocation.getLongitude(), heightM: geoLocation.getElevation(), set: horizon)
+    }
+
+    private func baseLevelKey(_ ev: ROYZmanimKit.SolarEvent, _ own: OwnBase?) -> String {
         let geo = geoLocation
-        return "\(PlainDate(localDate).description)|\(ev.rawValue)|\(geo.getLatitude())|\(geo.getLongitude())|\(geo.getElevation())"
+        return "\(PlainDate(localDate).description)|\(ev.rawValue)|\(geo.getLatitude())|\(geo.getLongitude())|\(geo.getElevation())|\(own.map { "\($0.lat),\($0.lon),\($0.askedHeightM),\($0.base ?? "")" } ?? "")"
     }
 
     private var hasBaseLevels: Bool {
         guard context.usesBaseLevel, context.horizon != nil else { return true }
-        return context.hasBaseLevel(baseLevelKey(.sunrise)) && context.hasBaseLevel(baseLevelKey(.sunset))
+        let own = self.own
+        return context.hasBaseLevel(baseLevelKey(.sunrise, own)) && context.hasBaseLevel(baseLevelKey(.sunset, own))
     }
 
     private static func later(_ a: Date?, _ b: Date?) -> Date? {

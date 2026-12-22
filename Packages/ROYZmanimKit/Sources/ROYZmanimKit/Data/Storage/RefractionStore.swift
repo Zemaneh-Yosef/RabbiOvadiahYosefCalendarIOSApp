@@ -48,7 +48,13 @@ final class RefractionStore: @unchecked Sendable {
     }
     static func referenceHazeKey(_ id: String) -> String { "\(prefix)reference:\(id):haze" }
     static func climateKey(_ cell: String) -> String { "\(prefix)reference:\(cell):climate" }
-    static let currentKinds = [":forecast", ":normals", ":haze", ":sky", ":climate", ":horizon:\(terrainVersion)"]
+    static func ownBaseKey(_ lat: Double, _ lon: Double, _ heightM: Double) -> String { "\(prefix)own:\(placeId(lat, lon)),\(heightM):base" }
+    /// "lat,lon,height" of a place's own base level (`OwnBases`); nil: another key.
+    static func ownBaseId(ofKey key: String) -> String? {
+        let start = "\(prefix)own:", end = ":base"
+        return key.hasPrefix(start) && key.hasSuffix(end) ? String(key.dropFirst(start.count).dropLast(end.count)) : nil
+    }
+    static let currentKinds = [":base", ":forecast", ":normals", ":haze", ":sky", ":climate", ":horizon:\(terrainVersion)"]
 
     static func isStaleKey(_ key: String) -> Bool {
         !key.hasPrefix(prefix) || (key != indexKey && key != cellsKey && !currentKinds.contains { key.hasSuffix($0) })
@@ -152,8 +158,8 @@ final class RefractionStore: @unchecked Sendable {
         return 0
     }
 
-    /// What is kept of a stored horizon to find it again.
-    static func horizonCell(_ horizon: JSONValue) -> JSONValue {
+    /// What is kept of a stored horizon to find it again, and when the server's terrain was last checked (`checkedAt`, epoch ms).
+    static func horizonCell(_ horizon: JSONValue, checkedAt: Double?) -> JSONValue {
         let area = horizon["area"]
         var bbox: JSONValue = .null
         var outline = false
@@ -163,7 +169,8 @@ final class RefractionStore: @unchecked Sendable {
             outline = (area?["polygons"]?.array?.isEmpty == false)
             size = areaSize(area)
         }
-        return .object(["terrain": .string(terrainVersion), "bbox": bbox, "outline": .bool(outline), "size": .number(size)])
+        return .object(["terrain": .string(terrainVersion), "bbox": bbox, "outline": .bool(outline), "size": .number(size),
+                        "checkedAt": checkedAt.map { .number($0) } ?? .null])
     }
 
     /// The stored place each kind of data for (lat, lon) comes from (`placesFor`).
@@ -198,7 +205,7 @@ final class RefractionStore: @unchecked Sendable {
         var horizon = raw
         let area = inAreas.first { id, c in
             guard c["horizon"]?["outline"]?.bool == true else { return true }
-            guard let stored = readJSON(Self.key(.horizon, id)), let a = stored["horizon"]?["area"], a.truthy else { return true }
+            guard let a = storedArea(id), a.truthy else { return true }
             return HorizonClient.areaContains(a, lat: lat, lon: lon)
         }
         if let area = area { horizon = toSpot(area) } else {
@@ -208,6 +215,63 @@ final class RefractionStore: @unchecked Sendable {
             }.first?.element)
         }
         return Places(horizon: horizon, forecast: nearest(.forecast), normals: nearest(.normals), haze: nearest(.haze), sky: nearest(.sky))
+    }
+
+    // ── the stored horizon ──
+
+    /// As older versions of the app stored it, and one that can't be packed (`PackedHorizon`).
+    private struct HorizonAsJSON: Codable { var horizon: JSONValue; var terrainCheckedAt: Double? }
+
+    struct ReadHorizon {
+        var horizon: StoredHorizonSet
+        var checkedAt: Double?
+        /// The size of the JSON it was read from; nil when it was packed.
+        var jsonSize: Int?
+    }
+
+    /// A place's stored horizon, not yet checked for a location.
+    func readHorizon(_ id: String) -> ReadHorizon? {
+        guard let d = cache.read(Self.key(.horizon, id)) else { return nil }
+        let checkedAt = readJSON(Self.cellsKey)?[id]?["horizon"]?["checkedAt"]?.number
+        if PackedHorizon.isPacked(d) { return PackedHorizon.unpack(d).map { ReadHorizon(horizon: $0, checkedAt: checkedAt, jsonSize: nil) } }
+        guard let j = try? JSONDecoder().decode(HorizonAsJSON.self, from: d), let h = StoredHorizonSet(answer: j.horizon) else { return nil }
+        return ReadHorizon(horizon: h, checkedAt: [checkedAt, j.terrainCheckedAt].compactMap { $0 }.max(), jsonSize: d.count)
+    }
+
+    private func storedArea(_ id: String) -> JSONValue? {
+        guard let d = cache.read(Self.key(.horizon, id)) else { return nil }
+        return (PackedHorizon.isPacked(d) ? PackedHorizon.header(d) : (try? JSONValue.parse(d))?["horizon"])?["area"]
+    }
+
+    /// Stores a horizon the server sent (`answer`).
+    func writeHorizon(_ place: Spot, _ h: StoredHorizonSet, answer: JSONValue, checkedAt: Double?) {
+        let data = PackedHorizon.pack(h)
+            ?? JSONValue.object(["horizon": answer, "terrainCheckedAt": checkedAt.map { .number($0) } ?? .null]).data()
+        writeForPlace(place, .horizon, data, cell: .set(Self.horizonCell(h.header, checkedAt: checkedAt)))
+    }
+
+    /// Packs a horizon an older version of the app stored as JSON, once (unless another was stored meanwhile).
+    func packHorizon(_ id: String, _ read: ReadHorizon) {
+        guard let size = read.jsonSize, let packed = PackedHorizon.pack(read.horizon) else { return }
+        lock.lock(); defer { lock.unlock() }
+        guard let now = cache.read(Self.key(.horizon, id)), now.count == size, !PackedHorizon.isPacked(now) else { return }
+        // the time first: were it lost, the terrain would only be checked again
+        setCheckedAt(id, read.checkedAt)
+        try? cache.write(Self.key(.horizon, id), packed)
+    }
+
+    /// The stored horizon is still the server's (checked daily: only this small entry is written for it).
+    func horizonChecked(_ id: String, at ms: Double) {
+        lock.lock(); defer { lock.unlock() }
+        setCheckedAt(id, ms)
+    }
+
+    private func setCheckedAt(_ id: String, _ ms: Double?) {
+        guard let ms = ms, var cells = readJSON(Self.cellsKey)?.object, var mine = cells[id]?.object, var h = mine["horizon"]?.object else { return }
+        h["checkedAt"] = .number(ms)
+        mine["horizon"] = .object(h)
+        cells[id] = .object(mine)
+        try? cache.write(Self.cellsKey, JSONValue.object(cells).data())
     }
 
     // ── writes ──

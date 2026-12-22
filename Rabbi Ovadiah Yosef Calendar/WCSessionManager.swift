@@ -159,7 +159,7 @@ enum WatchZmanimSync {
         for offset in -daysBefore...daysAfter {
             let date = today.plusDays(offset)
             calendar.localDate = date
-            days[date.description] = calendar.syncedDay()
+            days[date.description] = calendar.syncedDay(onlyKnownNetz: offset < 0) // yesterday's visible sunrise has passed
         }
         return SyncedZmanim(v: SyncedZmanim.version, lat: geoLocation.getLatitude(), lon: geoLocation.getLongitude(),
                             tz: geoLocation.getTimeZone().identifier, days: days).json()

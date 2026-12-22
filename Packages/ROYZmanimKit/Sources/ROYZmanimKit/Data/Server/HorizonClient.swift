@@ -73,10 +73,21 @@ public enum HorizonClient {
         return q
     }
 
-    /// A horizon set (`fetchHorizon`); one request per URL for the life of the environment.
+    /// A horizon set (`fetchHorizon`); askers of one URL at the same time share a request.
     public static func fetchHorizon(_ env: DataEnvironment, lat: Double?, lon: Double?, options: Options = Options()) async throws -> JSONValue {
         let url = "\(env.serverURL)/v1/horizon?\(query(try horizonQuery(lat, lon, options)))"
         return try await env.memo.value(url) { try await getJSON(env, url, what: "horizon") }
+    }
+
+    /// The base level's candidates for one place and one eye `heightM` above sea level (/v1/base), with no horizon: a set with one
+    /// point (`height` the eye asked for, `ground` the ground there) whose sunrise / sunset entries, every 0.5 degrees over 0-180
+    /// and 180-360, carry only their `baseCandidates`. The first request near a place can fail with HorizonPendingError while the
+    /// server builds the base surface (seconds). `version`: the base settings, so another's cached answer isn't used.
+    static func fetchBase(_ env: DataEnvironment, lat: Double, lon: Double, heightM: Double, version: String?) async throws -> JSONValue {
+        var o = Options(version: version)
+        o.heightM = heightM
+        let url = "\(env.serverURL)/v1/base?\(query(try horizonQuery(lat, lon, o)))"
+        return try await env.memo.value(url) { try await getJSON(env, url, what: "base level") }
     }
 
     /// The official area (neighbourhood, village, city) containing the point (`fetchHorizonForArea`).

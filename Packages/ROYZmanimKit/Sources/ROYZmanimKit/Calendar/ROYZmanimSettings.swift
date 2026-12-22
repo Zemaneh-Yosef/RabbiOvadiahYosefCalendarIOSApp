@@ -12,7 +12,7 @@ public enum ElevationChoice: String, Codable, Sendable, Hashable {
     /// No choice made: on, unless the refraction server can't be reached; then on in Israel and off outside it.
     case unset
 
-    /// The elevation setting in effect (the ground elevation and the terrain horizon together, Android 66a82ca): the user's
+    /// The elevation setting in effect (the elevated sunrise and sunset; the visible sunrise doesn't depend on it): the user's
     /// choice when they made one; else on, unless the refraction server can't be reached, then on only in Israel. The one
     /// place this rule lives (the calendars and the app's stored setting use it).
     public func resolved(serverReachable: Bool = ServerReachability.isReachable, inIsrael: Bool) -> Bool {

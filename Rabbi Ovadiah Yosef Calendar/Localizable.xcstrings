@@ -5605,12 +5605,12 @@
         }
       }
     },
-    "Use the ground elevation of your location and the terrain horizon around you for sunrise and sunset (the ROYZmanim refraction server). Off: sea-level (mishor) times." : {
+    "Use the ground elevation of your location for sunrise and sunset. Off: sea-level (mishor) times. The visible sunrise is the same either way." : {
       "localizations" : {
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "שימוש בגובה הקרקע של המיקום שלך ובאופק פני השטח שמסביב לזריחה ולשקיעה (שרת השבירה של ROYZmanim). כבוי: זמנים לפי מישור."
+            "value" : "שימוש בגובה הקרקע של המיקום שלך לזריחה ולשקיעה. כבוי: זמנים לפי מישור. הזריחה הנראית זהה בשני המצבים."
           }
         }
       }

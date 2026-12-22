@@ -437,38 +437,9 @@ public func getZmanimCalendarWithLocation(loadData: Bool = true, completion: @es
 
 func getNextUpcomingZman(forTime: Date, zmanimCalendar: ROYZmanimCalendar) -> ZmanListEntry {
     let defaults = UserDefaults.getMyUserDefaults()
-    var theZman: ZmanListEntry? = nil
-    var zmanim = Array<ZmanListEntry>()
-    var today = forTime
     let jewishCalendar = getJewishCalendar(timezone: zmanimCalendar.geoLocation.timeZone)
-    
-    today = today.advanced(by: -86400)//yesterday
-    jewishCalendar.workingDate = today
-    zmanimCalendar.workingDate = today
-    zmanim = ZmanimFactory.addZmanim(list: zmanim, defaults: defaults, zmanimCalendar: zmanimCalendar, jewishCalendar: jewishCalendar)
-
-    today = today.advanced(by: 86400)//today
-    jewishCalendar.workingDate = today
-    zmanimCalendar.workingDate = today
-    zmanim = ZmanimFactory.addZmanim(list: zmanim, defaults: defaults, zmanimCalendar: zmanimCalendar, jewishCalendar: jewishCalendar)
-
-    today = today.advanced(by: 86400)//tomorrow
-    jewishCalendar.workingDate = today
-    zmanimCalendar.workingDate = today
-    zmanim = ZmanimFactory.addZmanim(list: zmanim, defaults: defaults, zmanimCalendar: zmanimCalendar, jewishCalendar: jewishCalendar)
-
-    zmanimCalendar.workingDate = forTime//reset
-    jewishCalendar.workingDate = forTime//reset
-    
-    for entry in zmanim {
-        let zman = entry.zman
-        if zman != nil {
-            if zman! > Date() && (theZman == nil || zman! < theZman!.zman!) {
-                theZman = entry
-            }
-        }
-    }
-    return theZman ?? ZmanListEntry(title: "Error", zman: Date())
+    return ZmanimFactory.upcomingZmanim(after: forTime, count: 1, defaults: defaults, zmanimCalendar: zmanimCalendar, jewishCalendar: jewishCalendar).first
+        ?? ZmanListEntry(title: "Error", zman: Date())
 }
 
 func getJewishCalendar(timezone: TimeZone = .current) -> JewishCalendar {

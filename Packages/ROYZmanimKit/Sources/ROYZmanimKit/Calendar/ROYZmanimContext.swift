@@ -19,6 +19,8 @@ public final class ROYZmanimContext: @unchecked Sendable {
     /// What the visible sunrise depends on, stable across launches (``VisibleSunriseStore``): the forecast's download time,
     /// the normals, the horizon's contents and the refraction settings. nil = not stored (data of unknown origin).
     let fingerprint: String?
+    /// The places' own base levels (the provider's); nil: the nearest vantage point's candidates are used.
+    let ownBases: OwnBases?
 
     /// What depends only on the data and the refraction physics: kept by ``with(settings:)`` when that is unchanged.
     final class Traces: @unchecked Sendable {
@@ -39,8 +41,9 @@ public final class ROYZmanimContext: @unchecked Sendable {
     /// weather data across launches (the forecast's download time, the normals), so the visible sunrises computed from
     /// them can be stored; nil = they are not stored (unless there is no weather: standard air is always the same).
     public init(settings: ROYZmanimSettings, atmosphereProvider: AtmosphereProvider? = nil, horizon: HorizonSet? = nil, haze: HazeData? = nil,
-                weatherStamp: String? = nil) {
+                weatherStamp: String? = nil, ownBases: OwnBases? = nil) {
         self.settings = settings
+        self.ownBases = ownBases
         self.atmosphereProvider = settings.weather ? atmosphereProvider : nil
         self.horizon = settings.terrain ? horizon : nil
         self.haze = settings.haze ? haze : nil
@@ -50,6 +53,7 @@ public final class ROYZmanimContext: @unchecked Sendable {
 
     private init(settings: ROYZmanimSettings, from other: ROYZmanimContext, traces: Traces) {
         self.settings = settings
+        ownBases = other.ownBases
         atmosphereProvider = settings.weather ? other.atmosphereProvider : nil
         horizon = settings.terrain ? other.horizon : nil
         haze = settings.haze ? other.haze : nil
@@ -60,15 +64,15 @@ public final class ROYZmanimContext: @unchecked Sendable {
     }
 
     /// From a load (RefractionLoader.load).
-    public convenience init(settings: ROYZmanimSettings, data: RefractionData) {
+    public convenience init(settings: ROYZmanimSettings, data: RefractionData, ownBases: OwnBases? = nil) {
         self.init(settings: settings, atmosphereProvider: data.provider, horizon: data.horizon, haze: data.haze,
-                  weatherStamp: Self.weatherStamp(forecastFetchedAt: data.forecastFetchedAt, normals: data.normals != nil))
+                  weatherStamp: Self.weatherStamp(forecastFetchedAt: data.forecastFetchedAt, normals: data.normals != nil), ownBases: ownBases)
     }
 
     /// From what is stored (RefractionLoader.readCached), without network.
-    public convenience init(settings: ROYZmanimSettings, cached: CachedRefraction?) {
+    public convenience init(settings: ROYZmanimSettings, cached: CachedRefraction?, ownBases: OwnBases? = nil) {
         self.init(settings: settings, atmosphereProvider: cached?.provider, horizon: cached?.horizon, haze: cached?.haze,
-                  weatherStamp: Self.weatherStamp(forecastFetchedAt: cached?.forecast?.fetchedAt, normals: cached?.normals != nil))
+                  weatherStamp: Self.weatherStamp(forecastFetchedAt: cached?.forecast?.fetchedAt, normals: cached?.normals != nil), ownBases: ownBases)
     }
 
     static func weatherStamp(forecastFetchedAt: Double?, normals: Bool) -> String {
@@ -90,8 +94,8 @@ public final class ROYZmanimContext: @unchecked Sendable {
             }
         }
         // "inv1": netz with the inversion correction; "spots1": every vantage spot of a set with full horizons (times stored
-        // before either are traced again)
-        return "\(weather)#\(String(h, radix: 16))|\(settings.humidity)|\(settings.seaSurfaceLayer)|inv1|spots1"
+        // before either are traced again); "floor1": a floor's level horizon only where its surface is known to be there
+        return "\(weather)#\(String(h, radix: 16))|\(settings.humidity)|\(settings.seaSurfaceLayer)|inv1|spots1|floor1"
     }
 
     /// No data at all: standard air.
@@ -113,8 +117,8 @@ public final class ROYZmanimContext: @unchecked Sendable {
         return h.points.contains { p in [SolarEvent.sunrise, .sunset].contains { ev in (p.horizon(ev) ?? []).contains { $0.baseCandidates != nil } } }
     }
 
-    /// The base level is used: available, and elevation not turned off by the user.
-    public var usesBaseLevel: Bool { settings.elevationChoice != .userOff && baseLevelAvailable }
+    /// The base level is used: available, and elevation in effect. (The terrain itself is there either way, for the visible sunrise.)
+    public var usesBaseLevel: Bool { resolvedUseElevation && baseLevelAvailable }
 
     /// The elevation rule (ElevationChoice.resolved): the user's explicit choice wins; unset = on, unless the refraction
     /// server can't be reached, then on in Israel only.
@@ -193,6 +197,7 @@ public final class ROYZmanimContext: @unchecked Sendable {
     }
 
     public static var defersMainThreadTraces = false
+    /// Posted on the main thread each time one of the traces put off the main thread is done.
     public static let deferredTracesDidFinish = Notification.Name("ROYZmanimDeferredTracesDidFinish")
     private static let traceQueue = DispatchQueue(label: "ROYZmanimContext.traces", qos: .userInitiated)
 
@@ -207,11 +212,9 @@ public final class ROYZmanimContext: @unchecked Sendable {
             trace()
             traces.lock.lock()
             traces.deferred.remove(key)
-            let done = traces.deferred.isEmpty
             traces.lock.unlock()
-            if done {
-                DispatchQueue.main.async { NotificationCenter.default.post(name: Self.deferredTracesDidFinish, object: nil) }
-            }
+            // after each, so the shown day's visible sunrise doesn't wait for the next day's, which is computed after it
+            DispatchQueue.main.async { NotificationCenter.default.post(name: Self.deferredTracesDidFinish, object: nil) }
         }
     }
 

@@ -56,15 +56,14 @@ enum ROYZmanim {
     static var currentGeoLocation: GeoLocation?
 
     /// The calendar's settings from the app's keys: in Israel (default: the stored setting), the user's own elevation choice
-    /// (nil = never chose: on unless the refraction server can't be reached, then in Israel only), the weather and haze
-    /// switches, and the terrain, which follows the elevation setting (Android 66a82ca: one switch for both).
+    /// (nil = never chose: on unless the refraction server can't be reached, then in Israel only), and the weather and haze
+    /// switches. The terrain is always on: the visible sunrise doesn't depend on the elevation setting.
     static func settings(defaults: UserDefaults, inIsrael: Bool? = nil) -> ROYZmanimSettings {
         let choice: ElevationChoice = defaults.useElevationUserChoice.map { $0 ? .userOn : .userOff } ?? .unset
         let israel = inIsrael ?? defaults.bool(forKey: "inIsrael")
         return ROYZmanimSettings(elevationChoice: choice,
                                  inIsrael: israel,
                                  weather: defaults.useRefractionData,
-                                 terrain: choice.resolved(inIsrael: israel),
                                  haze: defaults.useHazeTzet,
                                  humidity: defaults.useHumidity)
     }

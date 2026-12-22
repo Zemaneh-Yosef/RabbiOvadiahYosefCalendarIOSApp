@@ -411,7 +411,11 @@ public final class PathMedium: Medium {
             else { hi = m; ghi = clr(m); if side > 0 { glo /= 2 }; side = 1 }
             it += 1
         }
-        let aHit = hi + 1e-7
+        // Within ~1e-6 deg of the edge a ray's steps can fall either side of its lowest point, so clear and blocked directions
+        // alternate there. The horizon and the ray 1e-7 deg above it (where the refraction table starts) must both be clear, or no
+        // refraction can be had for it.
+        var aHit = hi + 1e-7
+        for _ in 0..<50 { if !blocked(aHit) && !blocked(aHit + 1e-7) { break }; aHit += 1e-6 }
         if !warmWater || floorM < 0 { return aHit }
         // trace(ho, a, R): the JS traces these with the default floor, 0
         func trueAlt(_ a: Double) -> Double { let x = run(ho, a, R, 0, false); return x.isNaN ? .infinity : a - x }

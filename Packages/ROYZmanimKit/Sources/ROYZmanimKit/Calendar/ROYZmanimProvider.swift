@@ -35,6 +35,11 @@ public final class ROYZmanimProvider: @unchecked Sendable {
         "\(RefractionStatus.placeId(geo.getLatitude(), geo.getLongitude()))|\(s.weather)\(s.terrain)\(s.haze)\(s.humidity)\(s.seaSurfaceLayer)"
     }
 
+    /// The height a calendar for the place measures its base level from; nil: elevation is off.
+    private static func heightM(_ geo: GeoLocation, _ s: ROYZmanimSettings) -> Double? {
+        s.elevationChoice.resolved(inIsrael: s.inIsrael) ? geo.getElevation() : nil
+    }
+
     private func entry(_ key: String) -> Entry? { lock.lock(); defer { lock.unlock() }; return entries[key] }
     private func store(_ key: String, _ e: Entry) { lock.lock(); entries[key] = e; lock.unlock() }
 
@@ -55,7 +60,11 @@ public final class ROYZmanimProvider: @unchecked Sendable {
         let key = Self.key(geo, settings)
         let now = env.now()
         if !force, let e = entry(key), let at = e.loadedAt, let wait = e.recheckMs, now < at + wait {
-            return adapt(e, settings, key)
+            // the data don't depend on the elevation; the place's own base level does (nothing is asked while it is kept)
+            if let h = Self.heightM(geo, settings), let set = e.context.horizon {
+                _ = await loader.ownBases.load(geo.getLatitude(), geo.getLongitude(), heightM: h, set: set, announce: true)
+            }
+            return adapt(entry(key) ?? e, settings, key)
         }
         if !settings.weather && !settings.terrain && !settings.haze {
             let c = ROYZmanimContext.standard(settings)
@@ -64,8 +73,9 @@ public final class ROYZmanimProvider: @unchecked Sendable {
         }
         var options = settings.loaderOptions
         options.force = force
+        options.heightM = Self.heightM(geo, settings)
         let data = await loader.load(geo.getLatitude(), geo.getLongitude(), options: options)
-        let c = ROYZmanimContext(settings: settings, data: data)
+        let c = ROYZmanimContext(settings: settings, data: data, ownBases: loader.ownBases)
         store(key, Entry(context: c, loadedAt: env.now(), recheckMs: data.recheckMs(now: env.now())))
         return c
     }
@@ -80,7 +90,7 @@ public final class ROYZmanimProvider: @unchecked Sendable {
     public func cachedContext(for geo: GeoLocation, settings: ROYZmanimSettings) -> ROYZmanimContext {
         let key = Self.key(geo, settings)
         if let e = entry(key) { return adapt(e, settings, key) }
-        let c = ROYZmanimContext(settings: settings, cached: loader.readCached(geo.getLatitude(), geo.getLongitude()))
+        let c = ROYZmanimContext(settings: settings, cached: loader.readCached(geo.getLatitude(), geo.getLongitude()), ownBases: loader.ownBases)
         store(key, Entry(context: c, loadedAt: nil, recheckMs: nil))
         return c
     }

@@ -4,9 +4,9 @@ import Foundation
 public struct RefractionData: @unchecked Sendable {
     /// forecast -> the server's climatology -> monthly normals -> nil. nil when the weather switch is off (standard air).
     public var provider: AtmosphereProvider?
-    /// The terrain horizon set for visible sunrise (nil if unavailable or the terrain switch is off).
+    /// The terrain horizon set for visible sunrise and the base level (nil if unavailable or not asked for).
     public var horizon: HorizonSet?
-    /// The same set as the server sent it (stored as is).
+    /// What else the server sent with the set (its area, terrain, ...), without the points' profiles.
     public var horizonJSON: JSONValue?
     public var normals: WeatherNormals?
     /// When the forecast behind `provider` was downloaded (epoch ms); nil = no forecast.
@@ -108,6 +108,8 @@ public final class RefractionLoader: @unchecked Sendable {
         public var moon = false
         /// Typical air only (a print past the forecast).
         public var typical = false
+        /// The elevation the calendar uses there: with it, the place's own base level is loaded too (`OwnBases`).
+        public var heightM: Double? = nil
         /// Ignore the stored forecast and fetch.
         public var force = false
         /// Also load the server's climatology for this range (e.g. a yearly print).
@@ -122,11 +124,13 @@ public final class RefractionLoader: @unchecked Sendable {
     public let env: DataEnvironment
     public let status: RefractionStatus
     let store: RefractionStore
+    let ownBases: OwnBases
 
     public init(environment: DataEnvironment = DataEnvironment(), cache: RefractionCache, status: RefractionStatus = .shared) {
         env = environment
         self.status = status
         store = RefractionStore(cache: cache)
+        ownBases = OwnBases(environment: environment, cache: cache)
     }
 
     // ── snapshots ──
@@ -180,11 +184,8 @@ public final class RefractionLoader: @unchecked Sendable {
         var calibratedAt: Double?
     }
 
-    struct StoredHorizon: Codable { var horizon: JSONValue; var terrainCheckedAt: Double? }
-
-    func guardHorizon(_ h: JSONValue?, _ lat: Double, _ lon: Double) -> (JSONValue, HorizonSet)? {
-        guard let h = h, DataGuard.horizonProblem(h, lat: lat, lon: lon) == nil, let set = try? h.decode(HorizonSet.self) else { return nil }
-        return (h, set)
+    func guardHorizon(_ h: StoredHorizonSet?, _ lat: Double, _ lon: Double) -> StoredHorizonSet? {
+        h.flatMap { AtmosphereGuard.horizonProblem($0.set, lat, lon) == nil ? $0 : nil }
     }
 
     func hazeFromStored(_ st: StoredHaze?, blp: Double?) -> HazeData? {
@@ -197,7 +198,7 @@ public final class RefractionLoader: @unchecked Sendable {
 
     func readStored(_ lat: Double, _ lon: Double) -> Stored {
         let places = store.placesFor(lat, lon)
-        let stat = store.readDecoded(RefractionStore.key(.horizon, places.horizon.id), StoredHorizon.self)
+        let stat = store.readHorizon(places.horizon.id)
         var forecast = store.readDecoded(RefractionStore.key(.forecast, places.forecast.id), StoredForecast.self)
         let storedNormals = store.readJSON(RefractionStore.key(.normals, places.normals.id))?["normals"]
         let storedHaze = store.readDecoded(RefractionStore.key(.haze, places.haze.id), StoredHaze.self)
@@ -208,8 +209,11 @@ public final class RefractionLoader: @unchecked Sendable {
         let normals = storedNormals.flatMap { try? $0.decode(WeatherNormals.self) }
         if stat == nil && forecast == nil && haze == nil && normals == nil { return Stored(places: places, cached: nil, skyBlp: skyBlp, hasSky: sky != nil) }
         let h = guardHorizon(stat?.horizon, lat, lon)
-        return Stored(places: places, cached: CachedRefraction(horizon: h?.1, horizonJSON: h?.0, normals: normals, forecast: forecast, haze: haze,
-                                                              terrainCheckedAt: stat?.terrainCheckedAt), skyBlp: skyBlp, hasSky: sky != nil)
+        if h != nil, let stat = stat, stat.jsonSize != nil {
+            DispatchQueue.global(qos: .utility).async { [store] in store.packHorizon(places.horizon.id, stat) }
+        }
+        return Stored(places: places, cached: CachedRefraction(horizon: h?.set, horizonJSON: h?.header, normals: normals, forecast: forecast, haze: haze,
+                                                              terrainCheckedAt: stat?.checkedAt), skyBlp: skyBlp, hasSky: sky != nil)
     }
 
     /// What previous loads stored for this spot: render with it before anything is fetched.
@@ -374,36 +378,46 @@ public final class RefractionLoader: @unchecked Sendable {
         }
 
         // ── the horizon: the stored one, checked about once a day against the server's terrain ──
-        let storedSet = cached?.horizonJSON != nil && (!options.moon || cached?.horizon?.moon != nil) ? cached?.horizonJSON : nil
+        let cachedHorizon = cached.flatMap { c in c.horizonJSON.flatMap { j in c.horizon.map { StoredHorizonSet(header: j, set: $0) } } }
+        let storedSet = !options.moon || cachedHorizon?.set.moon != nil ? cachedHorizon : nil
         let checkedBefore = cached?.terrainCheckedAt
-        let horizonTask = Task { () -> (JSONValue?, Double?, Double?) in
-            if !options.terrain { return (nil, nil, nil) }
+        /// The horizon to use, the server's answer when it was downloaded, when the terrain was checked, and when to ask again.
+        typealias HorizonOutcome = (horizon: StoredHorizonSet?, answer: JSONValue?, checkedAt: Double?, retryS: Double?)
+        let horizonTask = Task { () -> HorizonOutcome in
+            let outcome = await loadHorizon()
+            // with the horizon, so that the first times shown are already the person's own
+            if let h = options.heightM, let set = outcome.horizon?.set, let problem = await self.ownBases.load(lat, lon, heightM: h, set: set, announce: false) {
+                notes.add(problem)
+            }
+            return outcome
+        }
+        @Sendable func loadHorizon() async -> HorizonOutcome {
+            if !options.terrain { return (nil, nil, nil, nil) }
             var checkedAt = checkedBefore
-            func fetchHorizon(_ version: String) async throws -> JSONValue {
+            func fetchHorizon(_ version: String) async throws -> HorizonOutcome {
                 let h = try await HorizonClient.fetchHorizonForArea(env, lat: p.horizon.lat, lon: p.horizon.lon,
                                                                     options: HorizonClient.Options(moon: options.moon, outline: true, version: version))
-                guard self.guardHorizon(h, lat, lon) != nil else { throw HorizonRefusedError() }
+                guard let set = self.guardHorizon(StoredHorizonSet(answer: h), lat, lon) else { throw HorizonRefusedError() }
                 checkedAt = env.now()
-                return h
+                return (set, h, checkedAt, nil)
             }
             do {
                 if storedSet == nil {
                     let h = try await fetchHorizon(RefractionStore.terrainVersion)
                     ServerReachability.report(true)
-                    return (h, checkedAt, nil)
+                    return h
                 }
-                if !options.force, let c = checkedAt, env.now() - c < Self.terrainCheckMs { return (storedSet, checkedAt, nil) }
+                if !options.force, let c = checkedAt, env.now() - c < Self.terrainCheckMs { return (storedSet, nil, checkedAt, nil) }
                 var o = HorizonClient.Options(area: true, moon: options.moon)
                 o.outline = false
                 let now = try await HorizonClient.fetchTerrainVersion(env, lat: p.horizon.lat, lon: p.horizon.lon, options: o)
                 ServerReachability.report(true)
-                if HorizonClient.sameTerrain(now, HorizonClient.terrainOf(storedSet)) {
-                    return (storedSet, env.now(), nil)
+                if HorizonClient.sameTerrain(now, HorizonClient.terrainOf(storedSet?.header)) {
+                    return (storedSet, nil, env.now(), nil)
                 }
                 notes.add("terrain changed here: horizon downloaded again")
                 let v = "\(RefractionStore.terrainVersion).\(now.layers ?? "-").\(now.fine ?? "-").\((now.algo ?? 1).compactString).\(now.base ?? "-")"
-                let h = try await fetchHorizon(v)
-                return (h, checkedAt, nil)
+                return try await fetchHorizon(v)
             } catch {
                 notes.add("horizon", error)
                 // the elevation setting's default falls back (on in Israel only) while the server can't be reached: no
@@ -411,26 +425,25 @@ public final class RefractionLoader: @unchecked Sendable {
                 // built, or a horizon refused here, is an answer (Android 66a82ca).
                 if !(error is CancellationError) { ServerReachability.report(Self.serverAnswered(error)) }
                 let retry = (error as? HorizonPendingError)?.retryAfterS
-                return (cached?.horizonJSON, checkedAt, retry)
+                return (cachedHorizon, nil, checkedAt, retry)
             }
         }
 
         func finish(_ provider: AtmosphereProvider?, normals: WeatherNormals?, forecastFetchedAt: Double?, fromCache: Bool) async -> RefractionData {
-            let (horizonJSON, terrainCheckedAt, horizonRetryS) = await horizonTask.value
-            let horizonSet = horizonJSON.flatMap { try? $0.decode(HorizonSet.self) }
-            if let h = horizonJSON, h != cached?.horizonJSON || terrainCheckedAt != cached?.terrainCheckedAt {
-                store.writeForPlace(p.horizon, .horizon,
-                                    JSONValue.object(["horizon": h, "terrainCheckedAt": terrainCheckedAt.map { .number($0) } ?? .null]).data(),
-                                    cell: .set(RefractionStore.horizonCell(h)))
+            let (horizon, answer, terrainCheckedAt, horizonRetryS) = await horizonTask.value
+            if let h = horizon, let answer = answer {
+                store.writeHorizon(p.horizon, h, answer: answer, checkedAt: terrainCheckedAt)
+            } else if horizon != nil, let at = terrainCheckedAt, at != cached?.terrainCheckedAt {
+                store.horizonChecked(p.horizon.id, at: at)
             }
-            if let h = horizonJSON { sources.horizon = h["area"]?["name"]?.string ?? "point" }
+            if let h = horizon?.header { sources.horizon = h["area"]?["name"]?.string ?? "point" }
             let hz = await hazeTask.value
             let haze = hz.haze
             schedule = min(schedule, hz.nextCheckAt)
             sources.hazeForecast = hz.forecastSource
             sources.lightPollution = hz.lightPollution
             if let n = normals { sources.normals = n.name.flatMap { $0.isEmpty ? nil : $0 } ?? n.source ?? n.station }
-            return RefractionData(provider: provider, horizon: horizonSet, horizonJSON: horizonJSON, normals: normals,
+            return RefractionData(provider: provider, horizon: horizon?.set, horizonJSON: horizon?.header, normals: normals,
                                   forecastFetchedAt: forecastFetchedAt, fromCache: fromCache, haze: haze, notes: notes.all,
                                   horizonRetryS: horizonRetryS, nextCheckAt: nil, retryAt: nil, sources: sources)
         }
