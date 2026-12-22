@@ -282,10 +282,10 @@ final class NetzViewModel: ObservableObject {
     // MARK: The picture
 
     /// The panorama toward the counted sunrise, from the vantage point that sees it. Drawn again only when the counted
-    /// sunrise, the data, the terrain switch or the screen changes.
+    /// sunrise, the data or the screen changes. It doesn't depend on the elevation setting, as the visible sunrise doesn't.
     private func updatePicture() {
         if let context = context, let target = phase?.day.sunrise { updateSkyAir(context: context, target: target) }
-        guard defaults.bool(forKey: ElevationSetting.effectiveKey), let context = context, let target = phase?.day.sunrise, let skyAir = skyAir,
+        guard let context = context, let target = phase?.day.sunrise, let skyAir = skyAir,
               pixelSize.width >= 1, pixelSize.height >= 1 else {
             if picture != nil || renderTask != nil { picture = nil; renderTask?.cancel(); renderTask = nil; pictureKey = nil }
             return
