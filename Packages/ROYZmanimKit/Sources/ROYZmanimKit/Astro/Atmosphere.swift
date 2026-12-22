@@ -258,6 +258,9 @@ public protocol Medium: AnyObject {
     func heightAt(_ ho: Double, _ aDeg: Double, _ R: Double, _ distM: Double, _ floorM: Double, _ near: NearFloor?) -> Double?
     /// Sharpest bending of a level ray in [zLo, zHi] (path media only).
     func maxCurvature(_ zLo: Double, _ zHi: Double) -> Double?
+    /// The least a ray between those heights bends towards the Earth (1/m), negative where it can bend away (air cooling faster
+    /// than about 34 K/km). `steepest`: the sine of the steepest ray asked about, for air that also changes along the ground.
+    func minCurvature(_ zLo: Double, _ zHi: Double, _ steepest: Double) -> Double
     /// The steepest ray a duct can still turn back (path media only); nil when none / not supported.
     var hasTrapLimit: Bool { get }
     func trapLimit(_ ho: Double, _ aDeg: Double, _ R: Double) -> Double?
@@ -300,6 +303,12 @@ public final class SphericalMedium: Medium {
     }
     public func heightAt(_ ho: Double, _ aDeg: Double, _ R: Double, _ distM: Double, _ floorM: Double, _ near: NearFloor?) -> Double? { nil }
     public func maxCurvature(_ zLo: Double, _ zHi: Double) -> Double? { nil }
+    public func minCurvature(_ zLo: Double, _ zHi: Double, _ steepest: Double) -> Double {
+        var least = -atm.dndh(zHi)
+        var z = zLo
+        while z < zHi { least = min(least, -atm.dndh(z)); z += COL_D1 }
+        return least
+    }
     public var hasTrapLimit: Bool { false }
     public func trapLimit(_ ho: Double, _ aDeg: Double, _ R: Double) -> Double? { nil }
     public var supportsHeightAt: Bool { false }

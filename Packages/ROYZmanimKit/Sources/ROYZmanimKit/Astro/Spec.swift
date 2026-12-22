@@ -392,13 +392,16 @@ public struct HorizonSet: Codable, Sendable, Hashable {
     public var area: AreaInfo?
     public var areaNote: String?
     public var moon: MoonHorizon?
+    /// Every vantage point carries its whole horizon, not only the directions it usually wins in: any of them can be the day's
+    /// first (last) to see the Sun.
+    public var fullHorizons: Bool?
 
     public init(mode: String, points: [HorizonSetPoint], params: JSONValue? = nil, terrain: JSONValue? = nil,
                 candidates: Double? = nil, gridM: Double? = nil, seaTiles: JSONValue? = nil,
-                area: AreaInfo? = nil, areaNote: String? = nil, moon: MoonHorizon? = nil) {
+                area: AreaInfo? = nil, areaNote: String? = nil, moon: MoonHorizon? = nil, fullHorizons: Bool? = nil) {
         self.mode = mode; self.points = points; self.params = params; self.terrain = terrain
         self.candidates = candidates; self.gridM = gridM; self.seaTiles = seaTiles
-        self.area = area; self.areaNote = areaNote; self.moon = moon
+        self.area = area; self.areaNote = areaNote; self.moon = moon; self.fullHorizons = fullHorizons
     }
 
     public var isVantage: Bool { mode == "vantage" }

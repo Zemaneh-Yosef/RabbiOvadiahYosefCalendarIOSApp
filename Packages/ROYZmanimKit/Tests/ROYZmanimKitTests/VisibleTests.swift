@@ -35,6 +35,40 @@ final class VisibleTests: XCTestCase {
         }
     }
 
+    /// A set whose spots all have their whole horizon: the spots that can't be first are left out, and the rest are shared out among
+    /// the cores, for exactly the time of tracing every spot on one.
+    func testFullHorizonsSkipsWithoutChangingTheTime() {
+        let geo = TestAir.geo(places["Jerusalem"]!)
+        var set = sets["vantage"]!
+        set.fullHorizons = true
+        // every spot sees the whole of what any of them does, and none is known to win
+        let all = [SolarEvent.sunrise, .sunset].map { ev in set.points.compactMap { $0.horizon(ev) }.max { $0.count < $1.count }! }
+        for i in set.points.indices {
+            set.points[i].sunrise = all[0]; set.points[i].sunset = all[1]
+            if i > 0 { set.points[i].wins = nil }
+        }
+        var compared = 0   // the fixture's horizons don't reach every day's sunrise
+        for air in ["standard", "warmPath", "inversion"] {
+            let every = TestAir.calc(geo, air), skip = TestAir.calc(geo, air), shared = TestAir.calc(geo, air)
+            every.skipSpots = false
+            every.parallelism = 1; skip.parallelism = 1; shared.parallelism = 2
+            for day in ["2027-03-21", "2027-06-21", "2027-12-21"] {
+                let d = TestAir.date(day)
+                for ev in [SolarEvent.sunrise, .sunset] {
+                    for inversion in [false, true] {
+                        let o = VisibleOptions(inversionCorrection: inversion)
+                        let e = every.getVisibleEvents(d, geo, set, ev, o)
+                        let what = "\(air) \(day) \(ev) \(inversion)"
+                        if e.count > 1 { compared += 1 }
+                        XCTAssertEqual(skip.getVisibleEvents(d, geo, set, ev, o).first?.epochMs, e.first?.epochMs, what)
+                        XCTAssertEqual(shared.getVisibleEvents(d, geo, set, ev, o).first?.epochMs, e.first?.epochMs, what)
+                    }
+                }
+            }
+        }
+        XCTAssertGreaterThan(compared, 0)
+    }
+
     func testPlainProfiles() throws {
         let deadSea = try fx["deadSeaProfile"].decode([HorizonPoint].self)
         let observed = try fx["observedProfile"].decode([HorizonPoint].self)

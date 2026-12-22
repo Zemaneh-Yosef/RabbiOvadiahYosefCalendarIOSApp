@@ -173,6 +173,10 @@ final class SolarCoordinates {
     private var nodes = BoundedCache<String, [Double]>(limit: 32)
     private var days = BoundedCache<String, [Double]>(limit: 16)
 
+    init() {}
+    /// The same, with what the other has worked out so far, for use on another thread.
+    init(copying other: SolarCoordinates) { nodes = other.nodes; days = other.days }
+
     /// [RA, declination, true obliquity, apparent Greenwich sidereal time (deg), distance (AU), apparent longitude].
     func coords(_ s: DeltaTSettings, _ jdUT: Double) -> [Double] {
         let n0 = (jdUT - 0.5).rounded() + 0.5, n = jdUT - n0
@@ -216,7 +220,8 @@ final class SolarCoordinates {
 struct BoundedCache<K: Hashable, V> {
     private var map: [K: V] = [:]
     private var order: [K] = []
-    let limit: Int
+    /// May only grow.
+    var limit: Int
     init(limit: Int) { self.limit = limit }
 
     mutating func get(_ k: K, _ make: () -> V) -> V {

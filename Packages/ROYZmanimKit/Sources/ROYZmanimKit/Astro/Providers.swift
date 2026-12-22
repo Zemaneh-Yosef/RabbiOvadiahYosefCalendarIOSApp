@@ -130,6 +130,10 @@ final class SphericalMediumCache: @unchecked Sendable {
 /// atmosphereFromSpec(heightM, spec, surfaceLayer, humidity, latitudeDeg): ISA at sea level without a spec.
 public func atmosphereFromSpec(_ heightM: Double, _ spec: AtmosphereSpec?, surfaceLayer: Bool = false, humidity: Bool = false,
                                latitudeDeg: Double = .nan) -> Medium {
+    // The latitude sets only the gravity, and is taken to the 0.01 deg the media's keys give it: a vantage set's spots then share
+    // one air (built once, and the tables keyed by it don't depend on which spot came first). Within 0.005 deg gravity changes by
+    // less than 1 part in 2 million (its whole change from equator to pole is 0.5 %).
+    let latitudeDeg = latitudeDeg.isFinite ? (latitudeDeg * 100).rounded() / 100 : latitudeDeg
     guard let spec = spec else { return SphericalMediumCache.shared.medium(ISA_T0 - 273.15, 1013.25, 0, 0, .nan) }
     if let path = spec.path {
         return PathMediumCache.shared.medium(path, spec.key, surfaceLayer, humidity, latitudeDeg)

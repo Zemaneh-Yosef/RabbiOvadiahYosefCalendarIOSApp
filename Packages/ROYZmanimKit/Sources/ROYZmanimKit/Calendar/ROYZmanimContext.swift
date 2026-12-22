@@ -89,8 +89,9 @@ public final class ROYZmanimContext: @unchecked Sendable {
                 for q in profile { mix(q.azimuthDeg); mix(q.distanceKm ?? .nan); mix(q.heightM ?? .nan); mix(q.elevationDeg ?? .nan) }
             }
         }
-        // "inv1": netz with the inversion correction (times stored before it are traced again)
-        return "\(weather)#\(String(h, radix: 16))|\(settings.humidity)|\(settings.seaSurfaceLayer)|inv1"
+        // "inv1": netz with the inversion correction; "spots1": every vantage spot of a set with full horizons (times stored
+        // before either are traced again)
+        return "\(weather)#\(String(h, radix: 16))|\(settings.humidity)|\(settings.seaSurfaceLayer)|inv1|spots1"
     }
 
     /// No data at all: standard air.

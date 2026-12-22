@@ -155,7 +155,7 @@ public final class PathMedium: Medium {
     private let surfaceLayer: Bool
     private let humidity: Bool
     private let latitudeDeg: Double
-    private var siblings: [Medium] = []
+    private var siblings: [Int: Medium] = [:]
     private let siblingLock = NSLock()
 
     private static var nextId = 0
@@ -262,11 +262,16 @@ public final class PathMedium: Medium {
     /// filled tables.
     public func sibling(_ i: Int) -> Medium? {
         if i == 0 { return self }
+        siblingLock.lock()
+        let made = siblings[i]
+        siblingLock.unlock()
+        if let made = made { return made }
+        // built outside the lock: each core builds its own, and they would wait for each other's
+        let new = PathMedium(profiles, key: baseKey, surfaceLayer: surfaceLayer, humidity: humidity, latitudeDeg: latitudeDeg)
         siblingLock.lock(); defer { siblingLock.unlock() }
-        while siblings.count < i {
-            siblings.append(PathMedium(profiles, key: baseKey, surfaceLayer: surfaceLayer, humidity: humidity, latitudeDeg: latitudeDeg))
-        }
-        return siblings[i - 1]
+        if let made = siblings[i] { return made }
+        siblings[i] = new
+        return new
     }
 
     public func nm1(_ h: Double) -> Double { lock.lock(); defer { lock.unlock() }; return tabs[0].at(h).0 }
@@ -296,6 +301,24 @@ public final class PathMedium: Medium {
             }
         }
         return best
+    }
+
+    public func minCurvature(_ zLo: Double, _ zHi: Double, _ steepest: Double) -> Double {
+        lock.lock(); defer { lock.unlock() }
+        // between two columns the field is their linear mix, so the extremes are at the columns
+        var vertical = Double.infinity, along = 0.0
+        var z = zLo
+        while true {
+            let at = min(z, zHi)
+            for j in tabs.indices {
+                let v = tabs[j].at(at)
+                vertical = min(vertical, -v.1 / (1 + v.0))
+                if j + 1 < tabs.count { along = max(along, abs(tabs[j + 1].at(at).0 - v.0) / (ds[j + 1] - ds[j])) }
+            }
+            if at >= zHi { break }
+            z += COL_D1
+        }
+        return vertical - along * steepest
     }
 
     private func invariantGrid(_ R: Double) -> (z: [Double], m: [[Double]]) {
