@@ -15,6 +15,8 @@ let CLEAR_DEPTH_M = 50.0
 let COL_Z1 = 3000.0, COL_D1 = 2.0, COL_D2 = 20.0, COL_ZEXACT = 3.0
 /// The lowest land (m): the Dead Sea shore, about -430
 let LOWEST_LAND_M = -440.0
+/// The height bands (m) a path medium keeps its least curvature by (minCurvature); a choice, a multiple of COL_D1
+let CURVATURE_BAND_M = 100.0
 let COL_N1 = Int(COL_Z1 / COL_D1)
 let COL_N2 = Int(ceil((PATH_TOP_M + 2000 - COL_Z1) / COL_D2))
 /// Heights per page of a column table (a power of two): N and dN/dz side by side, allocated when first written.
@@ -101,6 +103,32 @@ final class ColumnTable {
         let n0 = n(i), d0 = dn(i)
         return (n0 + (n(i + 1) - n0) * f, d0 + (dn(i + 1) - d0) * f)
     }
+
+    /// `at` of two columns at the same height: the place in the table is worked out once.
+    @inline(__always) static func both(_ t: ColumnTable, _ u: ColumnTable, _ z: Double) -> ((Double, Double), (Double, Double)) {
+        if z >= COL_ZEXACT {
+            let x = z < COL_Z1 ? z / COL_D1 : Double(COL_N1) + (z - COL_Z1) / COL_D2
+            let fi = floor(x), i = Int(fi)
+            if i < COL_N1 + COL_N2 + 1 && !t.bendsIn(i) && !u.bendsIn(i) {
+                let f = x - fi
+                return (t.between(i, f), u.between(i, f))
+            }
+        }
+        return (t.at(z), u.at(z))
+    }
+
+    @inline(__always) private func between(_ i: Int, _ f: Double) -> (Double, Double) {
+        let p = i >> COL_PAGE_BITS, k = (i & (COL_PAGE - 1)) << 1
+        if k + 2 < 2 * COL_PAGE && !pages[p].isEmpty {
+            // both heights on one page
+            let v = pages[p].withUnsafeBufferPointer { a in (a[k], a[k + 1], a[k + 2], a[k + 3]) }
+            if !v.0.isNaN && !v.2.isNaN { return (v.0 + (v.2 - v.0) * f, v.1 + (v.3 - v.1) * f) }
+        }
+        if !has(i) { fill(i) }
+        if !has(i + 1) { fill(i + 1) }
+        let n0 = n(i), d0 = dn(i)
+        return (n0 + (n(i + 1) - n0) * f, d0 + (dn(i + 1) - d0) * f)
+    }
 }
 
 /// buildColumn: the column model for one profile.
@@ -134,11 +162,17 @@ func buildColumn(_ prof: PathProfile, _ surfaceLayer: Bool, _ humidity: Bool, _ 
     let below = Atmosphere(temperatureC: bottom.T - 273.15, pressureMb: exp(bottom.lp), heightM: bottom.z, vapourMb: eOf(bottom), latitudeDeg: latitudeDeg)
     let zs = pts.map { $0.z }
     let moist = vap != nil
+    /// the layer the last height was in (the next is mostly in the same); used under the medium's lock, as the table
+    var layer = 0
     let exact: (Double) -> (Double, Double) = { z in
         if z >= top.z { return above.both(z) }
         if z <= bottom.z { return below.both(z) }
-        var lo = 0, hi = zs.count - 1
-        while hi - lo > 1 { let m = (lo + hi) >> 1; if zs[m] <= z { lo = m } else { hi = m } }
+        var lo = layer, hi = lo + 1
+        if !(zs[lo] <= z && z < zs[hi]) {
+            lo = 0; hi = zs.count - 1
+            while hi - lo > 1 { let m = (lo + hi) >> 1; if zs[m] <= z { lo = m } else { hi = m } }
+            layer = lo
+        }
         let a = pts[lo], b = pts[hi], dz = b.z - a.z, f = (z - a.z) / dz
         let dT = (b.T - a.T) / dz, dlp = (b.lp - a.lp) / dz
         let T = a.T + dT * f * dz, P = exp(a.lp + dlp * f * dz)
@@ -165,6 +199,8 @@ public final class PathMedium: Medium {
     private let anyWater: Bool
     private let warmWater: Bool
     private let dLast: Double
+    /// the two columns the last point was between (the next is mostly between the same)
+    private var between = 0
     private var climbSafeFrom: [Double: Double] = [:]
     private var grids: [Double: (z: [Double], m: [[Double]])] = [:]
     private let lock = NSRecursiveLock()
@@ -212,10 +248,10 @@ public final class PathMedium: Medium {
         if tabs.count == 1 || d <= ds[0] { let v = tabs[0].at(z); return (v.0, v.1, 0) }
         let last = ds.count - 1
         if d >= ds[last] { let v = tabs[last].at(z); return (v.0, v.1, 0) }
-        var j = 0
-        while ds[j + 1] < d { j += 1 }
+        var j = between
+        if !(ds[j] < d && d <= ds[j + 1]) { j = 0; while ds[j + 1] < d { j += 1 }; between = j }
         let w = (d - ds[j]) / (ds[j + 1] - ds[j])
-        let a = tabs[j].at(z), b = tabs[j + 1].at(z)
+        let (a, b) = ColumnTable.both(tabs[j], tabs[j + 1], z)
         return (a.0 + (b.0 - a.0) * w, a.1 + (b.1 - a.1) * w, (b.0 - a.0) / (ds[j + 1] - ds[j]))
     }
 
@@ -282,6 +318,28 @@ public final class PathMedium: Medium {
         return clear ? least : aDeg - (b - th) / DEG
     }
 
+    /// Height (m) at ground distance distM of the ray leaving ho at aDeg (RK4, as run); -infinity if it comes down below the floor
+    /// first. `near`: the surface near the eye, where it differs (see NearFloor).
+    private func rayHeightAt(_ ho: Double, _ aDeg: Double, _ R: Double, _ distM: Double, _ floorM: Double, _ near: NearFloor?) -> Double {
+        let thEnd = distM / R
+        let n = max(16, Int(ceil(distM / 250)))
+        let s = distM / cos(aDeg * DEG) / Double(n)
+        var r = R + ho, th = 0.0, b = aDeg * DEG
+        for _ in 0..<(4 * n) {
+            let r0 = r, th0 = th
+            let k1 = deriv(R, r, th, b)
+            let k2 = deriv(R, r + s / 2 * k1.0, th + s / 2 * k1.1, b + s / 2 * k1.2)
+            let k3 = deriv(R, r + s / 2 * k2.0, th + s / 2 * k2.1, b + s / 2 * k2.2)
+            let k4 = deriv(R, r + s * k3.0, th + s * k3.1, b + s * k3.2)
+            r += s / 6 * (k1.0 + 2 * k2.0 + 2 * k3.0 + k4.0)
+            th += s / 6 * (k1.1 + 2 * k2.1 + 2 * k3.1 + k4.1)
+            b += s / 6 * (k1.2 + 2 * k2.2 + 2 * k3.2 + k4.2)
+            if th >= thEnd { return r0 + (r - r0) * (thEnd - th0) / (th - th0) - R }
+            if r - R < (near != nil && R * th < near!.m ? near!.floorM : floorM) { return -.infinity }
+        }
+        return -.infinity
+    }
+
     /// Siblings 1, 2, ...: the same air built again (same key, not in the cache), so each has its own scratch state and lazily
     /// filled tables.
     public func sibling(_ i: Int) -> Medium? {
@@ -310,7 +368,7 @@ public final class PathMedium: Medium {
 
     public func heightAt(_ ho: Double, _ aDeg: Double, _ R: Double, _ distM: Double, _ floorM: Double, _ near: NearFloor?) -> Double? {
         lock.lock(); defer { lock.unlock() }
-        return rayHeightAt({ z, d, out in out = self.fieldAt(z, d) }, ho, aDeg, R, distM, floorM, near)
+        return rayHeightAt(ho, aDeg, R, distM, floorM, near)
     }
 
     public func maxCurvature(_ zLo: Double, _ zHi: Double) -> Double? {
@@ -331,24 +389,45 @@ public final class PathMedium: Medium {
         return best
     }
 
+    private var sharpestBend: Double? = nil
+
+    /// (looked for once)
+    public func sharpest() -> Double? {
+        lock.lock(); defer { lock.unlock() }
+        if let v = sharpestBend { return v }
+        var best = -Double.infinity
+        for t in tabs { for z in bendingHeights { let v = t.at(z); best = max(best, -v.1 / (1 + v.0)) } }
+        sharpestBend = best
+        return best
+    }
+
+    /// by band of CURVATURE_BAND_M: the least curvature in it, and the most the refractivity changes along the ground (1/m)
+    private var curvatures: [Int: (vertical: Double, along: Double)] = [:]
+
+    /// Taken over whole bands (a wider range gives a lower, still valid, bound), so that a set's spots mostly ask for the same ones.
     public func minCurvature(_ zLo: Double, _ zHi: Double, _ steepest: Double) -> Double {
         lock.lock(); defer { lock.unlock() }
         // between two columns the field is their linear mix, so the extremes are at the columns
         var vertical = Double.infinity, along = 0.0
-        func look(_ at: Double) {
-            for j in tabs.indices {
-                let v = tabs[j].at(at)
-                vertical = min(vertical, -v.1 / (1 + v.0))
-                if j + 1 < tabs.count { along = max(along, abs(tabs[j + 1].at(at).0 - v.0) / (ds[j + 1] - ds[j])) }
+        let lo = Int((zLo / CURVATURE_BAND_M).rounded(.down))
+        for k in lo..<max(Int((zHi / CURVATURE_BAND_M).rounded(.up)), lo + 1) {
+            let band: (vertical: Double, along: Double)
+            if let v = curvatures[k] { band = v } else {
+                var least = Double.infinity, most = 0.0
+                func look(_ at: Double) {
+                    for j in tabs.indices {
+                        let v = tabs[j].at(at)
+                        least = min(least, -v.1 / (1 + v.0))
+                        if j + 1 < tabs.count { most = max(most, abs(tabs[j + 1].at(at).0 - v.0) / (ds[j + 1] - ds[j])) }
+                    }
+                }
+                let from = Double(k) * CURVATURE_BAND_M
+                for h in thin where h > from && h < from + CURVATURE_BAND_M { look(h) }
+                for i in 0...Int(CURVATURE_BAND_M / COL_D1) { look(from + Double(i) * COL_D1) }
+                band = (least, most)
+                curvatures[k] = band
             }
-        }
-        for h in thin where h > zLo && h < zHi { look(h) }
-        var z = zLo
-        while true {
-            let at = min(z, zHi)
-            look(at)
-            if at >= zHi { break }
-            z += COL_D1
+            vertical = min(vertical, band.vertical); along = max(along, band.along)
         }
         return vertical - along * steepest
     }
@@ -359,6 +438,23 @@ public final class PathMedium: Medium {
     private lazy var bendingHeights: [Double] = (thin.filter { $0 > LOWEST_LAND_M && $0 < COL_Z1 }
         + (0...Int((COL_Z1 - LOWEST_LAND_M) / COL_D1)).map { LOWEST_LAND_M + Double($0) * COL_D1 }).sorted()
 
+    private func bendingsOf(_ R: Double) -> [[Double]] {
+        if let v = bendings[R] { return v }
+        let rows: [[Double]] = tabs.map { t in bendingHeights.map { h in
+            let v = t.at(h), k = -v.1 / (1 + v.0) * R
+            return k < 1 ? k / (1 - k) : .infinity
+        } }
+        bendings[R] = rows
+        return rows
+    }
+
+    /// the last of bendingHeights at or below z
+    private func bendingIndex(_ z: Double) -> Int {
+        var lo = 0, hi = bendingHeights.count
+        while hi - lo > 1 { let m = (lo + hi) >> 1; if bendingHeights[m] <= z { lo = m } else { hi = m } }
+        return lo
+    }
+
     /// A ray aimed down turns back up at its lowest point, and just under a layer that bends light more than the air beneath it the
     /// refraction grows faster than the ray is raised. From Bouguer's invariant c = n r cos(a), with m = n r, k = curvature x R and
     /// K = k / (1 - k), the refraction below the eye is 2 x integral of K dm / sqrt(m^2 - c^2). Raising the ray from a to a'
@@ -368,22 +464,7 @@ public final class PathMedium: Medium {
     /// q = 1 + 2 least K below - largest K above. Each column is taken as if it filled the path.
     public func thresholdDip(_ zLo: Double, _ ho: Double, _ R: Double) -> Double {
         lock.lock(); defer { lock.unlock() }
-        let rows: [[Double]]
-        if let v = bendings[R] { rows = v } else {
-            rows = tabs.map { t in bendingHeights.map { h in
-                let v = t.at(h), k = -v.1 / (1 + v.0) * R
-                return k < 1 ? k / (1 - k) : .infinity
-            } }
-            bendings[R] = rows
-        }
-        let size = rows[0].count
-        /// the last of them at or below z
-        func at(_ z: Double) -> Int {
-            var lo = 0, hi = size
-            while hi - lo > 1 { let m = (lo + hi) >> 1; if bendingHeights[m] <= z { lo = m } else { hi = m } }
-            return lo
-        }
-        let from = at(zLo), eye = at(ho)
+        let rows = bendingsOf(R), size = rows[0].count, from = bendingIndex(zLo), eye = bendingIndex(ho)
         var most = 0.0
         for K in rows {
             var rises = 0.0, least = K[from], above = 0.0
@@ -394,6 +475,47 @@ public final class PathMedium: Medium {
             most = max(most, 2 * rises < q ? 2 * rises * rises / q : 2 * rises - q / 2)
         }
         return most
+    }
+
+    /// thresholdDip height by height. A rise dK of K at a height that a ray grazes at angle g below the level adds
+    /// 2 dK (sqrt(a^2 - g^2) - sqrt(a'^2 - g^2)) (0 for a square below 0) to the refraction of one raised from a to a'. Where several
+    /// columns apply the largest rise of any, at whichever of their g adds most. rate: what else it can lose per degree raised (the air
+    /// above the eye), beyond the degree itself.
+    public func fallBelow(_ zLo: Double, _ ho: Double, _ R: Double, _ scale: Double) -> ((Double, Double) -> Double)? {
+        lock.lock(); defer { lock.unlock() }
+        let rows = bendingsOf(R), zs = bendingHeights, from = bendingIndex(zLo), eye = bendingIndex(ho)
+        var above = 0.0, least = Double.infinity
+        for K in rows {
+            for i in stride(from: from, through: eye, by: 1) { least = min(least, K[i]) }
+            for i in eye..<K.count { above = max(above, K[i]) }
+        }
+        let rate = scale * (above - 2 * least) - 1
+        if !rate.isFinite { return nil }
+        let m0 = tabs.map { (1 + $0.at(ho).0) * (R + ho) }
+        /// each rise: 2 dK, and the squares (deg^2) of the least and greatest g; up to the step the eye is in
+        var rises: [(dK: Double, g0: Double, g1: Double)] = []
+        for i in stride(from: from + 1, through: min(eye + 1, zs.count - 1), by: 1) {
+            var d = 0.0
+            for K in rows { let rise = K[i] - K[i - 1]; if rise > d { d = rise } else if rise.isNaN { d = .infinity } }
+            if !(d > 0) { continue }
+            if d == .infinity { return nil }
+            // (the rise is somewhere between the two heights)
+            var lo = Double.infinity, hi = 0.0
+            for c in tabs.indices { for h in [zs[i - 1], zs[i]] {
+                let g = 2 * max(0, 1 - (1 + tabs[c].at(h).0) * (R + h) / m0[c]) / (DEG * DEG)
+                lo = min(lo, g); hi = max(hi, g)
+            } }
+            rises.append((2 * scale * d, lo, hi))
+        }
+        return { a, b in
+            let aa = a * a, bb = b * b
+            var sum = max(0, rate) * (b - a)
+            for r in rises {
+                let g = min(max(bb, r.g0), r.g1)
+                if g < aa { sum += r.dK * ((aa - g).squareRoot() - (g < bb ? (bb - g).squareRoot() : 0)) }
+            }
+            return sum
+        }
     }
 
     private func invariantGrid(_ R: Double) -> (z: [Double], m: [[Double]]) {

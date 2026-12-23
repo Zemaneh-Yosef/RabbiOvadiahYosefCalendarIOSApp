@@ -258,6 +258,8 @@ public protocol Medium: AnyObject {
     func heightAt(_ ho: Double, _ aDeg: Double, _ R: Double, _ distM: Double, _ floorM: Double, _ near: NearFloor?) -> Double?
     /// Sharpest bending of a level ray in [zLo, zHi] (path media only).
     func maxCurvature(_ zLo: Double, _ zHi: Double) -> Double?
+    /// maxCurvature over all the land's heights up to COL_Z1 (path media only).
+    func sharpest() -> Double?
     /// The least a ray between those heights bends towards the Earth (1/m), negative where it can bend away (air cooling faster
     /// than about 34 K/km). `steepest`: the sine of the steepest ray asked about, for air that also changes along the ground.
     func minCurvature(_ zLo: Double, _ zHi: Double, _ steepest: Double) -> Double
@@ -267,6 +269,9 @@ public protocol Medium: AnyObject {
     /// How far the true altitude a ray leads to can fall as the ray is aimed higher, as a part of the angle it is aimed below the
     /// level (0: it only climbs), over a surface at zLo.
     func thresholdDip(_ zLo: Double, _ ho: Double, _ R: Double) -> Double
+    /// How far the true altitude can fall as a ray from ho is raised from one apparent altitude to another, both below level (deg), over
+    /// a surface at zLo (path media only); `scale`: what the refraction is multiplied by. nil: not bounded.
+    func fallBelow(_ zLo: Double, _ ho: Double, _ R: Double, _ scale: Double) -> ((Double, Double) -> Double)?
     var supportsHeightAt: Bool { get }
     /// A medium that gives exactly this one's answers and can be used on another thread at the same time (its own scratch
     /// space and tables), so the work can be shared out among the cores; `i` 0 is this medium itself, and each `i` is made
@@ -276,6 +281,8 @@ public protocol Medium: AnyObject {
 
 public extension Medium {
     func sibling(_ i: Int) -> Medium? { nil }
+    func sharpest() -> Double? { nil }
+    func fallBelow(_ zLo: Double, _ ho: Double, _ R: Double, _ scale: Double) -> ((Double, Double) -> Double)? { nil }
     func refraction(_ ho: Double, _ aDeg: Double, _ R: Double, _ floorM: Double) -> Double { refraction(ho, aDeg, R, floorM, nil) }
     func seaHorizon(_ ho: Double, _ R: Double, _ floorM: Double) -> Double { seaHorizon(ho, R, floorM, nil) }
     func heightAt(_ ho: Double, _ aDeg: Double, _ R: Double, _ distM: Double, _ floorM: Double) -> Double? {
@@ -390,37 +397,6 @@ public func terrestrialRefraction(_ atm: Medium, _ h1: Double, _ h2: Double, _ p
 public func geometricElevation(_ observerM: Double, _ targetM: Double, _ distM: Double, _ R: Double) -> Double {
     let phi = distM / R, rt = R + targetM
     return atan2(rt * cos(phi) - (R + observerM), rt * sin(phi)) / DEG
-}
-
-/// Height (m) at ground distance distM of the ray leaving ho at aDeg through a refractivity field (RK4);
-/// -infinity if it comes down below the floor first. field writes N, dN/dz, dN/dd at (z, d). `near`: the surface near the eye,
-/// where it differs (see NearFloor).
-func rayHeightAt(_ field: (Double, Double, inout (Double, Double, Double)) -> Void, _ ho: Double, _ aDeg: Double,
-                 _ R: Double, _ distM: Double, _ floorM: Double = 0, _ near: NearFloor? = nil) -> Double {
-    var F = (0.0, 0.0, 0.0)
-    var D = (0.0, 0.0, 0.0)
-    func deriv(_ r: Double, _ th: Double, _ b: Double) {
-        field(r - R, R * th, &F)
-        let cb = cos(b), sb = sin(b)
-        D = (sb, cb / r, cb / r + (F.1 * cb - (R / r) * F.2 * sb) / (1 + F.0))
-    }
-    let floor = floorM, thEnd = distM / R
-    let n = max(16, Int(ceil(distM / 250)))
-    let s = distM / cos(aDeg * DEG) / Double(n)
-    var r = R + ho, th = 0.0, b = aDeg * DEG
-    for _ in 0..<(4 * n) {
-        let r0 = r, th0 = th
-        deriv(r, th, b); let r1 = D.0, t1 = D.1, b1 = D.2
-        deriv(r + s / 2 * r1, th + s / 2 * t1, b + s / 2 * b1); let r2 = D.0, t2 = D.1, b2 = D.2
-        deriv(r + s / 2 * r2, th + s / 2 * t2, b + s / 2 * b2); let r3 = D.0, t3 = D.1, b3 = D.2
-        deriv(r + s * r3, th + s * t3, b + s * b3)
-        r += s / 6 * (r1 + 2 * r2 + 2 * r3 + D.0)
-        th += s / 6 * (t1 + 2 * t2 + 2 * t3 + D.1)
-        b += s / 6 * (b1 + 2 * b2 + 2 * b3 + D.2)
-        if th >= thEnd { return r0 + (r - r0) * (thEnd - th0) / (th - th0) - R }
-        if r - R < (near != nil && R * th < near!.m ? near!.floorM : floor) { return -.infinity }
-    }
-    return -.infinity
 }
 
 /// How a ridge seen through a duct (several images) is handled (setTerrainImageSearch).
