@@ -95,8 +95,9 @@ public final class ROYZmanimContext: @unchecked Sendable {
         }
         // "inv1": netz with the inversion correction; "spots1": every vantage spot of a set with full horizons (times stored
         // before either are traced again); "floor1": a floor's level horizon only where its surface is known to be there;
-        // "edge1": the Sun's whole edge against the terrain, not 24 points of it
-        return "\(weather)#\(String(h, radix: 16))|\(settings.humidity)|\(settings.seaSurfaceLayer)|inv1|spots1|floor1|edge1"
+        // "edge1": the Sun's whole edge against the terrain, not 24 points of it; "hour1": the forecast read at the event's hour by
+        // the true Sun, not the mean one (OpenMeteoModels.eventTime)
+        return "\(weather)#\(String(h, radix: 16))|\(settings.humidity)|\(settings.seaSurfaceLayer)|inv1|spots1|floor1|edge1|hour1"
     }
 
     /// No data at all: standard air.
