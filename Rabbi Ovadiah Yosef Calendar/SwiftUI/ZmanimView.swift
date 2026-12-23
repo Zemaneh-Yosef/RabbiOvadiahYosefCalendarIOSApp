@@ -42,6 +42,8 @@ struct ZmanimView: View {
     @State var showSetup = false
     @State var didLocationUpdate = false // DO NOT DELETE
     @State var forceUpdate = 1
+    /// The place the list was last built for: only another place rebuilds it from scratch (see `rebuildListIfPlaceChanged`).
+    @State private var listPlace: ListPlace?
     @State var datePickerIsVisible = false
     @State var hebrewDatePickerIsVisible = false
     @State var contentHeight: CGFloat = 0 // for weekly view
@@ -844,6 +846,7 @@ struct ZmanimView: View {
             recreateZmanimCalendar()
             resolveElevation()
             zmanimCalendar.geoLocation.elevation = elevation
+            listPlace = shownPlace
             jewishCalendar = JewishCalendar(workingDate: Date(), timezone: timezone, inIsrael: defaults.bool(forKey: "inIsrael"), useModernHolidays: true)
             GlobalStruct.jewishCalendar = jewishCalendar
             syncCalendarDates()
@@ -877,7 +880,7 @@ struct ZmanimView: View {
                     setNextUpcomingZman()
                     updateZmanimList()
                     didLocationUpdate = true
-                    forceUpdate += 1
+                    rebuildListIfPlaceChanged()
                     NotificationManager.instance.requestAuthorization()
                     NotificationManager.instance.initializeLocationObjectsAndSetNotifications()
                     sessionManager.sendSettings(locationName: self.locationName)
@@ -902,6 +905,26 @@ struct ZmanimView: View {
         }
     }
     
+    private struct ListPlace: Equatable {
+        let latitude: Double
+        let longitude: Double
+        let timeZone: String
+        let name: String
+    }
+
+    private var shownPlace: ListPlace {
+        ListPlace(latitude: lat, longitude: long, timeZone: timezone.identifier, name: locationName)
+    }
+
+    /// Rebuilds the list from scratch (back at the top) only when the place is another one than it was built for. The device
+    /// location is asked for more than once per opening and mostly finds the same place: then the rows and the scroll
+    /// position are kept, and only the times in them are updated.
+    private func rebuildListIfPlaceChanged() {
+        guard shownPlace != listPlace else { return }
+        listPlace = shownPlace
+        forceUpdate += 1
+    }
+
     func resolveElevation() {
         if locationName.isEmpty {
             locationName = "Lat: " + String(lat) + " Long: " + String(long)
@@ -982,6 +1005,7 @@ struct ZmanimView: View {
         resetDateIfLocationChanged()
         userChosenDate = GlobalStruct.userChosenDate
         timezone = TimeZone(identifier: defaults.string(forKey: defaultsTimezone) ?? TimeZone.current.identifier) ?? TimeZone.current
+        listPlace = shownPlace
         recreateZmanimCalendar()
         jewishCalendar = JewishCalendar(workingDate: Date(), timezone: timezone, inIsrael: defaults.bool(forKey: "inIsrael"), useModernHolidays: true)
         GlobalStruct.jewishCalendar = jewishCalendar
