@@ -114,6 +114,24 @@
           }
         }
       }
+    },
+    "Siddur" : {
+      "comment" : "Home Screen shortcut",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siddur"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "סדור"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

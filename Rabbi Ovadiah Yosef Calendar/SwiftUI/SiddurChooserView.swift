@@ -20,7 +20,11 @@ struct SiddurChooserView: View {
     @State private var showSiddur = false
     
     @State var userChosenDate: Date = GlobalStruct.userChosenDate
-    @State var showAllPrayers = false // if false, show only the currently available prayers
+    @State var showAllPrayers = !GlobalStruct.hasPlace // if false, show only the currently available prayers
+    /// Without a place there is no telling what can be said now, so all the prayers are shown until one is known.
+    @State private var hasPlace = GlobalStruct.hasPlace
+    /// Changes with the place, to work out the list again.
+    @State private var placeVersion = 0
     @State var adjustDateBasedOnSunset = true
     @Environment(\.scenePhase) private var scenePhase
     @State var datePickerIsVisible = false
@@ -596,7 +600,7 @@ struct SiddurChooserView: View {
                 }
             } header: {
                 VStack {
-                    Text(getDayTitle(userChosenDate)).textCase(nil)
+                    Text(getDayTitle(userChosenDate)).textCase(nil).id(placeVersion)
                 }
             }
             .textCase(nil)
@@ -670,7 +674,7 @@ struct SiddurChooserView: View {
                         Text("See more…").textCase(nil)
                     }
                 }
-            } else {
+            } else if hasPlace {
                 Button(action: {
                     showAllPrayers.toggle()
                 }) {
@@ -690,9 +694,13 @@ struct SiddurChooserView: View {
             }
             .onAppear {
                 adjustDateBasedOnSunset = true // reset previous setting
+                placeChanged()
                 userChosenDate = GlobalStruct.userChosenDate
                 syncCalendarDates()
                 autoFillMasechta()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: GlobalStruct.placeDidChange)) { _ in
+                if !showSiddur { placeChanged() } // else when coming back from the open prayer
             }
             .onChange(of: scenePhase) { newPhase in
                 if newPhase == .active {
@@ -848,6 +856,13 @@ struct SiddurChooserView: View {
         }
     }
     
+    /// Shows the list for the place known now.
+    private func placeChanged() {
+        if GlobalStruct.hasPlace && !hasPlace { showAllPrayers = false }
+        hasPlace = GlobalStruct.hasPlace
+        placeVersion += 1
+    }
+
     private func openSiddurView() {
         if !showAllPrayers {
             GlobalStruct.jewishCalendar = getSunsetBasedJewishCalendar()
@@ -950,7 +965,9 @@ struct SiddurChooserView: View {
     
     private func getBeforeSunsetMessage() -> String {
         let zmanimCalendar = ROYZmanim.calendar(geoLocation: GlobalStruct.geoLocation, date: GlobalStruct.jewishCalendar.workingDate, defaults: defaults)
-        return "Did you start your meal before sunset?".localized()
+        let question = "Did you start your meal before sunset?".localized()
+        guard hasPlace else { return question }
+        return question
             .appending(" ")
             .appending(zmanimCalendar.getListedSunset()?.format(defaults: defaults, timezone: GlobalStruct.geoLocation.timeZone, secondTreatment: .roundEarlier) ?? "XX:XX")
     }
@@ -959,6 +976,7 @@ struct SiddurChooserView: View {
      Time bound method to check if it is currently NOT assur to do melacha.
      */
     private func isNowNotAssurBemelacha() -> Bool {
+        guard hasPlace else { return true }
         let currentZmanimCalendar = ROYZmanim.calendar(geoLocation: GlobalStruct.geoLocation, defaults: UserDefaults.getMyUserDefaults())
         let currentJewishCalendar = JewishCalendar(workingDate: Date(), timezone: GlobalStruct.geoLocation.timeZone, inIsrael: GlobalStruct.jewishCalendar.inIsrael, useModernHolidays: true)
         // easier to check the case where it is Assur Bemelacha and NOT it
@@ -1072,6 +1090,7 @@ struct SiddurChooserView: View {
     func shouldBeDimmed(_ prayer: String) -> Bool {
         switch prayer {
         case "סליחות" :
+            guard hasPlace else { return false }
             let currentZmanimCalendar = ROYZmanim.calendar(geoLocation: GlobalStruct.geoLocation, defaults: UserDefaults.getMyUserDefaults())
             let solarMidnight = currentZmanimCalendar.getSolarMidnight()
             let calendar = Calendar.current
@@ -1104,6 +1123,7 @@ struct SiddurChooserView: View {
                 return true
             }
         case "תהלים":
+            guard hasPlace else { return false }
             let currentZmanimCalendar = ROYZmanim.calendar(geoLocation: GlobalStruct.geoLocation, defaults: UserDefaults.getMyUserDefaults())
             return Date() > currentZmanimCalendar.getTzeitHacochavim(defaults: defaults) ?? Date()
             || Date() < currentZmanimCalendar.getAlotHashachar(defaults: defaults) ?? Date()

@@ -10,7 +10,19 @@ import Foundation
 
 struct GlobalStruct {
     static var useElevation = false
-    static var geoLocation = GeoLocation()
+    /// Greenwich until a place is known (see `hasPlace`).
+    static var geoLocation = GeoLocation() {
+        didSet {
+            hasPlace = geoLocation.latitude != 0 || geoLocation.longitude != 0
+            if geoLocation.latitude != oldValue.latitude || geoLocation.longitude != oldValue.longitude || geoLocation.timeZone != oldValue.timeZone {
+                NotificationCenter.default.post(name: placeDidChange, object: nil)
+            }
+        }
+    }
+    /// Whether `geoLocation` is a real place, so times such as sunset can be relied on.
+    private(set) static var hasPlace = false
+    /// Posted when `geoLocation` becomes another place, on the thread that set it (the main thread).
+    static let placeDidChange = Notification.Name("GlobalStruct.placeDidChange")
     static var jewishCalendar = JewishCalendar()
     static var chosenPrayer = ""
     static var meEyinShaloshChoices = ""

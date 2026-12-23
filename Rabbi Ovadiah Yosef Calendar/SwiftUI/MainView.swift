@@ -25,7 +25,10 @@ struct MainView: App {
 
 struct ContentView: View {
     
-    @State private var selectedTab = 2 // Default tab
+    @ObservedObject private var router = TabRouter.shared
+    /// The first frame shows a shimmer instead of the zemanim, which take far longer to build (see AppLaunch).
+    @State private var showsZmanim = false
+    @State private var showsSplash = !SplashView.hasPlayed
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     /// Set up (a place chosen): before that the zmanim tab shows the welcome screens and there is no day to summarize.
     @AppStorage("isSetup", store: UserDefaults.getMyUserDefaults()) private var isSetup = false
@@ -42,7 +45,7 @@ struct ContentView: View {
                 }
             case "Rabbi Ovadia Yosef Calendar".localized():
                 NavigationStack {
-                    ZmanimView()
+                    zmanimTab
                         .shrinkingNavigationTitle(title)
                 }
             case "Siddur".localized():
@@ -62,7 +65,7 @@ struct ContentView: View {
                 }
             case "Rabbi Ovadia Yosef Calendar".localized():
                 NavigationView {
-                    ZmanimView()
+                    zmanimTab
                         .shrinkingNavigationTitle(title)
                 }
             case "Siddur".localized():
@@ -76,20 +79,48 @@ struct ContentView: View {
         }
     }
     
+    @ViewBuilder
+    private var zmanimTab: some View {
+        if showsZmanim || !isSetup { // not set up: straight to the welcome screens
+            ZmanimView()
+                .onAppear { showsZmanim = true } // stays when the setup it is showing finishes
+        } else {
+            ZmanimPlaceholder(isWeekly: UserDefaults.getMyUserDefaults().bool(forKey: "useWeeklyView"))
+                .onAppear {
+                    // onAppear comes before the frame is on screen: let it be drawn first
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { showsZmanim = true }
+                }
+        }
+    }
+
     var body: some View {
+        content
+            .onAppear {
+                if router.selectedTab == TabRouter.siddur { AppLaunch.openedOnSiddur() }
+            }
+            .overlay {
+                if showsSplash && !router.openedByShortcut {
+                    SplashView(isCutShort: router.zmanimAreReady) { showsSplash = false }.ignoresSafeArea()
+                }
+            }
+    }
+
+    @ViewBuilder
+    private var content: some View {
         if isSetup && DailySummary.isShown(horizontalSizeClass) {
             // a wide iPad: the day's summary beside every tab (the Android app's wide-screen sidebar)
             // it slides away while a full-screen view (the siddur, the netz countdown, settings, ...) is open
             HStack(spacing: 0) {
-                if !summary.isCovered(tab: selectedTab) {
-                    DailySummaryView(showZmanim: { selectedTab = 2 })
+                // opened on the siddur: the summary is empty until the zemanim tab has been opened
+                if !summary.isCovered(tab: router.selectedTab) && (router.selectedTab == TabRouter.zmanim || !summary.weekday.isEmpty) {
+                    DailySummaryView(showZmanim: { router.selectedTab = TabRouter.zmanim })
                         .frame(width: 320)
                         .transition(.move(edge: .leading))
                     Divider()
                 }
                 tabs
             }
-            .animation(.easeInOut(duration: 0.3), value: summary.isCovered(tab: selectedTab))
+            .animation(.easeInOut(duration: 0.3), value: summary.isCovered(tab: router.selectedTab))
         } else {
             tabs
         }
@@ -98,41 +129,41 @@ struct ContentView: View {
     @ViewBuilder
     private var tabs: some View {
         if #available(iOS 18.0, *) {
-            TabView(selection: $selectedTab) {
-                Tab("Limudim/Hillulot", systemImage: "text.justify", value: 1) {
+            TabView(selection: $router.selectedTab) {
+                Tab("Limudim/Hillulot", systemImage: "text.justify", value: TabRouter.limudim) {
                     tabContent(title: "Limudim/Hillulot".localized())
                 }
                 .badge(hasNissanLimudYomi() ? Text(getNissanTitle()) : nil)
                 
-                Tab("Zemanim", systemImage: "alarm", value: 2) {
+                Tab("Zemanim", systemImage: "alarm", value: TabRouter.zmanim) {
                     tabContent(title: "Rabbi Ovadia Yosef Calendar".localized())
                 }
                 
-                Tab("Siddur", systemImage: "book", value: 3) {
+                Tab("Siddur", systemImage: "book", value: TabRouter.siddur) {
                     tabContent(title: "Siddur".localized())
                 }
                 .badge(hasSpecialPrayer() ? Text(getSpecialPrayerTitle()) : nil)
             }
         } else {
-            TabView(selection: $selectedTab) {
+            TabView(selection: $router.selectedTab) {
                 tabContent(title: "Limudim/Hillulot".localized())
                     .tabItem {
                         Label("Limudim/Hillulot", systemImage: "text.justify")
                     }
-                    .tag(1)
+                    .tag(TabRouter.limudim)
                     .badge(hasNissanLimudYomi() ? Text(getNissanTitle()) : nil)
 
                 tabContent(title: "Rabbi Ovadia Yosef Calendar".localized())
                     .tabItem {
                         Label("Zemanim", systemImage: "alarm")
                     }
-                    .tag(2)
+                    .tag(TabRouter.zmanim)
 
                 tabContent(title: "Siddur".localized())
                     .tabItem {
                         Label("Siddur", systemImage: "book")
                     }
-                    .tag(3)
+                    .tag(TabRouter.siddur)
                     .badge(hasSpecialPrayer() ? Text(getSpecialPrayerTitle()) : nil)
             }
         }

@@ -54,6 +54,7 @@ struct LimudimView: View {
     }
     
     func isAfterSunset() -> Bool {
+        guard GlobalStruct.hasPlace else { return false } // no sunset to go by: the date alone
         let zmanim = ROYZmanim.calendar(geoLocation: GlobalStruct.geoLocation, defaults: UserDefaults.getMyUserDefaults())
         zmanim.workingDate = userChosenDate
         return Date() > zmanim.getSunset() ?? Date()
@@ -488,6 +489,9 @@ struct LimudimView: View {
         .onAppear {
             userChosenDate = GlobalStruct.userChosenDate
             syncCalendarDates()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: GlobalStruct.placeDidChange)) { _ in
+            syncCalendarDates() // another sunset
         }
         .onChange(of: scenePhase) { newPhase in
             if newPhase == .active {
