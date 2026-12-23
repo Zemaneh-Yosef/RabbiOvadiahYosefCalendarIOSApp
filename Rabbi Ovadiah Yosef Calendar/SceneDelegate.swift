@@ -18,6 +18,15 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         // This delegate does not imply the connecting scene or session are new (see `application:configurationForConnectingSceneSession` instead).
         // Do not create a window here: the SwiftUI App (MainView) already creates the window with ContentView.
         // Creating another one here ran a second copy of the whole app underneath the visible one.
+        AppLaunch.loadKnownPlace() // before any tab needs a place
+        if let shortcut = connectionOptions.shortcutItem {
+            _ = TabRouter.shared.open(shortcut)
+        }
+    }
+
+    /// A Home Screen shortcut used while the app is already open.
+    func windowScene(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem, completionHandler: @escaping (Bool) -> Void) {
+        completionHandler(TabRouter.shared.open(shortcutItem))
     }
 
     func sceneDidDisconnect(_ scene: UIScene) {

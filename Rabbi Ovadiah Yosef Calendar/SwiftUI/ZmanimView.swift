@@ -44,6 +44,8 @@ struct ZmanimView: View {
     @State var forceUpdate = 1
     /// The place the list was last built for: only another place rebuilds it from scratch (see `rebuildListIfPlaceChanged`).
     @State private var listPlace: ListPlace?
+    /// The phone could not be found: show the list as it is instead of shimmering on.
+    @State private var locationFailed = false
     @State var datePickerIsVisible = false
     @State var hebrewDatePickerIsVisible = false
     @State var contentHeight: CGFloat = 0 // for weekly view
@@ -887,6 +889,7 @@ struct ZmanimView: View {
                 }
             } else {
                 print("location is nil. Try again later if we do not have a location name")
+                locationFailed = true
                 // If the user denied location access, retrying can never work until they change it, so do not retry at all.
                 // Otherwise (e.g. no GPS fix yet) wait a bit before asking again instead of retrying in a tight loop.
                 let status = CLLocationManager().authorizationStatus
@@ -912,8 +915,18 @@ struct ZmanimView: View {
         let name: String
     }
 
+    /// Set up, but no place was ever found and the phone is still looking: the times would be for latitude/longitude 0.
+    private var isWaitingForPlace: Bool {
+        listPlace == nil && !locationFailed && defaults.bool(forKey: "isSetup")
+    }
+
     private var shownPlace: ListPlace {
         ListPlace(latitude: lat, longitude: long, timeZone: timezone.identifier, name: locationName)
+    }
+
+    @ViewBuilder
+    private var placeholderWhileLocating: some View {
+        if isWaitingForPlace { ZmanimPlaceholder(isWeekly: useWeeklyView) }
     }
 
     /// Rebuilds the list from scratch (back at the top) only when the place is another one than it was built for. The device
@@ -2761,8 +2774,10 @@ struct ZmanimView: View {
         if #available(iOS 17.0, *) {
             if useWeeklyView {
                 alerts(view: weeklyView)
+                    .overlay { placeholderWhileLocating }
             } else if useSimpleList {
                 alerts(view: simpleListView)
+                    .overlay { placeholderWhileLocating }
                     .scrollDisabled(shabbatMode)
             } else {
                 //alerts(view: scrollView)
@@ -2771,9 +2786,11 @@ struct ZmanimView: View {
         } else {// The ScrollView should work on iOS 16 and below, but SwiftUI on those iOS verisons does not like the turnary above
             if #available(iOS 16.0, *) {
                 alerts(view: simpleListView)
+                    .overlay { placeholderWhileLocating }
                     .scrollDisabled(shabbatMode)
             } else {
                 alerts(view: simpleListView)
+                    .overlay { placeholderWhileLocating }
             }
         }
         HStack {
@@ -2816,6 +2833,9 @@ struct ZmanimView: View {
             }
         }
         .onAppear { startShowcaseIfNeeded() }
+        .onChange(of: isWaitingForPlace) { isWaiting in
+            if !isWaiting { TabRouter.shared.zmanimAreShown() }
+        }
         .onChange(of: zmanimList) { _ in startShowcaseIfNeeded() }
         .onReceive(NotificationCenter.default.publisher(for: ROYZmanim.storedDataDidLoad)) { _ in
             zmanimDataDidLoad() // drawn with standard air until the stored data were read: draw it with them
