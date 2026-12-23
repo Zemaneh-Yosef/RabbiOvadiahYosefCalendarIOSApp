@@ -115,19 +115,21 @@ public final class HorizonThresholds: @unchecked Sendable {
     private let lowest: () -> Double
     private let apparent: (Int) -> Double
     private let threshold: (Int) -> Double
-    private let lowestSea: () -> Double
     private let lowestSeen: (Int) -> Double
     private let clear: (Double, Double) -> (Double) -> Bool
+    private let floor: (Double) -> Double
+    private let dip: () -> Double
     private var allApparent: [Double]?
     private var allThreshold: [Double]?
 
     /// The closures hold the lazy state they trace into; they are only ever called under this instance's lock.
     init(azimuthDeg: [Double], core: Core, lowerBound: @escaping () -> Double, apparent: @escaping (Int) -> Double,
-         threshold: @escaping (Int) -> Double, lowSea: @escaping () -> Double, lowestSeen: @escaping (Int) -> Double,
-         clear: @escaping (Double, Double) -> (Double) -> Bool) {
+         threshold: @escaping (Int) -> Double, lowestSeen: @escaping (Int) -> Double,
+         clear: @escaping (Double, Double) -> (Double) -> Bool, floor: @escaping (Double) -> Double, dip: @escaping () -> Double) {
         self.azimuthDeg = azimuthDeg; self.core = core; self.lowest = lowerBound
         self.apparent = apparent; self.threshold = threshold
-        self.lowestSea = lowSea; self.lowestSeen = lowestSeen; self.clear = clear
+        self.lowestSeen = lowestSeen; self.clear = clear
+        self.floor = floor; self.dip = dip
     }
 
     private func reading<T>(_ on: Int?, _ body: () -> T) -> T {
@@ -137,15 +139,20 @@ public final class HorizonThresholds: @unchecked Sendable {
     }
 
     public var lowerBound: Double { lowerBound(on: nil) }
-    public func appAt(_ k: Int) -> Double { reading(nil) { apparent(k) } }
+    public func appAt(_ k: Int) -> Double { appAt(k, on: nil) }
+    func appAt(_ k: Int, on core: Int?) -> Double { reading(core) { apparent(k) } }
     public func thrAt(_ k: Int) -> Double { thrAt(k, on: nil) }
     func lowerBound(on core: Int?) -> Double { reading(core, lowest) }
     func thrAt(_ k: Int, on core: Int?) -> Double { reading(core) { threshold(k) } }
-    /// An apparent elevation the k-th point is not below, from the ridge's geometry alone (no ridge is traced); lowSea: the least of them.
+    /// An apparent elevation the k-th point is not below, from the ridge's geometry alone unless it is already traced.
     func lowestAt(_ k: Int, on core: Int?) -> Double { reading(core) { lowestSeen(k) } }
-    func lowSea(on core: Int?) -> Double { reading(core, lowestSea) }
     /// See computeThresholds.
     func clearFrom(_ trueDeg: Double, _ fromDeg: Double, on core: Int?) -> (Double) -> Bool { reading(core) { clear(trueDeg, fromDeg) } }
+
+    /// A true altitude no threshold of a point seen at an apparent altitude or higher is below by more than dipDeg, from one ray.
+    func thrFloor(_ app: Double, on core: Int?) -> Double { reading(core) { floor(app) } }
+    /// How far (deg) a threshold can be below one of a lower apparent elevation (Medium.thresholdDip).
+    func dipDeg(on core: Int?) -> Double { reading(core, dip) }
 
     public var apparentDeg: [Double] {
         lock.lock(); defer { lock.unlock() }
@@ -176,6 +183,11 @@ private let RAY_TOLERANCE_M = 0.01
 private let THRESHOLD_SLACK_DEG = 0.01
 /// How far (degrees) above the Sun's edge every ray is to lead for a ridge to surely hide it (clearFrom): the table is to 0.0001.
 private let LEAST_SLACK_DEG = 0.001
+/// The steps (deg of apparent elevation) at which cannotBeat takes single rays, each standing for the elevations up to the next (the
+/// website's THRESHOLD_LEVEL_DEG): finer costs more rays, coarser rules out fewer spots.
+private let THRESHOLD_LEVEL_DEG = 0.02
+/// How far below the sea horizon's threshold the coarse search stops: the Sun moves less than 1.25 deg in its 5-minute steps.
+private let COARSE_MARGIN_DEG = 1.5
 /// How often a gap of the refraction table is halved at most.
 private let GAP_HALVINGS = 5
 /// How often clearFrom halves a gap at most: to some 0.00002 degrees, far finer than a horizon's own accuracy.
@@ -223,7 +235,7 @@ final class RefractionLadder: @unchecked Sendable {
 
     private func altitude(_ i: Int) -> Double { i == 0 && (ho > floorM || near != nil) ? seaAlt + 1e-7 : seaAlt + Double(i) * step }
 
-    private func ray(_ a: Double, _ atm: Medium) -> Double {
+    func ray(_ a: Double, _ atm: Medium) -> Double {
         if let v = locked({ rays[a] }) { return v }
         let v = atm.refraction(ho, a, R, floorM, near)
         locked { rays[a] = v }
@@ -1015,13 +1027,17 @@ open class ROYSPACalculator: SPACalculator {
         opts.maxGapDeg = options.maxGapDeg ?? 0.5
         var pts = set.points.filter { !($0.horizon(ev) ?? []).isEmpty }
         let full = set.fullHorizons == true, sunrise = ev == .sunrise
-        if set.mode == "vantage" && pts.count > 1 && !full {
+        /// the sunrise / sunset over a level horizon in standard air
+        func usual() -> Double {
             let provider = atmosphereProvider
             atmosphereProvider = nil
+            defer { atmosphereProvider = provider }
             let d = solarDate(date, g)
-            let t = utcToEpochMs(d, g, ev == .sunrise ? getUTCSunrise(localDate: d, geoLocation: g, zenith: 90, adjustForElevation: true)
-                                 : getUTCSunset(localDate: d, geoLocation: g, zenith: 90, adjustForElevation: true), ev)
-            atmosphereProvider = provider
+            return utcToEpochMs(d, g, sunrise ? getUTCSunrise(localDate: d, geoLocation: g, zenith: 90, adjustForElevation: true)
+                                : getUTCSunset(localDate: d, geoLocation: g, zenith: 90, adjustForElevation: true), ev)
+        }
+        if set.mode == "vantage" && pts.count > 1 && !full {
+            let t = usual()
             if t.isFinite {
                 let R = getEarthRadius() * 1000
                 var top = -Double.infinity
@@ -1062,17 +1078,24 @@ open class ROYSPACalculator: SPACalculator {
         }
         var times: [Double]
         if set.mode == "vantage" && full && skipSpots && !earlySunImages && pts.count > 1 {
-            // The spots in the order of a rough guess, each searched only up to the best time found by then: the best time is the
+            // The most promising spots first (horizonAboveSun), each searched only up to the best time found by then: the best time is the
             // same as with every spot traced. The first is done before the others are shared out, so that each has one to beat.
             let sign = sunrise ? 1.0 : -1.0   // smaller sign * time: better
-            // a spot without a guess goes early (its time may be any)
-            let guess = overSpots(pts.count) { core, sun, i in searches[i].find(core, sun, guess: true) }.map { $0.isFinite ? sign * $0 : -.infinity }
-            let order = pts.indices.sorted { x, y in guess[x] != guess[y] ? guess[x] < guess[y] : x < y }
+            /// spots by how far their horizon stands above the Sun at a moment
+            func ranked(_ spots: [Int], _ ms: Double) -> [Int] {
+                let above = overSpots(spots.count) { core, sun, i in searches[spots[i]].horizonAboveSun(core, sun, ms / 86400000 + JD_UNIX_EPOCH) }.map { $0.isNaN ? -.infinity : $0 }
+                return spots.indices.sorted { x, y in above[x] != above[y] ? above[x] < above[y] : x < y }.map { spots[$0] }
+            }
+            var order = Array(pts.indices)
+            let t = usual()
+            if t.isFinite { order = ranked(order, t) }
             times = [Double](repeating: .nan, count: pts.count)
             times[order[0]] = finished(searches[order[0]], searches[order[0]].find(nil, sun))
+            if times[order[0]].isFinite { order = [order[0]] + ranked(Array(order.dropFirst()), times[order[0]]) }
+            let inOrder = order
             let best = LeastSoFar(times[order[0]].isFinite ? sign * times[order[0]] : .infinity)
             let rest = overSpots(pts.count - 1) { core, sun, j in
-                let jd = searches[order[j + 1]].find(core, sun, best: best.value)
+                let jd = searches[inOrder[j + 1]].find(core, sun, best: best.value)
                 if jd.isFinite { best.take(sign * Self.epochMs(jd)) }   // before the correction, which only makes it better
                 return jd
             }
@@ -1473,6 +1496,7 @@ open class ROYSPACalculator: SPACalculator {
         }
         var lows = [Double](repeating: .nan, count: n)
         func lowestAt(_ k: Int) -> Double {
+            if !apps[order[k]].isNaN { return apps[order[k]] }
             if !lows[k].isNaN { return lows[k] }
             let p = profile[order[k]]
             var low: Double
@@ -1492,8 +1516,24 @@ open class ROYSPACalculator: SPACalculator {
                 : store.ladder(airKey, ho, R, lowSea(), lowFloor, nil).clearFrom(t + THRESHOLD_SLACK_DEG, from, scale, air())
             return { a in a >= (a < sea ? overLow : over) }
         }
+        /// (-infinity: the lowest threshold, the sea horizon's over lowFloor)
+        func thrFloor(_ app: Double) -> Double {
+            let low = lowSea(), sea = seaAlt(), a = app == -.infinity ? low : app
+            let v = a < sea ? air().refraction(ho, a == low ? a + 1e-7 : a, R, lowFloor)
+                : ladder().ray(a == sea && (ho > floorM || near != nil) ? a + 1e-7 : a, air())
+            return v.isFinite ? a - scale * v - THRESHOLD_SLACK_DEG : -.infinity
+        }
+        var dipped: Double? = nil
+        func dip() -> Double {
+            if let v = dipped { return v }
+            // the medium itself, not a core's copy: what it works out is the same for every spot, and is kept there
+            let v = lowSea() < 0 ? -lowSea() * (kept ?? weakAtm ?? remake()).thresholdDip(lowFloor, ho, R) : 0
+            dipped = v
+            return v
+        }
         return HorizonThresholds(azimuthDeg: azimuthDeg, core: core, lowerBound: lowerBound, apparent: appAt, threshold: thrAt,
-                                 lowSea: lowSea, lowestSeen: lowestAt, clear: clearFrom)
+                                 lowestSeen: lowestAt, clear: clearFrom,
+                                 floor: thrFloor, dip: dip)
     }
 
     /// Math.max: NaN if either is NaN.
@@ -1571,24 +1611,82 @@ open class ROYSPACalculator: SPACalculator {
         let corrects: Bool
         let lat: Double, lon: Double, elevation: Double
 
+        private func sunTrue(_ sun: SolarCoordinates, _ jd: Double) -> (Double, Double) { ROYSPACalculator.trueAltAz(sun.coords(deltaT, jd), lat, lon, elevation) }
+
+        /// About how far (deg) the horizon stands above the Sun at a moment, for this spot: the least apparent elevation its geometry
+        /// allows across the disk (no ridge traced) less the Sun's true altitude. The lower, the sooner the Sun is likely seen from
+        /// there. It only orders the spots (fromSet), so it can be this rough.
+        func horizonAboveSun(_ core: Int?, _ sun: SolarCoordinates, _ jd: Double) -> Double {
+            let (alt, sunAz) = sunTrue(sun, jd), half = sd / max(cos(alt * DEG), 1e-6)
+            var least = Double.infinity, nearest = 0, off = Double.infinity
+            for (k, a) in th.azimuthDeg.enumerated() {
+                let d = abs(((a - sunAz).truncatingRemainder(dividingBy: 360) + 540).truncatingRemainder(dividingBy: 360) - 180)
+                if d < off { off = d; nearest = k }
+                if d <= half { least = min(least, th.lowestAt(k, on: core)) }
+            }
+            return (least.isFinite ? least : th.lowestAt(nearest, on: core)) - alt
+        }
+
+        /// Whether the visible sunrise (sunset) is sure to come no earlier (later) than `last` (JD), told quickly: most spots are ruled
+        /// out so in ordinary air. Going back from then (forward, at sunset) minute by minute, the Sun only sinks until its top is
+        /// below the lowest threshold, the sea horizon's; in each minute it is no higher than at the minute's end nearer `last`, and its
+        /// limb no farther in azimuth than sd / cos(altitude) from its path. If in every minute the top of the disk is below every
+        /// threshold along that stretch, the spot is not seen sooner. Each stretch's thresholds come from its lowest apparent elevation
+        /// through single rays (thrFloor), at THRESHOLD_LEVEL_DEG steps below it: thresholds climb with the apparent elevation, but for
+        /// the dipDeg they can fall by in an inversion. Where that doesn't settle it, the points' own thresholds do. False whenever this
+        /// cannot be shown.
+        private func cannotBeat(_ core: Int?, _ sun: SolarCoordinates, _ last: Double) -> Bool {
+            let floor0 = th.thrFloor(-.infinity, on: core), dip = th.dipDeg(on: core)
+            if !floor0.isFinite { return false }
+            let az = th.azimuthDeg, n = az.count, dir = event == .sunrise ? 1.0 : -1.0
+            /// the lowest `of` the points from a to b (deg, a <= b) and the one beyond each end
+            func least(_ a: Double, _ b: Double, _ of: (Int) -> Double) -> Double {
+                if b - a >= 360 { return az.indices.map(of).min()! }
+                let a0 = (a.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360), b0 = a0 + (b - a)
+                var lo = 0, hi = n   // the first point at or past a0
+                while lo < hi { let m = (lo + hi) >> 1; if az[m] < a0 { lo = m + 1 } else { hi = m } }
+                var m = Double.infinity
+                for i in (lo - 1)...(lo - 1 + n) {   // from the point before a to the first at or past b, around 360 if need be
+                    let turns = i < 0 ? -1 : i / n, j = i - turns * n
+                    m = min(m, of(j))
+                    if az[j] + 360 * Double(turns) >= b0 { break }
+                }
+                return m
+            }
+            var levels: [Int: Double] = [:]
+            func floorAt(_ app: Double) -> Double {
+                if dip == .infinity { return -.infinity }
+                let q = Int((app / THRESHOLD_LEVEL_DEG).rounded(.down))
+                if let v = levels[q] { return v }
+                // below the sea horizon a ray meets the surface: there the sea horizon's threshold, the lowest
+                let v = th.thrFloor(Double(q) * THRESHOLD_LEVEL_DEG, on: core)
+                levels[q] = (v.isFinite ? v : floor0) - dip
+                return levels[q]!
+            }
+            let lowest = floor0 - min(dip, COARSE_MARGIN_DEG)   // no threshold is below this
+            var (altHi, azHi) = sunTrue(sun, last), k = 1
+            while k <= 720 && altHi + sd >= lowest {   // half a day at most
+                let (alt, az0) = sunTrue(sun, last - dir * Double(k) / 1440), azLo = az0 + 360 * ((azHi - az0) / 360).rounded()
+                let pad = sd / max(cos(max(abs(alt), abs(altHi)) * DEG), 1e-6), a = min(azLo, azHi) - pad, b = max(azLo, azHi) + pad
+                // the points' geometry first, which is enough for most and traces nothing; then their rays; then their thresholds
+                if !(altHi + sd < floorAt(least(a, b) { th.lowestAt($0, on: core) })) && !(altHi + sd < floorAt(least(a, b) { th.appAt($0, on: core) }))
+                    && !(altHi + sd < least(a, b) { th.thrAt($0, on: core) }) { return false }
+                altHi = alt; azHi = azLo
+                k += 1
+            }
+            return altHi + sd < lowest
+        }
+
         /// The moment (JD), NaN where the Sun isn't seen to rise / set, or where it can't be better than `best` (epoch ms, negated for a
-        /// sunset: smaller is better). `core`, `sun`: see overSpots. `guess`: a rough one instead, from the ridges' geometry alone.
-        func find(_ core: Int?, _ sun: SolarCoordinates, guess: Bool = false, best: Double = .infinity) -> Double {
+        /// sunset: smaller is better). `core`, `sun`: see overSpots.
+        func find(_ core: Int?, _ sun: SolarCoordinates, best: Double = .infinity) -> Double {
             let single: Double? = limb == "top" ? Double.pi / 2 : limb == "bottom" ? -Double.pi / 2 : nil
             let nLimb = single != nil ? 1 : options.limbPoints ?? 24
             let all = limb == "full"
             let fine = (options.stepSeconds ?? 10) / 86400
             let az = th.azimuthDeg, n = az.count
             let maxGap = options.maxGapDeg ?? 10
-            func sunTrue(_ jd: Double) -> (Double, Double) { ROYSPACalculator.trueAltAz(sun.coords(deltaT, jd), lat, lon, elevation) }
-            // the guess: as much refraction everywhere as at the sea horizon
-            let refracted = guess ? th.lowerBound(on: core) - th.lowSea(on: core) : 0
-            var guesses = [Double](repeating: .nan, count: guess ? n : 0)   // kept here: each asked for many times, behind a lock
-            func thrAt(_ k: Int) -> Double {
-                if !guess { return th.thrAt(k, on: core) }
-                if guesses[k].isNaN { guesses[k] = th.lowestAt(k, on: core) + refracted }
-                return guesses[k]
-            }
+            func sunTrue(_ jd: Double) -> (Double, Double) { self.sunTrue(sun, jd) }
             /// while set: whether a ridge seen no lower than this surely hides the Sun, up to the time to beat
             var hides: ((Double) -> Bool)? = nil
             func thresholdAt(_ a0: Double) -> Double {
@@ -1600,11 +1698,11 @@ open class ROYSPACalculator: SPACalculator {
                     while hi - lo > 1 { let m = (lo + hi) >> 1; if az[m] <= a { lo = m } else { hi = m } }
                 }
                 let gap = ((az[hi] - az[lo]).truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
-                if gap == 0 { return jsMax(thrAt(lo), thrAt(hi)) }
+                if gap == 0 { return jsMax(th.thrAt(lo, on: core), th.thrAt(hi, on: core)) }
                 if gap > maxGap { return .nan }
                 if let hides, hides(th.lowestAt(lo, on: core)), hides(th.lowestAt(hi, on: core)) { return .infinity }   // neither need be traced
                 let off = ((a - az[lo]).truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
-                let tLo = thrAt(lo), tHi = thrAt(hi)
+                let tLo = th.thrAt(lo, on: core), tHi = th.thrAt(hi, on: core)
                 return tLo + (tHi - tLo) * off / gap
             }
             var outside = false
@@ -1622,8 +1720,11 @@ open class ROYSPACalculator: SPACalculator {
                 return all
             }
             let dir = event == .sunrise ? 1.0 : -1.0
+            // the latest moment (earliest, for a sunset) at which this one can still be the best
+            let last = dir * best / 86400000 + JD_UNIX_EPOCH + dir * (2 * SEARCH_TOLERANCE_S + (corrects ? INVERSION_SECONDS : 0)) / 86400
+            if best.isFinite && cannotBeat(core, sun, last) { return .nan }
             let minThr = th.lowerBound(on: core)
-            let coarse = 5.0 / 1440, margin = 1.5
+            let coarse = 5.0 / 1440, margin = COARSE_MARGIN_DEG
             var jd = jdNoon - dir * 0.5
             if visible(jd) { return .nan }
             func stillBelow(_ x: Double) -> Bool { dir * (jdNoon - x) > 0 && sunTrue(x + dir * coarse).0 < minThr - sd - margin }
@@ -1637,8 +1738,6 @@ open class ROYSPACalculator: SPACalculator {
                 }
                 jd = steps[hi]
             }
-            // the latest moment (earliest, for a sunset) at which this one can still be the best
-            let last = dir * best / 86400000 + JD_UNIX_EPOCH + dir * (2 * SEARCH_TOLERANCE_S + (corrects ? INVERSION_SECONDS : 0)) / 86400
             if best.isFinite {
                 // the Sun climbs (sinks) steadily, so up to then its edge is never higher than then; and the directions it crosses
                 let (alt0, az0) = sunTrue(jd), (alt1, az1) = sunTrue(last)

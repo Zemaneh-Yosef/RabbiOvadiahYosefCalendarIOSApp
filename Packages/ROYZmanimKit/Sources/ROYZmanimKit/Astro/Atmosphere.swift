@@ -264,6 +264,9 @@ public protocol Medium: AnyObject {
     /// The steepest ray a duct can still turn back (path media only); nil when none / not supported.
     var hasTrapLimit: Bool { get }
     func trapLimit(_ ho: Double, _ aDeg: Double, _ R: Double) -> Double?
+    /// How far the true altitude a ray leads to can fall as the ray is aimed higher, as a part of the angle it is aimed below the
+    /// level (0: it only climbs), over a surface at zLo.
+    func thresholdDip(_ zLo: Double, _ ho: Double, _ R: Double) -> Double
     var supportsHeightAt: Bool { get }
     /// A medium that gives exactly this one's answers and can be used on another thread at the same time (its own scratch
     /// space and tables), so the work can be shared out among the cores; `i` 0 is this medium itself, and each `i` is made
@@ -311,6 +314,7 @@ public final class SphericalMedium: Medium {
     }
     public var hasTrapLimit: Bool { false }
     public func trapLimit(_ ho: Double, _ aDeg: Double, _ R: Double) -> Double? { nil }
+    public func thresholdDip(_ zLo: Double, _ ho: Double, _ R: Double) -> Double { 0 }
     public var supportsHeightAt: Bool { false }
 }
 

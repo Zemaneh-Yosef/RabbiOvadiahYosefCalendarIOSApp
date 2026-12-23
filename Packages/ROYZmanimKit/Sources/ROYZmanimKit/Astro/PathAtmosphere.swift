@@ -13,6 +13,8 @@ let WAVE_CLEARANCE_M = 0.5
 /// say how far it missed, near the edge where that matters (a choice)
 let CLEAR_DEPTH_M = 50.0
 let COL_Z1 = 3000.0, COL_D1 = 2.0, COL_D2 = 20.0, COL_ZEXACT = 3.0
+/// The lowest land (m): the Dead Sea shore, about -430
+let LOWEST_LAND_M = -440.0
 let COL_N1 = Int(COL_Z1 / COL_D1)
 let COL_N2 = Int(ceil((PATH_TOP_M + 2000 - COL_Z1) / COL_D2))
 /// Heights per page of a column table (a power of two): N and dN/dz side by side, allocated when first written.
@@ -321,10 +323,45 @@ public final class PathMedium: Medium {
         return vertical - along * steepest
     }
 
+    /// thresholdDip's K by radius: each column's, every COL_D1 from LOWEST_LAND_M to COL_Z1
+    private var bendings: [Double: [[Double]]] = [:]
+
+    /// A ray aimed down turns back up at its lowest point, and just under a layer that bends light more than the air beneath it the
+    /// refraction grows faster than the ray is raised. From Bouguer's invariant c = n r cos(a), with m = n r, k = curvature x R and
+    /// K = k / (1 - k), the refraction below the eye is 2 x integral of K dm / sqrt(m^2 - c^2). Raising the ray from a to a'
+    /// (x^2 = a^2 - a'^2) adds at most 2 V x to it, V the sum of K's rises with height below the eye, and takes off at least twice
+    /// the least K there per degree raised; the air above the eye adds at most its largest K per degree. The ray itself rises by at
+    /// least x^2 / 2|a|, so the most that can be lost is the largest value of 2 V x - q x^2 / 2|a| for x up to |a|,
+    /// q = 1 + 2 least K below - largest K above. Each column is taken as if it filled the path.
+    public func thresholdDip(_ zLo: Double, _ ho: Double, _ R: Double) -> Double {
+        lock.lock(); defer { lock.unlock() }
+        let rows: [[Double]]
+        if let v = bendings[R] { rows = v } else {
+            rows = tabs.map { t in (0...Int((COL_Z1 - LOWEST_LAND_M) / COL_D1)).map { i in
+                let v = t.at(LOWEST_LAND_M + Double(i) * COL_D1), k = -v.1 / (1 + v.0) * R
+                return k < 1 ? k / (1 - k) : .infinity
+            } }
+            bendings[R] = rows
+        }
+        let size = rows[0].count
+        func at(_ z: Double) -> Int { Int(min(max(((z - LOWEST_LAND_M) / COL_D1).rounded(.down), 0), Double(size - 1))) }
+        let from = at(zLo), eye = at(ho)
+        var most = 0.0
+        for K in rows {
+            var rises = 0.0, least = K[from], above = 0.0
+            for i in stride(from: from + 1, through: eye, by: 1) { if K[i] > K[i - 1] { rises += K[i] - K[i - 1] }; least = min(least, K[i]) }
+            for i in eye..<size { above = max(above, K[i]) }
+            let q = 1 + 2 * least - above
+            if !(q > 0) || !rises.isFinite { return .infinity }
+            most = max(most, 2 * rises < q ? 2 * rises * rises / q : 2 * rises - q / 2)
+        }
+        return most
+    }
+
     private func invariantGrid(_ R: Double) -> (z: [Double], m: [[Double]]) {
         if let g = grids[R] { return g }
         var zl: [Double] = []
-        var z = -440.0
+        var z = LOWEST_LAND_M
         while z < COL_Z1 { zl.append(z); z += COL_D1 }
         z = COL_Z1
         while z <= COL_Z1 + Double(COL_N2) * COL_D2 { zl.append(z); z += COL_D2 }
