@@ -7,22 +7,6 @@ struct StoredHorizonSet: Sendable {
     let set: HorizonSet
 
     init(header: JSONValue, set: HorizonSet) { self.header = header; self.set = set }
-
-    /// From the server's answer (or a copy of it stored as JSON); nil when it isn't a horizon.
-    init?(answer: JSONValue) {
-        guard answer.object != nil, let set = try? answer.decode(HorizonSet.self) else { return nil }
-        self.init(header: Self.header(of: answer), set: set)
-    }
-
-    static func header(of answer: JSONValue) -> JSONValue {
-        guard var o = answer.object, let points = o["points"]?.array else { return answer }
-        o["points"] = .array(points.map { p in
-            guard var q = p.object else { return p }
-            q["sunrise"] = nil; q["sunset"] = nil
-            return .object(q)
-        })
-        return .object(o)
-    }
 }
 
 /// A terrain horizon as it is stored: the server's numbers in fixed-size integers instead of JSON text, so that a launch of the app

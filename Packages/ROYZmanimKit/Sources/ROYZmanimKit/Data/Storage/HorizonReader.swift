@@ -1,0 +1,279 @@
+import Foundation
+
+/// Reads a horizon's JSON in one pass, without a tree of all of it: a city's is 10 MB, nearly all of it the points' profiles, and as
+/// `JSONValue` that took about 200 MB for a moment, more than a widget may use (the Android app's HorizonClient.read).
+///
+/// Only the profiles are read here, as they are met; the rest (a few KB) is copied out as JSON and decoded as any other. A profile
+/// written in a way this doesn't expect is decoded by JSONDecoder, so what is accepted, and every number, is the same.
+struct HorizonReader {
+    /// The answer without the profiles, as JSON.
+    private var header = Data()
+    /// Each point's sunrise and sunset.
+    private var profiles: [(sunrise: [HorizonPoint]?, sunset: [HorizonPoint]?)] = []
+    /// Equal lists of candidates, which neighbouring directions often share, are kept once (as `PackedHorizon`).
+    private var lists: [[Double]: [[Double]]] = [:]
+
+    private struct Unexpected: Error {}
+
+    /// The horizon in `json`: the server's answer, or with `member` the value of that member of an object. nil when it isn't one.
+    static func read(_ json: Data, member: String? = nil) -> StoredHorizonSet? {
+        guard let r = parse(json, member: member, keepsProfiles: true), let header = try? JSONValue.parse(r.header),
+              var set = try? header.decode(HorizonSet.self), set.points.count == r.profiles.count else { return nil }
+        for i in set.points.indices {
+            set.points[i].sunrise = r.profiles[i].sunrise
+            set.points[i].sunset = r.profiles[i].sunset
+        }
+        return StoredHorizonSet(header: header, set: set)
+    }
+
+    /// Everything but the profiles, which are passed over.
+    static func header(_ json: Data, member: String? = nil) -> JSONValue? {
+        parse(json, member: member, keepsProfiles: false).flatMap { try? JSONValue.parse($0.header) }
+    }
+
+    /// A number that is a member of an object.
+    static func number(_ json: Data, member: String) -> Double? {
+        json.withUnsafeBytes { b in
+            var s = Scanner(b)
+            guard let v = try? s.member(member) else { return nil }
+            return (try? JSONValue.parse(Data(b[v])))?.number
+        }
+    }
+
+    private static func parse(_ json: Data, member: String?, keepsProfiles: Bool) -> HorizonReader? {
+        json.withUnsafeBytes { b in
+            var r = HorizonReader(), s = Scanner(b)
+            do {
+                if let member {
+                    guard let v = try s.member(member) else { return nil }
+                    s.at = v.lowerBound
+                }
+                try r.readAnswer(&s, keepsProfiles)
+                if member == nil { try s.end() }
+                return r
+            } catch { return nil }
+        }
+    }
+
+    private mutating func readAnswer(_ s: inout Scanner, _ keepsProfiles: Bool) throws {
+        try copyObject(&s) { r, s, key in
+            guard key == "points", s.next == UInt8(ascii: "[") else { return false }
+            r.header.append(contentsOf: Data("\"points\":[".utf8))
+            var first = true
+            try s.array { s in
+                if !first { r.header.append(UInt8(ascii: ",")) }
+                first = false
+                var point: (sunrise: [HorizonPoint]?, sunset: [HorizonPoint]?) = (nil, nil)
+                try r.copyObject(&s) { r, s, key in
+                    guard key == "sunrise" || key == "sunset" else { return false }
+                    var profile: [HorizonPoint]?
+                    if keepsProfiles { profile = try r.profile(&s) } else { _ = try s.skip() }
+                    if key == "sunrise" { point.sunrise = profile } else { point.sunset = profile }
+                    return true
+                }
+                r.profiles.append(point)
+            }
+            r.header.append(UInt8(ascii: "]"))
+            return true
+        }
+    }
+
+    /// Copies an object to `header`, but for the members `take` reads itself (it returns true; it may write them).
+    private mutating func copyObject(_ s: inout Scanner, _ take: (inout HorizonReader, inout Scanner, String?) throws -> Bool) throws {
+        header.append(UInt8(ascii: "{"))
+        var written = false
+        try s.object { s, key in
+            let before = header.count
+            if written { header.append(UInt8(ascii: ",")) }
+            let start = header.count
+            if try take(&self, &s, s.plain(key)) {
+                if header.count > start { written = true } else { header.removeLast(header.count - before) }
+                return
+            }
+            header.append(contentsOf: s.bytes[key])
+            header.append(UInt8(ascii: ":"))
+            header.append(contentsOf: s.bytes[try s.skip()])
+            written = true
+        }
+        header.append(UInt8(ascii: "}"))
+    }
+
+    // ── a profile ──
+
+    private mutating func profile(_ s: inout Scanner) throws -> [HorizonPoint]? {
+        let from = s.at
+        do {
+            guard s.next == UInt8(ascii: "[") else { throw Unexpected() }
+            var points: [HorizonPoint] = []
+            try s.array { points.append(try entry(&$0)) }
+            return points
+        } catch {
+            s.at = from
+            let value = Data(s.bytes[try s.skip()])
+            return try JSONDecoder().decode([HorizonPoint]?.self, from: value)
+        }
+    }
+
+    private mutating func entry(_ s: inout Scanner) throws -> HorizonPoint {
+        var azimuth: Double?, p = HorizonPoint(azimuthDeg: 0)
+        try s.object { s, key in
+            switch s.plain(key) {
+            case "azimuthDeg": azimuth = try s.number()
+            case "distanceKm": p.distanceKm = try s.number()
+            case "heightM": p.heightM = try s.number()
+            case "floorM": p.floorM = try s.number()
+            case "elevationDeg": p.elevationDeg = try s.number()
+            case "alternates": p.alternates = try pairs(&s)
+            case "baseCandidates": p.baseCandidates = try pairs(&s)
+            case nil: throw Unexpected()
+            default: _ = try s.skip()
+            }
+        }
+        guard let azimuth else { throw Unexpected() }
+        p.azimuthDeg = azimuth
+        return p
+    }
+
+    private mutating func pairs(_ s: inout Scanner) throws -> [[Double]] {
+        var numbers: [Double] = []
+        try s.array { s in
+            let before = numbers.count
+            try s.array { numbers.append(try $0.number()) }
+            guard numbers.count == before + 2 else { throw Unexpected() }
+        }
+        // -0.0 == 0.0: a list with one is not looked up, or it could come back with the other
+        let isShared = !numbers.contains { $0 == 0 && $0.sign == .minus }
+        if isShared, let list = lists[numbers] { return list }
+        let list = stride(from: 0, to: numbers.count, by: 2).map { [numbers[$0], numbers[$0 + 1]] }
+        if isShared { lists[numbers] = list }
+        return list
+    }
+
+    // ── JSON ──
+
+    private struct Scanner {
+        let bytes: UnsafeRawBufferPointer
+        var at = 0
+
+        init(_ bytes: UnsafeRawBufferPointer) { self.bytes = bytes }
+
+        /// The next byte that isn't white space, not passed; nil at the end.
+        var next: UInt8? {
+            mutating get {
+                while at < bytes.count, bytes[at] == 0x20 || (bytes[at] >= 0x09 && bytes[at] <= 0x0d) { at += 1 }
+                return at < bytes.count ? bytes[at] : nil
+            }
+        }
+
+        private mutating func pass(_ c: Unicode.Scalar) throws {
+            guard next == UInt8(ascii: c) else { throw Unexpected() }
+            at += 1
+        }
+
+        mutating func end() throws { if next != nil { throw Unexpected() } }
+
+        /// Calls `item` at each item of an array, which must pass it.
+        mutating func array(_ item: (inout Scanner) throws -> Void) throws {
+            try pass("[")
+            if next == UInt8(ascii: "]") { at += 1; return }
+            while true {
+                _ = next
+                try item(&self)
+                if next == UInt8(ascii: ",") { at += 1 } else { return try pass("]") }
+            }
+        }
+
+        /// Calls `member` at each value of an object, which must pass it, with where its name is (in its quotes).
+        mutating func object(_ member: (inout Scanner, Range<Int>) throws -> Void) throws {
+            try pass("{")
+            if next == UInt8(ascii: "}") { at += 1; return }
+            while true {
+                guard next == UInt8(ascii: "\"") else { throw Unexpected() }
+                let key = try skip()
+                try pass(":")
+                _ = next
+                try member(&self, key)
+                if next == UInt8(ascii: ",") { at += 1 } else { return try pass("}") }
+            }
+        }
+
+        /// Where the value of a member of an object is.
+        mutating func member(_ name: String) throws -> Range<Int>? {
+            var found: Range<Int>?
+            try object { s, key in
+                let value = try s.skip()
+                if s.plain(key) == name { found = value }
+            }
+            return found
+        }
+
+        /// A name without its quotes; nil when it is written with escapes.
+        func plain(_ key: Range<Int>) -> String? {
+            let inside = bytes[(key.lowerBound + 1)..<(key.upperBound - 1)]
+            return inside.contains(UInt8(ascii: "\\")) ? nil : String(decoding: inside, as: UTF8.self)
+        }
+
+        /// Passes a value and returns where it is. It is not checked: what is kept of it is decoded later.
+        mutating func skip() throws -> Range<Int> {
+            guard next != nil else { throw Unexpected() }
+            let from = at
+            var depth = 0
+            while at < bytes.count {
+                let c = bytes[at]
+                switch c {
+                case UInt8(ascii: "\""):
+                    at += 1
+                    while at < bytes.count, bytes[at] != UInt8(ascii: "\"") { at += bytes[at] == UInt8(ascii: "\\") ? 2 : 1 }
+                    guard at < bytes.count else { throw Unexpected() }
+                    at += 1
+                    if depth == 0 { return from..<at }
+                case UInt8(ascii: "["), UInt8(ascii: "{"):
+                    depth += 1; at += 1
+                case UInt8(ascii: "]"), UInt8(ascii: "}"), UInt8(ascii: ","):
+                    if depth == 0 { // the end of a number or a word
+                        guard at > from else { throw Unexpected() }
+                        return from..<at
+                    }
+                    at += 1
+                    if c != UInt8(ascii: ",") {
+                        depth -= 1
+                        if depth == 0 { return from..<at }
+                    }
+                default: at += 1
+                }
+            }
+            guard depth == 0 else { throw Unexpected() }
+            return from..<at
+        }
+
+        private static let powers: [Double] = [1, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15]
+
+        /// A number written plainly with at most 15 digits, as the server's are: then both parts of the division are exact, so the
+        /// result is the nearest double, as any correct reader gives.
+        mutating func number() throws -> Double {
+            _ = next
+            var i = at, digits = 0, decimals = 0, whole = 0
+            var n = 0.0
+            let isNegative = i < bytes.count && bytes[i] == UInt8(ascii: "-")
+            if isNegative { i += 1 }
+            let first = i
+            var inDecimals = false
+            loop: while i < bytes.count {
+                switch bytes[i] {
+                case UInt8(ascii: "0")...UInt8(ascii: "9"):
+                    n = n * 10 + Double(bytes[i] - UInt8(ascii: "0"))
+                    digits += 1
+                    if inDecimals { decimals += 1 } else { whole += 1 }
+                case UInt8(ascii: ".") where !inDecimals && whole > 0: inDecimals = true
+                case UInt8(ascii: ","), UInt8(ascii: "]"), UInt8(ascii: "}"), 0x20, 0x09, 0x0a, 0x0d: break loop
+                default: throw Unexpected() // an exponent, null, a string...
+                }
+                i += 1
+            }
+            guard whole > 0, digits <= 15, !inDecimals || decimals > 0, whole == 1 || bytes[first] != UInt8(ascii: "0") else { throw Unexpected() }
+            at = i
+            let v = n / Self.powers[decimals]
+            return isNegative ? -v : v
+        }
+    }
+}

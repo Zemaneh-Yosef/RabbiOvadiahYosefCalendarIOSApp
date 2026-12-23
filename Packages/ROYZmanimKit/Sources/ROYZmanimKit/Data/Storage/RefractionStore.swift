@@ -220,7 +220,7 @@ final class RefractionStore: @unchecked Sendable {
     // ── the stored horizon ──
 
     /// As older versions of the app stored it, and one that can't be packed (`PackedHorizon`).
-    private struct HorizonAsJSON: Codable { var horizon: JSONValue; var terrainCheckedAt: Double? }
+    private enum AsJSON { static let horizon = "horizon", checkedAt = "terrainCheckedAt" }
 
     struct ReadHorizon {
         var horizon: StoredHorizonSet
@@ -234,19 +234,19 @@ final class RefractionStore: @unchecked Sendable {
         guard let d = cache.read(Self.key(.horizon, id)) else { return nil }
         let checkedAt = readJSON(Self.cellsKey)?[id]?["horizon"]?["checkedAt"]?.number
         if PackedHorizon.isPacked(d) { return PackedHorizon.unpack(d).map { ReadHorizon(horizon: $0, checkedAt: checkedAt, jsonSize: nil) } }
-        guard let j = try? JSONDecoder().decode(HorizonAsJSON.self, from: d), let h = StoredHorizonSet(answer: j.horizon) else { return nil }
-        return ReadHorizon(horizon: h, checkedAt: [checkedAt, j.terrainCheckedAt].compactMap { $0 }.max(), jsonSize: d.count)
+        guard let h = HorizonReader.read(d, member: AsJSON.horizon) else { return nil }
+        return ReadHorizon(horizon: h, checkedAt: [checkedAt, HorizonReader.number(d, member: AsJSON.checkedAt)].compactMap { $0 }.max(), jsonSize: d.count)
     }
 
     private func storedArea(_ id: String) -> JSONValue? {
         guard let d = cache.read(Self.key(.horizon, id)) else { return nil }
-        return (PackedHorizon.isPacked(d) ? PackedHorizon.header(d) : (try? JSONValue.parse(d))?["horizon"])?["area"]
+        return (PackedHorizon.isPacked(d) ? PackedHorizon.header(d) : HorizonReader.header(d, member: AsJSON.horizon))?["area"]
     }
 
     /// Stores a horizon the server sent (`answer`).
-    func writeHorizon(_ place: Spot, _ h: StoredHorizonSet, answer: JSONValue, checkedAt: Double?) {
+    func writeHorizon(_ place: Spot, _ h: StoredHorizonSet, answer: Data, checkedAt: Double?) {
         let data = PackedHorizon.pack(h)
-            ?? JSONValue.object(["horizon": answer, "terrainCheckedAt": checkedAt.map { .number($0) } ?? .null]).data()
+            ?? Data("{\"\(AsJSON.horizon)\":".utf8) + answer + Data(",\"\(AsJSON.checkedAt)\":\(checkedAt.map { "\($0)" } ?? "null")}".utf8)
         writeForPlace(place, .horizon, data, cell: .set(Self.horizonCell(h.header, checkedAt: checkedAt)))
     }
 

@@ -124,9 +124,9 @@ public final class DataEnvironment: @unchecked Sendable {
 /// Requests under way, shared by URL: one however many ask at the same time. An answer is not kept once it is in (the site keeps
 /// it for the page's life): it is stored, and a city's horizon as JSON held about 57 MB for as long as the app ran.
 actor RequestMemo {
-    private var tasks: [String: Task<JSONValue, Error>] = [:]
-    func value(_ key: String, _ make: @escaping @Sendable () async throws -> JSONValue) async throws -> JSONValue {
-        if let t = tasks[key] { return try await t.value }
+    private var tasks: [String: any Sendable] = [:]
+    func value<T: Sendable>(_ key: String, _ make: @escaping @Sendable () async throws -> T) async throws -> T {
+        if let t = tasks[key] as? Task<T, Error> { return try await t.value }
         let t = Task { try await make() }
         tasks[key] = t
         defer { tasks[key] = nil }
