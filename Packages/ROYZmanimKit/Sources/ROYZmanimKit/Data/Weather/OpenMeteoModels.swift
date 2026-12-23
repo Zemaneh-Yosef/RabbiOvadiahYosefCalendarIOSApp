@@ -111,6 +111,21 @@ public enum OpenMeteoModels {
         }
         return t
     }
+
+    /// How many whole UTC days before now's (0 or 1) a request needs, for its days to begin with the place's own today: today's
+    /// sunrise is on the UTC day before in the east (Australia's mornings), and in the west once UTC's midnight has passed (America's
+    /// evenings). Yesterday is not asked for: every point of the paths counts against Open-Meteo's limit, more so past two weeks of
+    /// days. Today is the earlier of the day by the Sun at the place and by the phone's clock, which part around midnight.
+    static func pastDays(_ lat: Double, _ lon: Double, nowMs: Double, phone: TimeZone = .current) -> Int {
+        let dayMs = 86_400_000.0
+        func day(_ offsetMs: Double) -> Int { Int(((nowMs + offsetMs) / dayMs).rounded(.down)) }
+        let sunMs = lon / 15 * 3_600_000
+        let today = min(day(sunMs), day(Double(phone.secondsFromGMT(for: Date(timeIntervalSince1970: nowMs / 1000))) * 1000))
+        let sunrise = eventTime(PlainDate(epochDay: today), lat, lon, .sunrise)
+        // no sunrise that day: from the day's start by the Sun
+        let from = sunrise.isFinite ? sunrise : Double(today) * dayMs - sunMs
+        return (from / dayMs).rounded(.down) < (nowMs / dayMs).rounded(.down) ? 1 : 0
+    }
 }
 
 /// JS's `%` (the sign of the dividend).

@@ -111,11 +111,12 @@ final class OpenMeteoPathAtmosphere: @unchecked Sendable {
         let pts = ptsBuild
         let lats = pts.map { String(format: "%.4f", $0.0) }.joined(separator: ","), lons = pts.map { String(format: "%.4f", $0.1) }.joined(separator: ",")
         let humidity = options.humidity
+        let past = OpenMeteoModels.pastDays(latitude, longitude, nowMs: now)
         let fetchModel: (String, (start: Double, end: Double)?) async throws -> [Series] = { [self] m, range in
             let lv = levelsFor(m)
             var hourly = ["temperature_2m", "surface_pressure"] + lv.map { "temperature_\($0)hPa" } + lv.map { "geopotential_height_\($0)hPa" }
             if humidity { hourly += ["dew_point_2m"] + lv.map { "relative_humidity_\($0)hPa" } }
-            let when = range.map { "&start_date=\(UTCCalendar.dateString(epochMs: $0.start))&end_date=\(UTCCalendar.dateString(epochMs: $0.end))" } ?? "&past_days=1&forecast_days=\(days)"
+            let when = range.map { "&start_date=\(UTCCalendar.dateString(epochMs: $0.start))&end_date=\(UTCCalendar.dateString(epochMs: $0.end))" } ?? "&past_days=\(past)&forecast_days=\(days)"
             let url = "\(Self.forecastURL)?latitude=\(lats)&longitude=\(lons)&hourly=\(hourly.joined(separator: ","))\(when)&timeformat=unixtime&timezone=GMT"
                 + "&cell_selection=nearest" + (m == "best_match" ? "" : "&models=\(m)")
             let s = Self.toSeries(try await env.openMeteoJSON(url, retries: options.retries, timeout: options.timeout), lv)
@@ -141,8 +142,8 @@ final class OpenMeteoPathAtmosphere: @unchecked Sendable {
             let vars = Double(2 + levelsFor(m).count * (humidity ? 3 : 2) + (humidity ? 1 : 0))
             return Double(pts.count) * max(1, vars / 10) * max(1, d / 14)
         }
-        let forecastCost = cost(model, Double(days + 1))
-            + (fbModel != nil ? cost(fbModel!, fbRange.map { ($0.end - $0.start) / 86_400_000 + 1 } ?? Double(days + 1)) : 0)
+        let forecastCost = cost(model, Double(days + past))
+            + (fbModel != nil ? cost(fbModel!, fbRange.map { ($0.end - $0.start) / 86_400_000 + 1 } ?? Double(days + past)) : 0)
         let callsLeft = await env.openMeteoCallsLeft()
         let marineAtOnce = options.seaSurfaceTemperature && callsLeft >= forecastCost + Double(pts.count) + Self.quotaMargin
 
