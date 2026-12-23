@@ -1757,6 +1757,10 @@ struct ZmanimView: View {
         summary.dismissDataStatus = dismissDataStatus
         summary.changeLocation = changeLocation
         summary.setElevation = setElevation
+        summary.viewHorizon = {
+            nextView = .horizon
+            showNextView = true
+        }
         summary.shareLocation = { showShareSheet = true }
         summary.showMonthInfo = {
             zmanInfoRequest = ZmanInfoRequest(type: .jewishMonth, title: "", zman: nil,

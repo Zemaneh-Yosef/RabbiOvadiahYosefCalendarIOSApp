@@ -22,10 +22,11 @@ final class DailySummary: ObservableObject {
     @Published var haftarahText = ""
     @Published var haftarahSource = ""
     @Published var makam = ""
-    /// The place dialog's details and actions (its screens open from the zemanim tab).
+    /// The location info's details and actions (its screens open from the zemanim tab).
     @Published var locationInfoMessage = ""
     var changeLocation: (() -> Void)?
     var setElevation: (() -> Void)?
+    var viewHorizon: (() -> Void)?
     var shareLocation: (() -> Void)?
     /// Hides the status pill for this place (tapping it, as on Android).
     var dismissDataStatus: (() -> Void)?
@@ -55,6 +56,8 @@ final class DailySummary: ObservableObject {
 struct DailySummaryView: View {
     @ObservedObject var summary = DailySummary.shared
     @State private var showLocationInfo = false
+    /// The button chosen in the location info, run once its sheet is closed.
+    @State private var pendingLocationAction: ZmanEntryInfoView.Action?
     /// Brings the zemanim tab forward (its dialogs open there).
     var showZmanim: () -> Void = {}
 
@@ -62,6 +65,18 @@ struct DailySummaryView: View {
     private func open(_ dialog: (() -> Void)?) {
         showZmanim()
         DispatchQueue.main.async { dialog?() }
+    }
+
+    private func runPendingLocationAction() {
+        guard let action = pendingLocationAction else { return }
+        pendingLocationAction = nil
+        switch action {
+        case .changeLocation: open(summary.changeLocation)
+        case .setupElevation: open(summary.setElevation)
+        case .viewHorizon: open(summary.viewHorizon)
+        case .shareLocation: open(summary.shareLocation)
+        case .showFullText, .showDatePicker: break // not in the location info
+        }
     }
 
     var body: some View {
@@ -79,13 +94,10 @@ struct DailySummaryView: View {
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.plain)
-                // presented here so on the iPad it points at the place name
-                .confirmationDialog("Location info for: " + summary.locationName, isPresented: $showLocationInfo) {
-                    Button("Change Location".localized()) { open(summary.changeLocation) }
-                    Button("Set Elevation".localized()) { open(summary.setElevation) }
-                    Button("Share".localized()) { open(summary.shareLocation) }
-                } message: {
-                    Text(summary.locationInfoMessage)
+                .sheet(isPresented: $showLocationInfo, onDismiss: runPendingLocationAction) {
+                    ZmanEntryInfoView(type: .location, entryTitle: summary.locationName, locationInfo: summary.locationInfoMessage) { action in
+                        pendingLocationAction = action
+                    }
                 }
 
                 if let status = summary.dataStatus {
