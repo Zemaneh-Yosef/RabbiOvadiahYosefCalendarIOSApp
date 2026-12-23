@@ -3,7 +3,7 @@ import XCTest
 
 /// The stored form of a horizon (PackedHorizon) gives back exactly what the server's JSON says.
 final class PackedHorizonTests: XCTestCase {
-    private func horizon(_ data: Data) throws -> StoredHorizonSet { try XCTUnwrap(StoredHorizonSet(answer: try JSONValue.parse(data))) }
+    private func horizon(_ data: Data) throws -> StoredHorizonSet { try XCTUnwrap(HorizonReader.read(data)) }
 
     private let fixtures = ["horizon-jerusalem-point.json", "horizon-jerusalem-vantage.json", "horizon-telaviv-coast.json"].map { ($0, Fixtures.data($0)) }
 
@@ -82,8 +82,8 @@ final class PackedHorizonTests: XCTestCase {
         let store = RefractionStore(cache: cache)
         store.writeForPlace(spot, .horizon, Data(#"{"horizon":"#.utf8) + f[0].1 + Data("}".utf8), cell: .keep)
         let read = try XCTUnwrap(store.readHorizon(spot.id))
-        let newer = try JSONValue.parse(f[1].1)
-        store.writeHorizon(spot, try XCTUnwrap(StoredHorizonSet(answer: newer)), answer: newer, checkedAt: 1)
+        let newer = f[1].1
+        store.writeHorizon(spot, try XCTUnwrap(HorizonReader.read(newer)), answer: newer, checkedAt: 1)
         let stored = cache.read(key)
         store.packHorizon(spot.id, read)
         XCTAssertEqual(cache.read(key), stored)

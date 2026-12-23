@@ -1,7 +1,7 @@
 import Foundation
 
 /// Terrain horizons for visible sunrise / sunset, from the refraction server's /v1/horizon (horizon-client.js).
-/// The set is kept as the server sent it (JSON), stored as it came, and turned into the calculator's types where used.
+/// The set is returned as the server sent it (JSON), for `HorizonReader`.
 public enum HorizonClient {
     public struct Options: Sendable {
         public var radiusKm: Double? = nil
@@ -74,9 +74,9 @@ public enum HorizonClient {
     }
 
     /// A horizon set (`fetchHorizon`); askers of one URL at the same time share a request.
-    public static func fetchHorizon(_ env: DataEnvironment, lat: Double?, lon: Double?, options: Options = Options()) async throws -> JSONValue {
+    public static func fetchHorizon(_ env: DataEnvironment, lat: Double?, lon: Double?, options: Options = Options()) async throws -> Data {
         let url = "\(env.serverURL)/v1/horizon?\(query(try horizonQuery(lat, lon, options)))"
-        return try await env.memo.value(url) { try await getJSON(env, url, what: "horizon") }
+        return try await env.memo.value(url) { try await get(env, url, what: "horizon").body }
     }
 
     /// The base level's candidates for one place and one eye `heightM` above sea level (/v1/base), with no horizon: a set with one
@@ -91,7 +91,7 @@ public enum HorizonClient {
     }
 
     /// The official area (neighbourhood, village, city) containing the point (`fetchHorizonForArea`).
-    public static func fetchHorizonForArea(_ env: DataEnvironment, lat: Double, lon: Double, options: Options = Options()) async throws -> JSONValue {
+    public static func fetchHorizonForArea(_ env: DataEnvironment, lat: Double, lon: Double, options: Options = Options()) async throws -> Data {
         var o = options
         o.area = true
         return try await fetchHorizon(env, lat: lat, lon: lon, options: o)
@@ -144,6 +144,10 @@ public enum HorizonClient {
     }
 
     static func getJSON(_ env: DataEnvironment, _ url: String, what: String) async throws -> JSONValue {
+        try await get(env, url, what: what).json()
+    }
+
+    private static func get(_ env: DataEnvironment, _ url: String, what: String) async throws -> HTTPResponse {
         let r = try await env.get(url, timeout: 60)
         if !r.ok {
             var msg = "HTTP \(r.status)"
@@ -156,7 +160,7 @@ public enum HorizonClient {
             }
             throw ServerHTTPError(status: r.status, message: "\(what) request failed: \(msg)")
         }
-        return try r.json()
+        return r
     }
 }
 

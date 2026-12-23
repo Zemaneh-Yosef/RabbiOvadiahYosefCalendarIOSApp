@@ -395,7 +395,7 @@ public final class RefractionLoader: @unchecked Sendable {
         let storedSet = !options.moon || cachedHorizon?.set.moon != nil ? cachedHorizon : nil
         let checkedBefore = cached?.terrainCheckedAt
         /// The horizon to use, the server's answer when it was downloaded, when the terrain was checked, and when to ask again.
-        typealias HorizonOutcome = (horizon: StoredHorizonSet?, answer: JSONValue?, checkedAt: Double?, retryS: Double?)
+        typealias HorizonOutcome = (horizon: StoredHorizonSet?, answer: Data?, checkedAt: Double?, retryS: Double?)
         let horizonTask = Task { () -> HorizonOutcome in
             let outcome = await loadHorizon()
             // with the horizon, so that the first times shown are already the person's own
@@ -410,7 +410,9 @@ public final class RefractionLoader: @unchecked Sendable {
             func fetchHorizon(_ version: String) async throws -> HorizonOutcome {
                 let h = try await HorizonClient.fetchHorizonForArea(env, lat: p.horizon.lat, lon: p.horizon.lon,
                                                                     options: HorizonClient.Options(moon: options.moon, outline: true, version: version))
-                guard let set = self.guardHorizon(StoredHorizonSet(answer: h), lat, lon) else { throw HorizonRefusedError() }
+                let read = HorizonReader.read(h)
+                if read == nil { _ = try JSONValue.parse(h) } // not JSON: that error
+                guard let set = self.guardHorizon(read, lat, lon) else { throw HorizonRefusedError() }
                 checkedAt = env.now()
                 return (set, h, checkedAt, nil)
             }
