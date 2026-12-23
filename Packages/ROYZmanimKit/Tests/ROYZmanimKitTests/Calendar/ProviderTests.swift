@@ -156,6 +156,38 @@ final class ProviderTests: XCTestCase {
         XCTAssertFalse(ROYZmanimCalendar(geoLocation: geo, context: other, localDate: date).hasVisibleSunrise)
     }
 
+    /// Newer data (another forecast): on the main thread the time stored from the older data stands in until the new one is traced.
+    @MainActor
+    func testOlderVisibleSunriseStandsInWhileTraced() async throws {
+        let (place, _, geo) = try jerusalem()
+        let (p, _) = try provider(place, cache: MemoryRefractionCache())
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("vs-\(UUID().uuidString)")
+        defer {
+            try? FileManager.default.removeItem(at: dir)
+            VisibleSunriseStore.shared = nil
+            ROYZmanimContext.defersMainThreadTraces = false
+        }
+        let store = VisibleSunriseStore(directory: dir, now: { place.clock })
+        VisibleSunriseStore.shared = store
+        let date = PlainDate(string: "2026-12-03")!.localDate
+        let settings = ROYZmanimSettings(inIsrael: true)
+        let cal = await p.calendar(for: geo, date: date, settings: settings)
+        let netz = try XCTUnwrap(cal.getHaNetz())
+        let key = "\(geo.getLatitude())|\(geo.getLongitude())|\(geo.getTimeZone().identifier)|2026-12-03"
+        XCTAssertNotNil(store.getOlder(key))
+        store.put(key, fingerprint: "older", ms: netz.timeIntervalSince1970 * 1000 - 7000) // what an older forecast gave
+
+        ROYZmanimContext.defersMainThreadTraces = true
+        let newer = ROYZmanimContext(settings: settings, atmosphereProvider: cal.context.atmosphereProvider, horizon: cal.context.horizon,
+                                     weatherStamp: "123|true")
+        let shown = ROYZmanimCalendar(geoLocation: geo, context: newer, localDate: date)
+        let done = expectation(forNotification: ROYZmanimContext.deferredTracesDidFinish, object: nil)
+        XCTAssertEqual(try XCTUnwrap(shown.getHaNetz()).timeIntervalSince(netz), -7, accuracy: 0.002)
+        await fulfillment(of: [done], timeout: 30)
+        XCTAssertTrue(shown.hasVisibleSunrise)
+        XCTAssertEqual(shown.getHaNetz(), netz)
+    }
+
     /// A visible sunrise another thread is tracing is waited for, not traced again.
     func testVisibleSunriseIsTracedOnceWhenAskedTwice() {
         let context = ROYZmanimContext.standard(ROYZmanimSettings(inIsrael: false))

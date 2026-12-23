@@ -36,6 +36,13 @@ public final class VisibleSunriseStore: @unchecked Sendable {
         return e.ms ?? .nan
     }
 
+    /// The stored time whatever data it was computed from: a close estimate while it is computed again from newer data. nil: none, or
+    /// the Sun wasn't seen to rise.
+    func getOlder(_ key: String) -> Double? {
+        lock.lock(); defer { lock.unlock() }
+        return load()[key]?.ms
+    }
+
     public func put(_ key: String, fingerprint: String, ms: Double) {
         lock.lock()
         var map = load()
