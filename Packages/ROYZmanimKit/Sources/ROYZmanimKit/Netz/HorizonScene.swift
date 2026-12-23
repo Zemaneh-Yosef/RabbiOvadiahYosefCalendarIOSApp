@@ -107,7 +107,7 @@ public enum HorizonScene {
     public static func freshSunrise(context: ROYZmanimContext, geoLocation: GeoLocation, date: LocalDate, kind: SunriseKind) -> Date? {
         guard let set = context.horizon, !set.points.isEmpty else { return nil }
         let options = kind == .fullReveal
-            ? VisibleOptions(limbPoints: 24, stepSeconds: 10, inversionCorrection: false, limb: "full")
+            ? VisibleOptions(stepSeconds: 10, inversionCorrection: false, limb: "full")
             : ROYZmanimCalendar.firstGlimpse
         guard let first = context.tracer(for: geoLocation).getVisibleEvents(date, geoLocation, set, .sunrise, options).first,
               first.epochMs.isFinite else { return nil }

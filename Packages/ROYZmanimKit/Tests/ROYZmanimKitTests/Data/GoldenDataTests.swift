@@ -20,6 +20,7 @@ final class GoldenDataTests: XCTestCase {
         let replay = try Replay(directory: RefractionFixtures.recorded.appendingPathComponent(place.slug))
         ReplayURLProtocol.replay = replay
         let clock = TestClock(place.clock)
+        replay.now = { clock.now }
         let env = DataEnvironment(transport: URLSessionTransport(session: ReplayURLProtocol.session()),
                                   userAgent: "ROYZmanimKit-tests", now: { clock.now }, sleep: { _ in })
         return Run(loader: RefractionLoader(environment: env, cache: cache, status: RefractionStatus()), replay: replay, clock: clock, cache: cache)
@@ -82,6 +83,13 @@ final class GoldenDataTests: XCTestCase {
                         "nonNull": .number(Double(n)), "sum": .number(Double(String(format: "%.6f", sum))!), "sample": .object(sample)])
     }
 
+    /// Without the hours the forecast begins with, in a path's key: the app's request begins a day later than the website's.
+    static func dropForecastStart(_ spec: JSONValue?) -> JSONValue? {
+        guard case .object(var o)? = spec, let k = o["key"]?.string else { return spec }
+        o["key"] = .string(k.replacingOccurrences(of: "^om\\|([^|]+)\\|[0-9.]+\\|", with: "om|$1|", options: .regularExpression))
+        return .object(o)
+    }
+
     static func noteKey(_ n: String) -> String { String(n.split(separator: ":", maxSplits: 1).first ?? "") }
 
     func check(_ place: RefractionFixtures.Place, _ scenario: String, _ run: Run, _ data: RefractionData, file: StaticString = #filePath, line: UInt = #line) throws {
@@ -91,7 +99,7 @@ final class GoldenDataTests: XCTestCase {
 
         // the requests: the same URLs, and none outside the recordings
         XCTAssertEqual(run.replay.unknown, [], "\(tag): URLs not in the recordings", file: file, line: line)
-        let asked = Set(run.replay.asked), want = Set((g["urls"]?.array ?? []).compactMap { $0.string })
+        let asked = Set(run.replay.asked.map(Replay.websiteURL)), want = Set((g["urls"]?.array ?? []).compactMap { $0.string })
         for u in want.subtracting(asked) { d.append("not asked: \(u.prefix(160))") }
         for u in asked.subtracting(want) { d.append("asked beyond the site: \(u.prefix(160))") }
 
@@ -104,7 +112,9 @@ final class GoldenDataTests: XCTestCase {
         XCTAssertEqual(table.count, gs.count, "\(tag): specs", file: file, line: line)
         XCTAssertFalse(asked.isEmpty, "\(tag): nothing asked", file: file, line: line)
         for k in Set(gs.keys).union(table.keys).sorted() {
-            Self.diff(gs[k], table[k].map(Self.json), "specs[\(k)]", ignore: ["lat", "lon"], into: &d)
+            // the website asks for yesterday's forecast, the app doesn't: the server's profiles or the normals, when it has none stored
+            if k.hasPrefix("\(from)|"), let s = table[k], !(s.key ?? "").hasPrefix("om|") { continue }
+            Self.diff(Self.dropForecastStart(gs[k]), Self.dropForecastStart(table[k].map(Self.json)), "specs[\(k)]", ignore: ["lat", "lon"], into: &d)
             let src = Self.sourceOf(table[k])
             if let want = g["sources"]?[k]?.string, want != src { d.append("source \(k): js \(want) swift \(src)") }
         }
@@ -171,6 +181,44 @@ final class GoldenDataTests: XCTestCase {
             let data = await r.loader.load(place.lat, place.lon, options: Self.options(spec))
             try check(place, name, r, data)
         }
+    }
+
+    /// The next day's forecast begins with that day: the day before keeps the air of the forecast stored before.
+    func testYesterdayKeepsItsForecast() async throws {
+        let place = try XCTUnwrap(try RefractionFixtures.places().first { $0.slug.hasPrefix("lakewood") })
+        let run = try makeRun(place)
+        let first = await run.loader.load(place.lat, place.lon)
+        let day = run.loader.yesterday(at: place.lon).adding(days: 1), events = [SolarEvent.sunrise, .sunset]
+        let before = events.map { first.provider?.atmosphere(on: day, event: $0, at: nil) }
+        run.replay.reset()
+        run.replay.anyPoints = true
+        run.clock.set(place.clock + 86_400_000)
+        var o = RefractionLoader.Options()
+        o.force = true
+        let after = await run.loader.load(place.lat, place.lon, options: o)
+        XCTAssert(run.replay.asked.contains { $0.contains("&past_days=0&forecast_days=16&") })
+        for (e, was) in zip(events, before) {
+            XCTAssert((was?.key ?? "").hasPrefix("om|"))
+            XCTAssertEqual(after.provider?.atmosphere(on: day, event: e, at: nil), was)
+            XCTAssert((after.provider?.atmosphere(on: day.adding(days: 1), event: e, at: nil)?.key ?? "").hasPrefix("om|"))
+        }
+        // and once more from storage
+        let stored = await run.loader.load(place.lat, place.lon)
+        for (e, was) in zip(events, before) { XCTAssertEqual(stored.provider?.atmosphere(on: day, event: e, at: nil), was) }
+    }
+
+    /// A request goes a UTC day back only where the place's own day began in it.
+    func testRequestsBeginWithThePlacesToday() {
+        func check(_ want: Int, _ zone: String, _ lat: Double, _ lon: Double, _ at: String, line: UInt = #line) {
+            XCTAssertEqual(OpenMeteoModels.pastDays(lat, lon, nowMs: UTCCalendar.parseInstant(at)!, phone: TimeZone(identifier: zone)!), want, "\(zone) at \(at)", line: line)
+        }
+        check(0, "America/New_York", 40.80, -73.73, "2026-12-23T17:00:00Z")
+        check(1, "America/New_York", 40.80, -73.73, "2026-12-24T01:00:00Z") // the evening: UTC's next day
+        check(1, "America/New_York", 40.80, -73.73, "2026-12-24T04:58:00Z") // 11:58 PM, past midnight by the Sun: today is still the 23rd
+        check(0, "America/New_York", 40.80, -73.73, "2026-12-24T05:30:00Z")
+        check(0, "Asia/Jerusalem", 31.78, 35.22, "2026-12-23T10:00:00Z")
+        check(0, "Australia/Sydney", -33.87, 151.21, "2026-12-23T22:00:00Z") // the morning: its sunrise is on this UTC day
+        check(1, "Australia/Sydney", -33.87, 151.21, "2026-12-24T03:00:00Z") // the afternoon: on the UTC day before
     }
 
     func testJerusalem() async throws { try await runPlace("jerusalem") }

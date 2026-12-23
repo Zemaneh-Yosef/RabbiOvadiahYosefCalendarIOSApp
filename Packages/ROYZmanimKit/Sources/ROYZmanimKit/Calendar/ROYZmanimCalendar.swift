@@ -211,7 +211,8 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
     }
 
     /// The visible sunrise over the terrain horizon; nil without terrain data or when the Sun isn't seen to rise. Ray
-    /// traced once per date and place, then kept in the context.
+    /// traced once per date and place, then kept in the context. Where tracing is put off the main thread, the time stored from older
+    /// data meanwhile (nil without one); `hasVisibleSunrise` tells whether it is final.
     open func getHaNetz() -> Date? {
         if let s = synced { return s.haNetz }
         guard let horizon = context.horizon else { return nil }
@@ -219,7 +220,8 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
         if context.defersTraces && !context.hasVisibleSunrise(visibleKey) {
             let calendar = ROYZmanimCalendar(geoLocation: geo, context: context, localDate: date)
             context.traceInBackground(visibleKey) { _ = calendar.getHaNetz() }
-            return nil
+            // from the forecast or terrain before these, until it is done (as Android): not the sea-level sunrise in between
+            return VisibleSunriseStore.shared?.getOlder(visibleKey).map { Date(timeIntervalSince1970: $0.rounded() / 1000) }
         }
         let place = visiblePlace
         let ms = context.visibleSunrise(visibleKey) { tracer.getVisibleSunrise(date, place, horizon, Self.firstGlimpse) }
@@ -235,7 +237,7 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
     /// visible (or fallback) sunrise moved by the time the Sun takes to rise by its own diameter at sea level.
     open func getSunriseFullDisk() -> Date? {
         if synced == nil, let horizon = context.horizon {
-            let options = VisibleOptions(limbPoints: 24, stepSeconds: 10, inversionCorrection: false, limb: "full")
+            let options = VisibleOptions(stepSeconds: 10, inversionCorrection: false, limb: "full")
             let date = localDate, geo = visiblePlace, tracer = self.tracer
             let ms = context.visibleSunrise("full|\(visibleKey)") { tracer.getVisibleSunrise(date, geo, horizon, options) }
             if ms.isFinite { return Date(timeIntervalSince1970: ms.rounded() / 1000) }

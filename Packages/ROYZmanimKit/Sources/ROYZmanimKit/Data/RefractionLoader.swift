@@ -160,6 +160,19 @@ public final class RefractionLoader: @unchecked Sendable {
         return PlainDate(epochDay: Int((ms / 86_400_000).rounded(.down))).adding(days: -1)
     }
 
+    /// Yesterday's air from the forecast stored before (nil: none): a new forecast begins with today (`OpenMeteoModels.pastDays`),
+    /// and yesterday's times (last night's, a day swiped back, the watch's) keep the forecast they had.
+    func yesterdayFrom(_ stored: StoredForecast?, at lon: Double, humidity: Bool) -> AtmosphereProvider? {
+        guard let table = stored?.table, Self.snapshotHasHumidity(table) == humidity else { return nil }
+        var kept: ProviderSnapshot = [:]
+        for ev in [SolarEvent.sunrise, .sunset] {
+            let k = Self.snapshotKey(yesterday(at: lon), ev)
+            // the paths' air names its source in its key only
+            if let s = table[k], s.path != nil ? !(s.key ?? "").hasPrefix("srv|climatology") : s.source == "forecast" { kept[k] = s }
+        }
+        return kept.isEmpty ? nil : SnapshotAtmosphereProvider(kept)
+    }
+
     /// The last day the weather forecast reaches at this longitude.
     public func lastForecastDay(at lon: Double) -> PlainDate { yesterday(at: lon).adding(days: Self.forecastReachDays) }
 
@@ -508,7 +521,8 @@ public final class RefractionLoader: @unchecked Sendable {
 
         // ── fetch ──
         let atm = await AutoAtmosphere.load(env, p.forecast.lat, p.forecast.lon, normals: usableNormals, normalsAt: (p.normals.lat, p.normals.lon),
-                                            humidity: options.humidity, seaSurface: options.seaSurface, notes: notes)
+                                            humidity: options.humidity, seaSurface: options.seaSurface,
+                                            yesterday: yesterdayFrom(cached?.forecast, at: p.forecast.lon, humidity: options.humidity), notes: notes)
         if let pf = options.prefetch, let paths = atm.paths { await paths.prefetch(pf.from, pf.days) }
         let normals = atm.normals ?? cached?.normals
         storeNormals(normals)
@@ -561,7 +575,7 @@ enum AutoAtmosphere {
     }
 
     static func load(_ env: DataEnvironment, _ lat: Double, _ lon: Double, normals given: WeatherNormals?, normalsAt: (Double, Double),
-                     humidity: Bool, seaSurface: Bool, notes: RefractionLoader.Notes) async -> Result {
+                     humidity: Bool, seaSurface: Bool, yesterday: AtmosphereProvider?, notes: RefractionLoader.Notes) async -> Result {
         let timeout = 20.0, pathTimeout = 60.0
         async let forecastR: (OpenMeteoPathAtmosphere?, AtmosphereProvider?, String?) = {
             var path: OpenMeteoPathAtmosphere? = nil
@@ -596,7 +610,7 @@ enum AutoAtmosphere {
             return try? await PointForecasts.nearestNormals(env, normalsAt.0, normalsAt.1, timeout: timeout)
         }()
         let (fcst, paths, normals) = await (forecastR, pathsR, normalsR)
-        let provider = DataProviders.chain([fcst.1, paths.provider, normals.flatMap { DataProviders.monthlyClimate($0.climate) }])
+        let provider = DataProviders.chain([fcst.1, yesterday, paths.provider, normals.flatMap { DataProviders.monthlyClimate($0.climate) }])
         return Result(provider: provider, path: fcst.0, paths: paths, normals: normals, forecastSource: fcst.2, forecastPresent: fcst.1 != nil)
     }
 }

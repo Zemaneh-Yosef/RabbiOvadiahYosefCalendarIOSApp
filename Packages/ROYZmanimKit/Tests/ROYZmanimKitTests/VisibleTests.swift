@@ -18,7 +18,7 @@ final class VisibleTests: XCTestCase {
     }()
 
     func options(_ o: J) -> VisibleOptions {
-        VisibleOptions(limbPoints: o["limbPoints"].dOpt.map { Int($0) }, stepSeconds: o["stepSeconds"].dOpt, maxGapDeg: o["maxGapDeg"].dOpt,
+        VisibleOptions(stepSeconds: o["stepSeconds"].dOpt, maxGapDeg: o["maxGapDeg"].dOpt,
                        inversionCorrection: o["inversionCorrection"].bOpt, limb: o["limb"].sOpt, observerHeightM: o["observerHeightM"].dOpt)
     }
 
@@ -67,6 +67,49 @@ final class VisibleTests: XCTestCase {
             }
         }
         XCTAssertGreaterThan(compared, 0)
+    }
+
+    /// Hills of 700-900 m over low land in the east under a strong inversion: just above the sea horizon the true altitude a ray
+    /// leads to falls as it is aimed higher, so a spot with a higher ridge can see the Sun sooner. These sets (found by trying random
+    /// ones) gave a sunrise 26 to 33 s late while spots were left out as if a higher ridge always hid the Sun longer.
+    func testSkippingSpotsOverAnInversionKeepsTheTime() {
+        let hs: [Double] = [2, 25, 50, 100, 200, 500, 1000, 3000, 9000]
+        func column(_ km: Double, _ t: [Double]) -> PathProfile {
+            PathProfile(distanceKm: km, levels: zip(hs, t).map { ProfileLevel(h: $0, t: $1, p: 1016 * exp(-$0 / 8200)) })
+        }
+        let air = AtmosphereSpec.path([column(0, [4, 6, 8, 9.5, 10, 8, 5, -8, -47]), column(40, [5.5, 7.5, 9.5, 11, 11.5, 9.5, 6.5, -6.5, -45.5])], key: "hills")
+        let geo = GeoLocation(locationName: "hills", latitude: 31.78, longitude: 35.2, elevation: 0, timeZone: TimeZone(identifier: "Asia/Jerusalem")!)
+        // the random numbers' start, the highest ridge (m) and the spot that is first in standard air
+        for (start, highest, winner) in [(5001301, 60.0, 2), (5096329, 60.0, 3), (3886928, 120.0, 1)] {
+            var seed = start
+            func random() -> Double { seed = seed * 48271 % 2147483647; return Double(seed) / 2147483647 }
+            var spots: [HorizonSetPoint] = []
+            for k in 0..<4 {
+                let ground = 700 + 200 * random(), lat = 31.75 + 0.08 * random(), lon = 35.15 + 0.05 * random()
+                var spot = HorizonSetPoint(lat: lat, lon: lon, ground: ground, height: ground + 1.8)
+                var ridges: [HorizonPoint] = []
+                for i in 0..<40 {
+                    let km = 60 + 50 * random(), m = highest * random()
+                    var ridge = HorizonPoint(azimuthDeg: 89.1 + Double(i) / 10, distanceKm: km, heightM: m)
+                    ridge.floorM = 0
+                    ridges.append(ridge)
+                }
+                spot.sunrise = ridges
+                if k == winner { spot.wins = ["sunrise": [[89.1, 93]]] }
+                spots.append(spot)
+            }
+            var set = HorizonSet(mode: "vantage", points: spots)
+            set.fullHorizons = true
+            func first(_ skip: Bool) -> Double? {
+                let c = ROYSPACalculator()
+                c.configureForLocation(geo)
+                c.setAtmosphereProvider(ClosureAtmosphereProvider { _, _, _ in air })
+                c.skipSpots = skip
+                return c.getVisibleEvents(TestAir.date("2027-03-19"), geo, set, .sunrise, VisibleOptions(inversionCorrection: true)).first?.epochMs
+            }
+            XCTAssertNotNil(first(false), "set \(start)")
+            XCTAssertEqual(first(true), first(false), "set \(start)")
+        }
     }
 
     func testPlainProfiles() throws {

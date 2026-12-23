@@ -410,16 +410,15 @@ public struct HorizonSet: Codable, Sendable, Hashable {
 /// Options for the visible sunrise / sunset (JS VisibleOptions). limb: 'any' (default) | 'top' | 'bottom' | 'full'.
 /// observerHeightM: the eye's height above sea level when it differs from the GeoLocation's (below sea level).
 public struct VisibleOptions: Codable, Sendable, Hashable {
-    public var limbPoints: Int?
     public var stepSeconds: Double?
     public var maxGapDeg: Double?
     public var inversionCorrection: Bool?
     public var limb: String?
     public var observerHeightM: Double?
 
-    public init(limbPoints: Int? = nil, stepSeconds: Double? = nil, maxGapDeg: Double? = nil,
+    public init(stepSeconds: Double? = nil, maxGapDeg: Double? = nil,
                 inversionCorrection: Bool? = nil, limb: String? = nil, observerHeightM: Double? = nil) {
-        self.limbPoints = limbPoints; self.stepSeconds = stepSeconds; self.maxGapDeg = maxGapDeg
+        self.stepSeconds = stepSeconds; self.maxGapDeg = maxGapDeg
         self.inversionCorrection = inversionCorrection; self.limb = limb; self.observerHeightM = observerHeightM
     }
 }

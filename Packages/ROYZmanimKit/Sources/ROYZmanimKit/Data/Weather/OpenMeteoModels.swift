@@ -75,30 +75,56 @@ public enum OpenMeteoModels {
         return (p2 / deg, (l2 / deg + 540).truncatingRemainder(dividingBy: 360) - 180)
     }
 
-    /// Solar declination (deg), low precision.
-    static func declination(_ ms: Double) -> Double {
+    /// How often eventTime takes the Sun's place again at the time found (the website's EVENT_PASSES).
+    private static let EVENT_PASSES = 3
+
+    /// The Sun's declination and the equation of time (how far the sundial is ahead of the clock), both deg, low precision
+    /// (Astronomical Almanac: 0.01 deg, 0.1 min).
+    static func sunAt(_ ms: Double) -> (dec: Double, ahead: Double) {
         let n = ms / 86_400_000 - 10957.5
         let g = (357.529 + 0.98560028 * n) * deg
         let q = 280.459 + 0.98564736 * n
         let L = (q + 1.915 * sin(g) + 0.020 * sin(2 * g)) * deg
-        return asin(sin(23.439 * deg) * sin(L)) / deg
+        let ra = atan2(cos(23.439 * deg) * sin(L), cos(L)) / deg
+        let ahead = ((q - ra).truncatingRemainder(dividingBy: 360) + 540).truncatingRemainder(dividingBy: 360) - 180
+        return (asin(sin(23.439 * deg) * sin(L)) / deg, ahead)
     }
 
     /// Azimuth of sunrise / sunset (deg east of north), to ~0.5 deg.
     public static func eventAzimuth(_ lat: Double, _ ms: Double, _ event: SolarEvent) -> Double {
-        let c = max(-1, min(1, sin(declination(ms) * deg) / cos(lat * deg)))
+        let c = max(-1, min(1, sin(sunAt(ms).dec * deg) / cos(lat * deg)))
         let a = acos(c) / deg
         return event == .sunrise ? a : 360 - a
     }
 
-    /// Rough sunrise / sunset time (epoch ms); NaN if the Sun doesn't rise or set.
+    /// Sunrise / sunset (epoch ms) over a flat horizon, to a few seconds, as the server reckons it for its profiles (sun_event); NaN
+    /// if the Sun doesn't rise or set.
     public static func eventTime(_ date: PlainDate, _ lat: Double, _ lon: Double, _ event: SolarEvent) -> Double {
         let noon = UTCCalendar.epochMs(date.year, date.month, date.day, 12) - lon / 15 * 3_600_000
-        let dec = declination(noon) * deg
-        let cosH = (sin(-0.833 * deg) - sin(lat * deg) * sin(dec)) / (cos(lat * deg) * cos(dec))
-        if cosH < -1 || cosH > 1 { return .nan }
-        let H = acos(cosH) / deg
-        return noon + (event == .sunrise ? -H : H) / 15 * 3_600_000
+        var t = noon
+        for _ in 0..<EVENT_PASSES {
+            let (dec, ahead) = sunAt(t), d = dec * deg
+            let cosH = (sin(-0.833 * deg) - sin(lat * deg) * sin(d)) / (cos(lat * deg) * cos(d))
+            if cosH < -1 || cosH > 1 { return .nan }
+            let H = acos(cosH) / deg
+            t = noon + ((event == .sunrise ? -H : H) - ahead) / 15 * 3_600_000
+        }
+        return t
+    }
+
+    /// How many whole UTC days before now's (0 or 1) a request needs, for its days to begin with the place's own today: today's
+    /// sunrise is on the UTC day before in the east (Australia's mornings), and in the west once UTC's midnight has passed (America's
+    /// evenings). Yesterday is not asked for: every point of the paths counts against Open-Meteo's limit, more so past two weeks of
+    /// days. Today is the earlier of the day by the Sun at the place and by the phone's clock, which part around midnight.
+    static func pastDays(_ lat: Double, _ lon: Double, nowMs: Double, phone: TimeZone = .current) -> Int {
+        let dayMs = 86_400_000.0
+        func day(_ offsetMs: Double) -> Int { Int(((nowMs + offsetMs) / dayMs).rounded(.down)) }
+        let sunMs = lon / 15 * 3_600_000
+        let today = min(day(sunMs), day(Double(phone.secondsFromGMT(for: Date(timeIntervalSince1970: nowMs / 1000))) * 1000))
+        let sunrise = eventTime(PlainDate(epochDay: today), lat, lon, .sunrise)
+        // no sunrise that day: from the day's start by the Sun
+        let from = sunrise.isFinite ? sunrise : Double(today) * dayMs - sunMs
+        return (from / dayMs).rounded(.down) < (nowMs / dayMs).rounded(.down) ? 1 : 0
     }
 }
 

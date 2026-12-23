@@ -29,6 +29,36 @@ final class Replay: @unchecked Sendable {
         }
     }
 
+    /// The clock of the recordings' answers (`fromToday`).
+    var now: () -> Double = { 0 }
+
+    /// Answer a request for other points with the recording of the same request: the paths turn a little every day with the Sun.
+    var anyPoints = false
+
+    private static func withoutPoints(_ url: String) -> String {
+        url.replacingOccurrences(of: "latitude=[^&]*&longitude=[^&]*", with: "", options: .regularExpression)
+    }
+
+    /// The website's URL for one of the app's: its path requests begin a day earlier.
+    static func websiteURL(_ url: String) -> String { url.replacingOccurrences(of: "&past_days=0&", with: "&past_days=1&") }
+
+    /// The website asks Open-Meteo's paths for yesterday too, the app only from today on: the website's recording without the hours
+    /// before the UTC day it is now, as Open-Meteo would answer.
+    private func fromToday(_ url: String) -> Recording? {
+        let site = Self.websiteURL(url)
+        guard let r = byURL[site] ?? (anyPoints ? byURL.first { Self.withoutPoints($0.key) == Self.withoutPoints(site) }?.value : nil), let body = r.body, let json = try? JSONSerialization.jsonObject(with: body) else { return nil }
+        let from = (now() / 86_400_000).rounded(.down) * 86_400
+        let places = (json as? [[String: Any]] ?? [json as? [String: Any] ?? [:]]).map { p -> [String: Any] in
+            var p = p
+            guard let hourly = p["hourly"] as? [String: [Any]], let times = hourly["time"] as? [NSNumber] else { return p }
+            let drop = times.filter { $0.doubleValue < from }.count
+            p["hourly"] = hourly.mapValues { Array($0.dropFirst(drop)) }
+            return p
+        }
+        guard let trimmed = try? JSONSerialization.data(withJSONObject: json is [Any] ? places as Any : places[0] as Any) else { return nil }
+        return Recording(status: r.status, headers: r.headers, body: trimmed, error: r.error)
+    }
+
     func reset() { lock.lock(); asked = []; unknown = []; headers = [:]; lock.unlock() }
 
     func answer(_ url: String, requestHeaders: [String: String]) -> Result<(Int, [String: String], Data), Error> {
@@ -39,7 +69,7 @@ final class Replay: @unchecked Sendable {
         if failing.contains(where: { $0.firstMatch(in: url, range: NSRange(location: 0, length: ns.length)) != nil }) {
             return .failure(URLError(.notConnectedToInternet))
         }
-        guard let r = byURL[url] else { unknown.append(url); return .failure(URLError(.resourceUnavailable)) }
+        guard let r = byURL[url] ?? fromToday(url) else { unknown.append(url); return .failure(URLError(.resourceUnavailable)) }
         if r.error != nil { return .failure(URLError(.cannotConnectToHost)) }
         return .success((r.status, r.headers, r.body ?? Data()))
     }
