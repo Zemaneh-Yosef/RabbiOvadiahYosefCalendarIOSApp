@@ -29,7 +29,17 @@ struct JerusalemDirectionView: View {
         span: MKCoordinateSpan(latitudeDelta: 0.05, longitudeDelta: 0.05)))
     @State var latDelta = 0.05
     @State var longDelta = 0.05
-    @State private var compassRotation: Angle = .zero
+    /// Where the phone points, clockwise from north.
+    @State private var heading = 0.0
+    /// The map turns with the phone, with the user near the bottom; otherwise north stays up (the Android key).
+    @AppStorage("jerusalemDirectionCompassView", store: .standard) private var isCompassView = false
+    /// Which way is up on the map in the compass view.
+    @State private var mapHeading = 0.0
+    /// The camera's distance for each degree of `latDelta`, once the map has shown a region: the compass view's zoom.
+    @State private var distancePerDegree: Double?
+    /// The map isn't turned before this: that would cut off the zoom buttons' animation.
+    @State private var zoomingUntil = Date.distantPast
+    @State private var northButtonFrame: CGRect = .zero
     @State private var showInfoAlert = false
     
     @State private var showLowAccuracySnackbar = false
@@ -54,6 +64,8 @@ struct JerusalemDirectionView: View {
     static let walkthroughKey = "showJerusalemDirectionWalkthrough"
     private static let space = "jerusalemDirection"
     private static let facingThreshold = 10.0
+    /// In the compass view the user is this far below the middle, in parts of the map's height (Android: a fifth of the way up).
+    private static let compassViewDrop = 0.3
     
     let jerusalemLocation = CLLocationCoordinate2D(latitude: 31.778015, longitude: 35.235413)
     
@@ -85,9 +97,16 @@ struct JerusalemDirectionView: View {
                         MapPolyline(coordinates: polyline)
                             .stroke(.blue, lineWidth: 10)
                     }
+                    .mapControlVisibility(.hidden)// no second compass when the map is turned
+                    .safeAreaPadding(.top, compassDrop * 2)// the camera's center goes in the middle of the rest
                     .disabled(true)
                     .onMapCameraChange(frequency: .continuous) {
                         placeEdgeLabel(proxy)
+                    }
+                    .onMapCameraChange(frequency: .onEnd) { context in
+                        guard context.camera.heading == 0, latDelta < 45, distancePerDegree == nil else { return }
+                        distancePerDegree = context.camera.distance / latDelta
+                        if isCompassView { showMapView() }// it opened on the region, for its zoom
                     }
                     .onChange(of: edgeLabelSize) {
                         placeEdgeLabel(proxy)
@@ -124,9 +143,10 @@ struct JerusalemDirectionView: View {
                     })
                 }
                 
-                // Compass centered in the middle of the map
+                // Compass at the user's place on the map
                 Image(isFacing ? "green_compass" : "compass_without_text")
-                    .rotationEffect(compassRotation)
+                    .rotationEffect(.degrees(isCompassView ? heading - mapHeading : heading))
+                    .offset(y: compassDrop)
                     .onReceive(locationManager.$heading) { heading in
                         updateCompass(heading: heading)
                     }
@@ -134,11 +154,8 @@ struct JerusalemDirectionView: View {
                 // Aligning elements using GeometryReader for absolute positioning
                 GeometryReader { geometry in
                     VStack {
-                        HStack {// North Pointer in the top-left corner
-                            Image("North Pointer")
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: 40, height: 70)
+                        HStack {
+                            northButton
                             Spacer()
                         }
                         Spacer()
@@ -205,7 +222,7 @@ struct JerusalemDirectionView: View {
             showWalkthroughOnFirstVisit()
         }
         .onReceive(locationManager.$currentGeolocation) { geolocation in
-            cameraPosition = .region(MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: geolocation.latitude, longitude: geolocation.longitude), span: MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: longDelta)))
+            showMapView(at: CLLocationCoordinate2D(latitude: geolocation.latitude, longitude: geolocation.longitude))
             updateCompass(heading: locationManager.heading, from: geolocation)
         }
         .onChange(of: locationManager.accuracyStatus) { _, newStatus in
@@ -228,6 +245,44 @@ struct JerusalemDirectionView: View {
         } message: {
             Text("When praying the Amidah, one should direct himself towards Israel, Jerusalem, the temple mount and the Kodesh Hakodashim (Holy of Holies) area (Berakhot Bavli 30a, based on Kings I 8:35–48 & Chronicles II 6:32). Determining which direction that is in can be done through the \"Rhumb line\" method, which \"draws\" a line from one\'s location to a specific point (which in our case, would be the Temple mount). This was the preferred method of Maran ZT\"L while he was traveling to America. Once the circle turns green, you are facing the ideal direction towards the temple mount. Please keep in mind that even if the Aron in the synagogue that you are in is misplaced, you should not separate from the others. Rather, you should only adjust your head to the right direction.")
         }.textCase(nil)
+    }
+    
+    /// Switches between north up and the compass view, where it turns to keep pointing north (Android's northButton).
+    private var northButton: some View {
+        Button {
+            isCompassView.toggle()
+            mapHeading = isCompassView ? heading : 0
+            showMapView()
+        } label: {
+            Image("North Pointer")
+                .resizable()
+                .scaledToFit()
+                .padding(8)
+                .frame(width: 56, height: 56)
+                .background(Circle().fill(Color.white).shadow(radius: 3))// white in dark mode too: the picture is black
+                .rotationEffect(.degrees(-mapHeading))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel((isCompassView ? "Switch to north up" : "Switch to the compass view").localized())
+        .background(GeometryReader { geometry in
+            Color.clear
+                .onAppear { northButtonFrame = geometry.frame(in: .named(Self.space)) }
+                .onChange(of: geometry.frame(in: .named(Self.space))) { _, frame in northButtonFrame = frame }
+        })
+        .padding(8)
+    }
+    
+    /// How far below the middle of the map the user is.
+    private var compassDrop: CGFloat { isCompassView && distancePerDegree != nil ? mapSize.height * Self.compassViewDrop : 0 }
+    
+    /// Places the camera for the chosen view: north up, or turned the way the phone points.
+    private func showMapView(at center: CLLocationCoordinate2D? = nil) {
+        let center = center ?? currentCoordinate
+        if isCompassView, let distancePerDegree {
+            cameraPosition = .camera(MapCamera(centerCoordinate: center, distance: distancePerDegree * latDelta, heading: mapHeading))
+        } else {
+            cameraPosition = .region(MKCoordinateRegion(center: center, span: MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: longDelta)))
+        }
     }
     
     /// Under the map: which way to turn, and green once the phone faces the Kodesh HaKodashim (as Android's instruction bar).
@@ -264,13 +319,22 @@ struct JerusalemDirectionView: View {
         guard let heading = heading else { return }
         let bearing = (geolocation ?? locationManager.currentGeolocation).getRhumbLineBearing(location: GeoLocation(locationName: "Jerusalem", latitude: 31.778015, longitude: 35.235413, timeZone: TimeZone.current))
         turn = Self.turnDegrees(heading: heading, bearing: bearing)
-        compassRotation = Angle(degrees: heading)
+        self.heading = heading
+        // turning the map would cut off the zoom, or move what the walkthrough points to
+        guard isCompassView, walkthroughStep == nil, Date() >= zoomingUntil, distancePerDegree != nil else { return }
+        mapHeading = heading
+        showMapView(at: geolocation.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) })
     }
     
     /// When the Kodesh HaKodashim is off the screen (it usually is, since the map shows the area around the user), writes its
     /// name along the line, just above it and close to where it leaves the screen, so it is clear what the line points to.
     private func placeEdgeLabel(_ proxy: MapProxy) {
-        guard mapSize.width > 0, let you = proxy.convert(currentCoordinate, to: .local), let jerusalem = proxy.convert(jerusalemLocation, to: .local) else { return }
+        guard mapSize.width > 0, var you = proxy.convert(currentCoordinate, to: .local), var jerusalem = proxy.convert(jerusalemLocation, to: .local) else { return }
+        if isCompassView {// the points don't count the padding that puts the user near the bottom: move them to where the user is
+            let x = mapSize.width / 2 - you.x, y = mapSize.height / 2 + compassDrop - you.y
+            you = CGPoint(x: you.x + x, y: you.y + y)
+            jerusalem = CGPoint(x: jerusalem.x + x, y: jerusalem.y + y)
+        }
         jerusalemPoint = jerusalem
         let margin = 8.0
         let minX = margin, maxX = mapSize.width - margin
@@ -292,30 +356,28 @@ struct JerusalemDirectionView: View {
         let ux = dx / length, uy = dy / length
         // The label's middle: back from the edge by half its width, then up off the line by half its height
         let back = edgeLabelSize.width / 2, up = edgeLabelSize.height / 2
-        var nx = uy, ny = -ux// at right angles to the line
-        if ny > 0 || (ny == 0 && nx > 0) {// the one that points up the screen
-            nx = -nx
-            ny = -ny
-        }
-        var angle = atan2(dy, dx) * 180 / .pi
-        let flipped = angle > 90 || angle < -90// turned around to keep the text upright, so the arrow goes on its left
-        if angle > 90 { angle -= 180 }
-        if angle < -90 { angle += 180 }
+        let angle = atan2(dy, dx) * 180 / .pi
+        // Turned around to keep the text upright, so the arrow goes on its left. Facing Jerusalem in the compass view, the line
+        // goes straight up: there it only turns around well past that, or it would keep jumping from side to side.
+        let slack = !isCompassView ? 0.0 : edgeLabel?.flipped == true ? -15 : 15
+        let flipped = abs(angle) > 90 + slack
+        let nx = flipped ? -uy : uy, ny = flipped ? ux : -ux// at right angles to the line, on the side above the text
         edgeLabel = EdgeLabelPlacement(center: CGPoint(x: you.x + t * dx - ux * back + nx * up, y: you.y + t * dy - uy * back + ny * up),
-                                       angle: angle, flipped: flipped)
+                                       angle: flipped ? angle + 180 : angle, flipped: flipped)
     }
     
     // MARK: Walkthrough
     
-    /// Four steps: the compass, the line, the instruction bar, and calibrating the compass.
+    /// Five steps: the compass, the line, the instruction bar, the north button, and calibrating the compass.
     enum WalkthroughStep {
-        case compass, line, bar, calibrate
+        case compass, line, bar, view, calibrate
         
         var text: String {
             switch self {
             case .compass: return "This compass shows where your phone is pointing. Hold the phone flat.".localized()
             case .line: return "This line points to the Kodesh HaKodashim.".localized()
             case .bar: return "Turn until this says you are facing the Kodesh HaKodashim. The compass turns green and the phone vibrates.".localized()
+            case .view: return "Tap here to switch to the compass view: the map turns with you, and you stay at the bottom of the screen. Turn until the line goes straight up. Tap again to keep north at the top.".localized()
             case .calibrate: return "If the compass seems off, or a message says the sensor accuracy is low, move your phone in a figure 8 a few times to calibrate it.".localized()
             }
         }
@@ -324,13 +386,14 @@ struct JerusalemDirectionView: View {
             switch self {
             case .compass: return .line
             case .line: return .bar
-            case .bar: return .calibrate
+            case .bar: return .view
+            case .view: return .calibrate
             case .calibrate: return nil
             }
         }
         
-        /// Places on the map get a circle, the label and the bar a rectangle (as Android's).
-        var isCircle: Bool { self == .compass || self == .calibrate }
+        /// The label and the bar get a rectangle, the rest a circle (as Android's).
+        var isCircle: Bool { self != .line && self != .bar }
     }
     
     /// What the step points at, in the screen's space.
@@ -341,8 +404,8 @@ struct JerusalemDirectionView: View {
         }
         switch step {
         case .compass, .calibrate:
-            guard mapSize != .zero else { return nil }// the compass is in the middle of the map
-            return CGRect(x: mapOrigin.x + mapSize.width / 2 - radius, y: mapOrigin.y + mapSize.height / 2 - radius, width: radius * 2, height: radius * 2)
+            guard mapSize != .zero else { return nil }
+            return CGRect(x: mapOrigin.x + mapSize.width / 2 - radius, y: mapOrigin.y + mapSize.height / 2 + compassDrop - radius, width: radius * 2, height: radius * 2)
         case .line:
             if let edgeLabel {// the label's box, turned as it is
                 let radians = edgeLabel.angle * .pi / 180
@@ -354,6 +417,8 @@ struct JerusalemDirectionView: View {
             return circle(jerusalemPoint)
         case .bar:
             return barFrame == .zero ? nil : barFrame
+        case .view:
+            return northButtonFrame == .zero ? nil : northButtonFrame.insetBy(dx: -6, dy: -6)
         }
     }
     
@@ -373,23 +438,16 @@ struct JerusalemDirectionView: View {
         }
     }
     
-    private func zoomIn() {
-        withAnimation {
-            latDelta /= 2
-            longDelta /= 2
-            cameraPosition = .region(MKCoordinateRegion(
-                center: currentCoordinate,
-                span: MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: longDelta)))
-        }
-    }
+    private func zoomIn() { zoom(by: 0.5) }
     
-    private func zoomOut() {
+    private func zoomOut() { zoom(by: 2) }
+    
+    private func zoom(by factor: Double) {
+        zoomingUntil = Date().addingTimeInterval(0.5)
         withAnimation {
-            latDelta = min(latDelta * 2, 180)
-            longDelta = min(longDelta * 2, 180)
-            cameraPosition = .region(MKCoordinateRegion(
-                center: currentCoordinate,
-                span: MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: longDelta)))
+            latDelta = min(latDelta * factor, 180)
+            longDelta = min(longDelta * factor, 180)
+            showMapView()
         }
     }
     
