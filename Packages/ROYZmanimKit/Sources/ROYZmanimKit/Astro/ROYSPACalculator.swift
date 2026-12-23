@@ -205,6 +205,8 @@ private let CLEAR_HALVINGS = 12
 private let CLEAR_BOWS = 4.0
 /// How closely a visible sunrise / sunset is searched for, seconds.
 private let SEARCH_TOLERANCE_S = 1e-3
+/// The steps (degrees of apparent elevation) of the refraction table's nodes.
+private let LADDER_STEP_DEG = 0.1
 
 /// The refraction tables, shared by the calculator's threshold views; its own lock, held only while one is looked up, so it can be
 /// used from any thread whatever lock the caller holds.
@@ -226,7 +228,7 @@ final class RefractionLadder: @unchecked Sendable {
     typealias Table = ROYSPACalculator.RefractionTable
     private typealias Node = (a: Double, refr: Double)
     private let ho: Double, R: Double, seaAlt: Double, floorM: Double, near: NearFloor?
-    private let step = 0.1
+    private let step = LADDER_STEP_DEG
     private let lock = NSLock()
     private var nodes: [Int: Node] = [:]
     /// gap g: from node g to node g + 1, its first node and those between them, and which of its parts are rough
@@ -241,6 +243,14 @@ final class RefractionLadder: @unchecked Sendable {
     private func locked<T>(_ body: () -> T) -> T { lock.lock(); defer { lock.unlock() }; return body() }
 
     private func altitude(_ i: Int) -> Double { i == 0 && (ho > floorM || near != nil) ? seaAlt + 1e-7 : seaAlt + Double(i) * step }
+
+    /// the highest node at or below `a` (below the lowest: -infinity)
+    func nodeUnder(_ a: Double) -> Double {
+        var g = Int(floor((a - seaAlt) / step))
+        while altitude(g + 1) <= a { g += 1 }
+        while g >= 0 && altitude(g) > a { g -= 1 }
+        return g < 0 ? -.infinity : altitude(g)
+    }
 
     func ray(_ a: Double, _ atm: Medium) -> Double {
         if let v = locked({ rays[a] }) { return v }
@@ -1403,6 +1413,30 @@ open class ROYSPACalculator: SPACalculator {
         }
         /// an altitude the sea horizon over lowFloor is not below; itself once it is known
         func leastSea() -> Double { seaAlts[lowFloor] != nil || seaBound().isNaN ? lowSea() : seaBound() }
+        // The rays that tell which ridges stand clear of the sea horizon (aboveSea, clearFrom): a table's nodes from the step at or below
+        // seaBound, so the sea horizon need not be known. nil: that horizon is a formula in this air (no path), or not bounded, or every ray counts.
+        let isPath = atm.supportsHeightAt
+        var open: RefractionLadder?? = nil
+        func openLadder() -> RefractionLadder? {
+            if let l = open { return l }
+            let l = !isPath || earlySunImages || seaBound().isNaN ? nil
+                : store.ladder(airKey, ho, R, floor(seaBound() / LADDER_STEP_DEG) * LADDER_STEP_DEG, floorM, near)
+            open = .some(l)
+            return l
+        }
+        /// the lowest altitude a ray is known to clear the surface at, and the highest one is known to meet it at
+        var clearAt = Double.infinity, meetsAt = -Double.infinity
+        /// Whether a point seen at `a` surely stands above the sea horizon over floorM (so over lowFloor too): the ray of the table's
+        /// node under it clears the surface. The same for a point whichever was asked about first.
+        func aboveSea(_ a: Double) -> Bool {
+            guard a.isFinite, let l = openLadder() else { return false }
+            let under = l.nodeUnder(a)
+            if under >= clearAt { return true }
+            if under <= meetsAt || !(under > seaBound()) { return false }
+            let clears = l.ray(under, air()).isFinite
+            if clears { clearAt = under } else { meetsAt = under }
+            return clears
+        }
         let n = profile.count
         precondition(n >= 2, "Horizon profile needs at least two points")
         /// a point's azimuth in [0, 360)
@@ -1422,10 +1456,12 @@ open class ROYSPACalculator: SPACalculator {
                 let i = next[r]
                 next[r] += 1
                 let p = profile[i]
-                var app: Double, sea = lowSea()
+                var app: Double
+                /// the horizon over the point's floor, where that counts
+                var over: Double? = nil
                 if let el = p.elevationDeg {
                     app = el
-                    sea = jsMax(sea, seaAlt())
+                    if !aboveSea(el) { over = seaAlt() }
                 } else {
                     // this direction's own floor (the server's floorM), else the one for the whole horizon
                     let fl = floorOf(p)
@@ -1437,9 +1473,9 @@ open class ROYSPACalculator: SPACalculator {
                     app = elevation(p.heightM ?? .nan, (p.distanceKm ?? .nan) * 1000, true)
                     var farM = (p.distanceKm ?? .nan) * 1000
                     for alt in p.alternates ?? [] where alt.count >= 2 { app = jsMax(app, elevation(alt[1], alt[0] * 1000, false)); farM = jsMax(farM, alt[0] * 1000) }
-                    if floorHorizonCounts(air(), ho, p.heightM ?? .nan, farM, fl, R, terrainRays: terrainRays) { sea = jsMax(sea, seaAltOver(fl)) }
+                    if floorHorizonCounts(air(), ho, p.heightM ?? .nan, farM, fl, R, terrainRays: terrainRays) { over = seaAltOver(fl) }
                 }
-                apps[i] = jsMax(app, sea)
+                apps[i] = over == nil && aboveSea(app) ? app : jsMax(app, jsMax(lowSea(), over ?? -.infinity))
             }
         }
         /// the k-th point by azimuth's apparent elevation
@@ -1456,12 +1492,34 @@ open class ROYSPACalculator: SPACalculator {
             known = l
             return l
         }
-        /// from the table; a direct trace where one of its nodes is a blocked ray
+        /// From the table; a direct trace where one of its nodes is a blocked ray. In a forecast's air (a path) always by a ray of its
+        /// own: the table is checked at its midpoints only, and where such air changes sharply it was up to 0.9 s of sunrise off
+        /// between them, while a day's Sun crosses too few ridges for it to save any time.
         func refrAt(_ a: Double) -> Double {
+            let open = aboveSea(a)
             // a ridge below the level horizon over floorM: outside the table, and beyond the ridge only lowFloor holds
-            if a < seaAlt() { return scale * air().refraction(ho, max(a, lowSea() + 1e-7), R, lowFloor) }
+            if !open && a < seaAlt() { return scale * air().refraction(ho, max(a, lowSea() + 1e-7), R, lowFloor) }
+            if isPath {
+                // (the grazing ray itself is nudged up as the table's first node is)
+                let own = open || !(ho > floorM || near != nil) ? a : max(a, seaAlt() + 1e-7)
+                return scale * air().refraction(ho, own, R, floorM, near)
+            }
             let m = air(), v = ladder().at(a, m)
             return scale * (v.isFinite ? v : m.refraction(ho, a, R, floorM, near))
+        }
+        /// (-infinity: the lowest threshold, the sea horizon's over lowFloor)
+        func thrFloor(_ app: Double) -> Double {
+            // no point is seen below seaBound; a ray leads to the same altitude whatever surface it clears, so one that would meet
+            // this one is let down to deepFloor, and the sea horizon need not be known
+            let least = seaBound()
+            if !least.isNaN {
+                let a = max(app, least), v = store.ladder(airKey, ho, R, least, deepFloor, nil).ray(a, air())
+                if v.isFinite { return a - scale * v - THRESHOLD_SLACK_DEG }
+            }
+            let low = lowSea(), sea = seaAlt(), a = app == -.infinity ? low : app
+            let v = a < sea ? air().refraction(ho, a == low ? a + 1e-7 : a, R, lowFloor)
+                : ladder().ray(a == sea && (ho > floorM || near != nil) ? a + 1e-7 : a, air())
+            return v.isFinite ? a - scale * v - THRESHOLD_SLACK_DEG : -.infinity
         }
         let azimuthDeg = order.map(azOf)
         let thrAt: (Int) -> Double
@@ -1497,7 +1555,8 @@ open class ROYSPACalculator: SPACalculator {
             var lowest: Double? = nil
             lowerBound = {
                 if let v = lowest { return v }
-                let v = lowSea() - refrAt(lowSea())
+                var v = openLadder() != nil ? thrFloor(-.infinity) : -.infinity
+                if !v.isFinite { v = lowSea() - refrAt(lowSea()) }
                 lowest = v
                 return v
             }
@@ -1548,25 +1607,16 @@ open class ROYSPACalculator: SPACalculator {
         /// Whether a ridge seen no lower than an altitude surely hides a Sun whose edge is at true altitude `t`: no ray aimed there or
         /// higher leads below t. Looked into for altitudes from `from` up; false where it can't be told.
         func clearFrom(_ t: Double, _ from: Double) -> (Double) -> Bool {
+            // every ridge asked about is then clear of the sea horizon
+            if aboveSea(from), let l = openLadder() {
+                let over = l.clearFrom(t + LEAST_SLACK_DEG, from, climbDeg(), scale, air())
+                return { a in a >= from && a >= over }
+            }
             let sea = seaAlt(), over = ladder().clearFrom(t + LEAST_SLACK_DEG, from, climbDeg(), scale, air())
             // a ridge below seaAlt is seen past floorM's surface, over lowFloor's; its threshold is from a ray of its own (refrAt)
             let overLow = from >= sea || over > sea ? Double.infinity
                 : store.ladder(airKey, ho, R, lowSea(), lowFloor, nil).clearFrom(t + THRESHOLD_SLACK_DEG, from, climbDeg(), scale, air())
             return { a in a >= (a < sea ? overLow : over) }
-        }
-        /// (-infinity: the lowest threshold, the sea horizon's over lowFloor)
-        func thrFloor(_ app: Double) -> Double {
-            // no point is seen below seaBound; a ray leads to the same altitude whatever surface it clears, so one that would meet
-            // this one is let down to deepFloor, and the sea horizon need not be known
-            let least = seaBound()
-            if !least.isNaN {
-                let a = max(app, least), v = store.ladder(airKey, ho, R, least, deepFloor, nil).ray(a, air())
-                if v.isFinite { return a - scale * v - THRESHOLD_SLACK_DEG }
-            }
-            let low = lowSea(), sea = seaAlt(), a = app == -.infinity ? low : app
-            let v = a < sea ? air().refraction(ho, a == low ? a + 1e-7 : a, R, lowFloor)
-                : ladder().ray(a == sea && (ho > floorM || near != nil) ? a + 1e-7 : a, air())
-            return v.isFinite ? a - scale * v - THRESHOLD_SLACK_DEG : -.infinity
         }
         var dipped: Double? = nil
         func dip() -> Double {
