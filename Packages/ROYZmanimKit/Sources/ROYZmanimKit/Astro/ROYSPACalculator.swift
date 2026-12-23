@@ -119,17 +119,19 @@ public final class HorizonThresholds: @unchecked Sendable {
     private let clear: (Double, Double) -> (Double) -> Bool
     private let floor: (Double) -> Double
     private let dip: () -> Double
+    private let climb: () -> Double
     private var allApparent: [Double]?
     private var allThreshold: [Double]?
 
     /// The closures hold the lazy state they trace into; they are only ever called under this instance's lock.
     init(azimuthDeg: [Double], core: Core, lowerBound: @escaping () -> Double, apparent: @escaping (Int) -> Double,
          threshold: @escaping (Int) -> Double, lowestSeen: @escaping (Int) -> Double,
-         clear: @escaping (Double, Double) -> (Double) -> Bool, floor: @escaping (Double) -> Double, dip: @escaping () -> Double) {
+         clear: @escaping (Double, Double) -> (Double) -> Bool, floor: @escaping (Double) -> Double, dip: @escaping () -> Double,
+         climb: @escaping () -> Double) {
         self.azimuthDeg = azimuthDeg; self.core = core; self.lowest = lowerBound
         self.apparent = apparent; self.threshold = threshold
         self.lowestSeen = lowestSeen; self.clear = clear
-        self.floor = floor; self.dip = dip
+        self.floor = floor; self.dip = dip; self.climb = climb
     }
 
     private func reading<T>(_ on: Int?, _ body: () -> T) -> T {
@@ -153,6 +155,8 @@ public final class HorizonThresholds: @unchecked Sendable {
     func thrFloor(_ app: Double, on core: Int?) -> Double { reading(core) { floor(app) } }
     /// How far (deg) a threshold can be below one of a lower apparent elevation (Medium.thresholdDip).
     func dipDeg(on core: Int?) -> Double { reading(core, dip) }
+    /// The apparent altitude (deg, 0 or higher) from which up the true altitude a ray leads to only climbs with it (computeThresholds).
+    func climbDeg(on core: Int?) -> Double { reading(core, climb) }
 
     public var apparentDeg: [Double] {
         lock.lock(); defer { lock.unlock() }
@@ -186,6 +190,9 @@ private let LEAST_SLACK_DEG = 0.001
 /// The steps (deg of apparent elevation) at which cannotBeat takes single rays, each standing for the elevations up to the next (the
 /// website's THRESHOLD_LEVEL_DEG): finer costs more rays, coarser rules out fewer spots.
 private let THRESHOLD_LEVEL_DEG = 0.02
+/// How much farther below level than the small-angle formula the sea horizon's bound is taken (computeThresholds): within 2 deg of
+/// level its error is under 0.1%.
+private let SEA_BOUND_MARGIN = 1.01
 /// How far below the sea horizon's threshold the coarse search stops: the Sun moves less than 1.25 deg in its 5-minute steps.
 private let COARSE_MARGIN_DEG = 1.5
 /// How often a gap of the refraction table is halved at most.
@@ -203,9 +210,9 @@ private let SEARCH_TOLERANCE_S = 1e-3
 /// used from any thread whatever lock the caller holds.
 final class RefractionTableStore: @unchecked Sendable {
     private let lock = NSLock()
-    private var cache = BoundedCache<String, RefractionLadder>(limit: 64)
+    private var cache = BoundedCache<String, RefractionLadder>(limit: 128)
     func ladder(_ airKey: String, _ ho: Double, _ R: Double, _ seaAlt: Double, _ floorM: Double, _ near: NearFloor?) -> RefractionLadder {
-        let key = "\(airKey)|\(ho)|\(R)|\(floorM)|\(near.map { "\($0.m)" } ?? "nil")|\(near.map { "\($0.floorM)" } ?? "nil")"
+        let key = "\(airKey)|\(ho)|\(R)|\(seaAlt)|\(floorM)|\(near.map { "\($0.m)" } ?? "nil")|\(near.map { "\($0.floorM)" } ?? "nil")"
         lock.lock(); defer { lock.unlock() }
         return cache.get(key) { RefractionLadder(ho, R, seaAlt, floorM, near) }
     }
@@ -284,14 +291,14 @@ final class RefractionLadder: @unchecked Sendable {
     /// An apparent altitude from which up no ray leads below true altitude `t`, as low as can be shown, but not looked for below
     /// `from`; seaAlt where that holds for every ray.
     ///
-    /// The true altitude a ray leads to climbs with the apparent one from level up: the higher a ray starts, the steeper it crosses
-    /// each layer. A ray aimed below level turns back up at its lowest point, and just under a layer that bends light more than the
-    /// air beneath it (an inversion) its refraction can grow faster than it is raised: there the true altitude falls. So below level
+    /// The true altitude a ray leads to climbs with the apparent one from `climb` (level, unless a duct lies above the eye) up: the
+    /// higher a ray starts, the steeper it crosses each layer. A ray aimed below level turns back up at its lowest point, and just under a layer that bends light more than the
+    /// air beneath it (an inversion) its refraction can grow faster than it is raised: there the true altitude falls. So below `climb`
     /// every stretch is looked into: it holds where both ends and the middle lie above t by more than CLEAR_BOWS times the middle's
     /// distance from the straight line between the ends; else each half is looked into.
-    func clearFrom(_ t: Double, _ from: Double, _ scale: Double, _ atm: Medium) -> Double {
+    func clearFrom(_ t: Double, _ from: Double, _ climb: Double, _ scale: Double, _ atm: Medium) -> Double {
         func over(_ a: Double) -> Double { let v = ray(a, atm); return v.isFinite ? a - scale * v - t : -.infinity }   // no such ray: not known
-        let level = max(0, Int(ceil(-seaAlt / step)))
+        let level = max(0, Int(ceil((climb - seaAlt) / step)))
         var low = altitude(level)
         if over(low) < 0 {
             var below = low, up = 0.5
@@ -1374,6 +1381,28 @@ open class ROYSPACalculator: SPACalculator {
         // past, so a point seen lower than that (a hilltop with the open sea beyond) is hidden by it
         let lowFloor = min(base, floorM)
         func lowSea() -> Double { seaAltOver(lowFloor) }
+        // Each sea horizon is a search of several rays, so they wait until a point or a time is traced: a spot ruled out before that
+        // (cannotBeat) needs none, only an altitude they are not below (seaBound).
+        /// a surface as far below lowFloor as the eye is above it (or the lowest land): what a ray at seaBound may come down to
+        let deepFloor = max(LOWEST_LAND_M, lowFloor - (ho - lowFloor))
+        // A ray that bends towards the Earth by at least c is at every distance no higher than one that bends by c all along, which
+        // aimed at an angle a below level comes down a^2 / (2 (1/R - c)) (small angles; SEA_BOUND_MARGIN covers their error). Aimed
+        // lower than this it meets the surface, whatever the air: the sea horizon over lowFloor is not below it. NaN: not known.
+        var bound: Double? = nil
+        func seaBound() -> Double {
+            if let v = bound { return v }
+            var v = Double.nan
+            let fall = 2 * (ho - lowFloor)
+            if fall > 0 && deepFloor < lowFloor {
+                let steepest = 2 * (fall / R).squareRoot()   // twice the straight line's: checked below
+                let a = SEA_BOUND_MARGIN * (fall * max(0, 1 / R - air().minCurvature(deepFloor, ho, steepest))).squareRoot()
+                if a <= steepest { v = -a / DEG }
+            }
+            bound = v
+            return v
+        }
+        /// an altitude the sea horizon over lowFloor is not below; itself once it is known
+        func leastSea() -> Double { seaAlts[lowFloor] != nil || seaBound().isNaN ? lowSea() : seaBound() }
         let n = profile.count
         precondition(n >= 2, "Horizon profile needs at least two points")
         /// a point's azimuth in [0, 360)
@@ -1497,27 +1526,43 @@ open class ROYSPACalculator: SPACalculator {
         var lows = [Double](repeating: .nan, count: n)
         func lowestAt(_ k: Int) -> Double {
             if !apps[order[k]].isNaN { return apps[order[k]] }
-            if !lows[k].isNaN { return lows[k] }
+            if !lows[k].isNaN { return jsMax(lows[k], leastSea()) }
             let p = profile[order[k]]
             var low: Double
             if let el = p.elevationDeg { low = el } else {
                 low = lowestSeen(p.distanceKm ?? .nan, p.heightM ?? .nan)
                 for alt in p.alternates ?? [] where alt.count >= 2 { low = jsMax(low, lowestSeen(alt[0], alt[1])) }
             }
-            lows[k] = jsMax(low, lowSea())
-            return lows[k]
+            lows[k] = low
+            return jsMax(low, leastSea())
+        }
+        // The higher a ray starts from level up, the steeper it crosses each layer, so the true altitude it leads to climbs with it; but
+        // one so near level that a duct above the eye turns it back down is like one aimed below level.
+        var climbs: Double? = nil
+        func climbDeg() -> Double {
+            if let v = climbs { return v }
+            let v = max(0, air().trapLimit(ho, 0, R) ?? 0)
+            climbs = v
+            return v
         }
         /// Whether a ridge seen no lower than an altitude surely hides a Sun whose edge is at true altitude `t`: no ray aimed there or
         /// higher leads below t. Looked into for altitudes from `from` up; false where it can't be told.
         func clearFrom(_ t: Double, _ from: Double) -> (Double) -> Bool {
-            let sea = seaAlt(), over = ladder().clearFrom(t + LEAST_SLACK_DEG, from, scale, air())
+            let sea = seaAlt(), over = ladder().clearFrom(t + LEAST_SLACK_DEG, from, climbDeg(), scale, air())
             // a ridge below seaAlt is seen past floorM's surface, over lowFloor's; its threshold is from a ray of its own (refrAt)
             let overLow = from >= sea || over > sea ? Double.infinity
-                : store.ladder(airKey, ho, R, lowSea(), lowFloor, nil).clearFrom(t + THRESHOLD_SLACK_DEG, from, scale, air())
+                : store.ladder(airKey, ho, R, lowSea(), lowFloor, nil).clearFrom(t + THRESHOLD_SLACK_DEG, from, climbDeg(), scale, air())
             return { a in a >= (a < sea ? overLow : over) }
         }
         /// (-infinity: the lowest threshold, the sea horizon's over lowFloor)
         func thrFloor(_ app: Double) -> Double {
+            // no point is seen below seaBound; a ray leads to the same altitude whatever surface it clears, so one that would meet
+            // this one is let down to deepFloor, and the sea horizon need not be known
+            let least = seaBound()
+            if !least.isNaN {
+                let a = max(app, least), v = store.ladder(airKey, ho, R, least, deepFloor, nil).ray(a, air())
+                if v.isFinite { return a - scale * v - THRESHOLD_SLACK_DEG }
+            }
             let low = lowSea(), sea = seaAlt(), a = app == -.infinity ? low : app
             let v = a < sea ? air().refraction(ho, a == low ? a + 1e-7 : a, R, lowFloor)
                 : ladder().ray(a == sea && (ho > floorM || near != nil) ? a + 1e-7 : a, air())
@@ -1527,13 +1572,14 @@ open class ROYSPACalculator: SPACalculator {
         func dip() -> Double {
             if let v = dipped { return v }
             // the medium itself, not a core's copy: what it works out is the same for every spot, and is kept there
-            let v = lowSea() < 0 ? -lowSea() * (kept ?? weakAtm ?? remake()).thresholdDip(lowFloor, ho, R) : 0
+            let known = !seaBound().isNaN, sea = known ? seaBound() : lowSea()
+            let v = sea < 0 ? -sea * (kept ?? weakAtm ?? remake()).thresholdDip(known ? deepFloor : lowFloor, ho, R) : 0
             dipped = v
             return v
         }
         return HorizonThresholds(azimuthDeg: azimuthDeg, core: core, lowerBound: lowerBound, apparent: appAt, threshold: thrAt,
                                  lowestSeen: lowestAt, clear: clearFrom,
-                                 floor: thrFloor, dip: dip)
+                                 floor: thrFloor, dip: dip, climb: climbDeg)
     }
 
     /// Math.max: NaN if either is NaN.
@@ -1633,10 +1679,10 @@ open class ROYSPACalculator: SPACalculator {
         /// limb no farther in azimuth than sd / cos(altitude) from its path. If in every minute the top of the disk is below every
         /// threshold along that stretch, the spot is not seen sooner. Each stretch's thresholds come from its lowest apparent elevation
         /// through single rays (thrFloor), at THRESHOLD_LEVEL_DEG steps below it: thresholds climb with the apparent elevation, but for
-        /// the dipDeg they can fall by in an inversion. Where that doesn't settle it, the points' own thresholds do. False whenever this
+        /// the dipDeg they can fall by below level in an inversion. Where that doesn't settle it, the points' own thresholds do. False whenever this
         /// cannot be shown.
         private func cannotBeat(_ core: Int?, _ sun: SolarCoordinates, _ last: Double) -> Bool {
-            let floor0 = th.thrFloor(-.infinity, on: core), dip = th.dipDeg(on: core)
+            let floor0 = th.thrFloor(-.infinity, on: core), dip = th.dipDeg(on: core), climb = th.climbDeg(on: core)
             if !floor0.isFinite { return false }
             let az = th.azimuthDeg, n = az.count, dir = event == .sunrise ? 1.0 : -1.0
             /// the lowest `of` the points from a to b (deg, a <= b) and the one beyond each end
@@ -1655,12 +1701,14 @@ open class ROYSPACalculator: SPACalculator {
             }
             var levels: [Int: Double] = [:]
             func floorAt(_ app: Double) -> Double {
-                if dip == .infinity { return -.infinity }
                 let q = Int((app / THRESHOLD_LEVEL_DEG).rounded(.down))
                 if let v = levels[q] { return v }
+                // from climb up the true altitude only climbs with the apparent one, whatever the inversion
+                let climbs = Double(q) * THRESHOLD_LEVEL_DEG >= climb
+                if !climbs && dip == .infinity { return -.infinity }
                 // below the sea horizon a ray meets the surface: there the sea horizon's threshold, the lowest
                 let v = th.thrFloor(Double(q) * THRESHOLD_LEVEL_DEG, on: core)
-                levels[q] = (v.isFinite ? v : floor0) - dip
+                levels[q] = !v.isFinite ? floor0 - dip : climbs ? v : v - dip
                 return levels[q]!
             }
             let lowest = floor0 - min(dip, COARSE_MARGIN_DEG)   // no threshold is below this
