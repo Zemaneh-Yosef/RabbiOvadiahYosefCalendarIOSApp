@@ -306,7 +306,7 @@ const geoOf = (/** @type {any} */ p, elevation = p.elevation) => new GeoLocation
 	run('point', point, jer, 'normals', ['2026-12-21'], { inversionCorrection: true }, { inversionRamp: false });
 	run('point', point, jer, 'standard', ['2026-03-20'], { limb: 'top' });
 	run('point', point, jer, 'standard', ['2026-03-20'], { limb: 'full' });
-	run('point', point, jer, 'standard', ['2026-03-20'], { limb: 'bottom', stepSeconds: 5, limbPoints: 12 });
+	run('point', point, jer, 'standard', ['2026-03-20'], { limb: 'bottom', stepSeconds: 5 });
 	run('point', point, jer, 'inversion', ['2026-01-15', '2026-06-21'], { inversionCorrection: true });
 	run('point', point, jer, 'cold', ['2026-01-15']);
 	run('point', point, jer, 'standard', ['2026-03-20'], {}, { terrainRays: false });

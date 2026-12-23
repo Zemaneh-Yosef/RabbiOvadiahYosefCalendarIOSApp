@@ -18,7 +18,7 @@ final class VisibleTests: XCTestCase {
     }()
 
     func options(_ o: J) -> VisibleOptions {
-        VisibleOptions(limbPoints: o["limbPoints"].dOpt.map { Int($0) }, stepSeconds: o["stepSeconds"].dOpt, maxGapDeg: o["maxGapDeg"].dOpt,
+        VisibleOptions(stepSeconds: o["stepSeconds"].dOpt, maxGapDeg: o["maxGapDeg"].dOpt,
                        inversionCorrection: o["inversionCorrection"].bOpt, limb: o["limb"].sOpt, observerHeightM: o["observerHeightM"].dOpt)
     }
 

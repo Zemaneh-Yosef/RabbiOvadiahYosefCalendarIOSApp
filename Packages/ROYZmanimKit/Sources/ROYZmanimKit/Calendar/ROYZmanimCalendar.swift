@@ -237,7 +237,7 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
     /// visible (or fallback) sunrise moved by the time the Sun takes to rise by its own diameter at sea level.
     open func getSunriseFullDisk() -> Date? {
         if synced == nil, let horizon = context.horizon {
-            let options = VisibleOptions(limbPoints: 24, stepSeconds: 10, inversionCorrection: false, limb: "full")
+            let options = VisibleOptions(stepSeconds: 10, inversionCorrection: false, limb: "full")
             let date = localDate, geo = visiblePlace, tracer = self.tracer
             let ms = context.visibleSunrise("full|\(visibleKey)") { tracer.getVisibleSunrise(date, geo, horizon, options) }
             if ms.isFinite { return Date(timeIntervalSince1970: ms.rounded() / 1000) }
