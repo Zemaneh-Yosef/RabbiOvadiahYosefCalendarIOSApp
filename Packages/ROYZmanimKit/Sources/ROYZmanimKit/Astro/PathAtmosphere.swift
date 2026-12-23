@@ -47,9 +47,22 @@ final class ColumnTable {
     let size = COL_N1 + COL_N2 + 2
     private var pages: [[Double]]
     let exact: (Double) -> (Double, Double)
+    /// A bit per step (from height i to i + 1) that holds a level of the profile, where the exact model is used: there the
+    /// temperature's slope jumps, and with it dN/dz, which the table would smear over 2 m (up to 24 s of sunrise in a strong
+    /// inversion, 0.7 s in recorded forecasts).
+    private var bends: [UInt64]
+    /// The middle of each layer between two levels no thicker than a step, which sampling by steps can miss.
+    private(set) var thin: [Double] = []
 
-    init(exact: @escaping (Double) -> (Double, Double)) {
+    init(levels: [Double], exact: @escaping (Double) -> (Double, Double)) {
         self.exact = exact
+        bends = [UInt64](repeating: 0, count: (size + 63) / 64)
+        for (j, z) in levels.enumerated() {
+            let x = z < COL_Z1 ? z / COL_D1 : Double(COL_N1) + (z - COL_Z1) / COL_D2
+            // (a level at one of the table's own heights: the steps on both sides, since that height can have only one of its slopes)
+            for i in [ceil(x) - 1, floor(x)] where i >= 0 && i < Double(size) { bends[Int(i) >> 6] |= 1 << UInt64(Int(i) & 63) }
+            if j > 0 && z - levels[j - 1] <= (z < COL_Z1 ? COL_D1 : COL_D2) { thin.append((levels[j - 1] + z) / 2) }
+        }
         pages = [[Double]](repeating: [], count: (size + COL_PAGE - 1) / COL_PAGE)
     }
 
@@ -73,13 +86,15 @@ final class ColumnTable {
     /// dN/dz at a filled height.
     @inline(__always) func dn(_ i: Int) -> Double { pages[i >> COL_PAGE_BITS][((i & (COL_PAGE - 1)) << 1) + 1] }
 
+    @inline(__always) func bendsIn(_ i: Int) -> Bool { bends[i >> 6] >> UInt64(i & 63) & 1 != 0 }
+
     /// N and dN/dz at z (columnInto).
     @inline(__always) func at(_ z: Double) -> (Double, Double) {
         if z < COL_ZEXACT { return exact(z) }
         let x = z < COL_Z1 ? z / COL_D1 : Double(COL_N1) + (z - COL_Z1) / COL_D2
         let fi = floor(x)
         let i = Int(fi)
-        if i >= COL_N1 + COL_N2 + 1 { return exact(z) }
+        if i >= COL_N1 + COL_N2 + 1 || bendsIn(i) { return exact(z) }
         if !has(i) { fill(i) }
         if !has(i + 1) { fill(i + 1) }
         let f = x - fi
@@ -136,7 +151,7 @@ func buildColumn(_ prof: PathProfile, _ surfaceLayer: Bool, _ humidity: Bool, _ 
         let N = REFR_K * (P - VAPOUR_BETA * e) / T
         return (N, REFR_K * (P * dlp - VAPOUR_BETA * e * dle) / T - N * dT / T)
     }
-    return ColumnTable(exact: exact)
+    return ColumnTable(levels: zs, exact: exact)
 }
 
 /// createPathAtmosphere: the medium for weather-model columns along the path.
@@ -144,6 +159,8 @@ public final class PathMedium: Medium {
     public let key: String
     private let ds: [Double]
     private let tabs: [ColumnTable]
+    /// heights in the layers that sampling by steps can miss (ColumnTable.thin), ascending
+    private let thin: [Double]
     private let water: [Bool]
     private let anyWater: Bool
     private let warmWater: Bool
@@ -174,6 +191,7 @@ public final class PathMedium: Medium {
         }.map { $0.element }
         ds = sorted.map { $0.distanceKm * 1000 }
         tabs = sorted.map { buildColumn($0, surfaceLayer, humidity, latitudeDeg) }
+        thin = Set(tabs.flatMap { $0.thin }).sorted()
         let moist = humidity && sorted.contains { $0.levels.contains { (($0.td)?.isFinite ?? false) || (($0.rh)?.isFinite ?? false) } }
         water = sorted.map { surfaceLayer && $0.water == true }
         anyWater = water.contains(true)
@@ -217,8 +235,12 @@ public final class PathMedium: Medium {
             i -= 1
         }
         let lowest = i + 1
-        let z = lowest > COL_N1 + COL_N2 + 1 ? Double.infinity
+        var z = lowest > COL_N1 + COL_N2 + 1 ? Double.infinity
             : max(COL_ZEXACT, lowest <= COL_N1 ? Double(lowest) * COL_D1 : COL_Z1 + Double(lowest - COL_N1) * COL_D2)
+        for h in t.thin {
+            let v = t.exact(h)
+            if h > z && !(1 + v.0 + rMax * v.1 >= 0) { z = h + COL_D2 }       // (past that layer, thinner than a step)
+        }
         climbSafeFrom[R] = z
         return z
     }
@@ -301,6 +323,10 @@ public final class PathMedium: Medium {
                 best = max(best, -v.1 / (1 + v.0))
                 z += 2
             }
+            for h in thin where h >= max(0, zLo) && h <= zHi {
+                let v = t.at(h)
+                best = max(best, -v.1 / (1 + v.0))
+            }
         }
         return best
     }
@@ -309,22 +335,29 @@ public final class PathMedium: Medium {
         lock.lock(); defer { lock.unlock() }
         // between two columns the field is their linear mix, so the extremes are at the columns
         var vertical = Double.infinity, along = 0.0
-        var z = zLo
-        while true {
-            let at = min(z, zHi)
+        func look(_ at: Double) {
             for j in tabs.indices {
                 let v = tabs[j].at(at)
                 vertical = min(vertical, -v.1 / (1 + v.0))
                 if j + 1 < tabs.count { along = max(along, abs(tabs[j + 1].at(at).0 - v.0) / (ds[j + 1] - ds[j])) }
             }
+        }
+        for h in thin where h > zLo && h < zHi { look(h) }
+        var z = zLo
+        while true {
+            let at = min(z, zHi)
+            look(at)
             if at >= zHi { break }
             z += COL_D1
         }
         return vertical - along * steepest
     }
 
-    /// thresholdDip's K by radius: each column's, every COL_D1 from LOWEST_LAND_M to COL_Z1
+    /// thresholdDip's K by radius: each column's, at bendingHeights
     private var bendings: [Double: [[Double]]] = [:]
+    /// every COL_D1 from LOWEST_LAND_M to COL_Z1, and the thin layers'
+    private lazy var bendingHeights: [Double] = (thin.filter { $0 > LOWEST_LAND_M && $0 < COL_Z1 }
+        + (0...Int((COL_Z1 - LOWEST_LAND_M) / COL_D1)).map { LOWEST_LAND_M + Double($0) * COL_D1 }).sorted()
 
     /// A ray aimed down turns back up at its lowest point, and just under a layer that bends light more than the air beneath it the
     /// refraction grows faster than the ray is raised. From Bouguer's invariant c = n r cos(a), with m = n r, k = curvature x R and
@@ -337,14 +370,19 @@ public final class PathMedium: Medium {
         lock.lock(); defer { lock.unlock() }
         let rows: [[Double]]
         if let v = bendings[R] { rows = v } else {
-            rows = tabs.map { t in (0...Int((COL_Z1 - LOWEST_LAND_M) / COL_D1)).map { i in
-                let v = t.at(LOWEST_LAND_M + Double(i) * COL_D1), k = -v.1 / (1 + v.0) * R
+            rows = tabs.map { t in bendingHeights.map { h in
+                let v = t.at(h), k = -v.1 / (1 + v.0) * R
                 return k < 1 ? k / (1 - k) : .infinity
             } }
             bendings[R] = rows
         }
         let size = rows[0].count
-        func at(_ z: Double) -> Int { Int(min(max(((z - LOWEST_LAND_M) / COL_D1).rounded(.down), 0), Double(size - 1))) }
+        /// the last of them at or below z
+        func at(_ z: Double) -> Int {
+            var lo = 0, hi = size
+            while hi - lo > 1 { let m = (lo + hi) >> 1; if bendingHeights[m] <= z { lo = m } else { hi = m } }
+            return lo
+        }
         let from = at(zLo), eye = at(ho)
         var most = 0.0
         for K in rows {
