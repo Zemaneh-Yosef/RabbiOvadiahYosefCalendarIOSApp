@@ -835,6 +835,7 @@ struct ZmanimView: View {
     /// How long to wait before asking for the device location again after it failed.
     static let locationRetryDelay: TimeInterval = 30
     private static var locationRetryPending = false
+    private static var updateChecked = false
     private static var lastLocationName: String?
 
     func getUserLocation() {
@@ -2912,9 +2913,13 @@ struct ZmanimView: View {
             defaults.removeRetiredElevationKeys() // the old elevation and terrain switches are reset (Android 66a82ca); after massUpdateCheck
             GlobalStruct.useElevation = defaults.bool(forKey: "useElevation")
             useElevation = GlobalStruct.useElevation
-            CheckUpdate.shared.showUpdate(withConfirmation: true, isForSwiftUI: true) { needsUpdate, appURL in
-                appStoreURL = appURL
-                showAppUpdateAlert = needsUpdate
+            if !Self.updateChecked {// once each time the app runs, not every time this tab is opened
+                Self.updateChecked = true
+                CheckUpdate.shared.showUpdate(withConfirmation: true, isForSwiftUI: true) { needsUpdate, appURL in
+                    if appURL == nil { Self.updateChecked = false }// no answer (offline): check again next time
+                    appStoreURL = appURL
+                    showAppUpdateAlert = needsUpdate
+                }
             }
             syncOldDefaults()
             userChosenDate = GlobalStruct.userChosenDate
