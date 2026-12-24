@@ -180,6 +180,43 @@ public extension JewishCalendar {
         return arr
     }
     
+    /// The day's Daf Yomi, Yerushalmi, Mishna and Halacha, as the limudim page and the widget show them.
+    internal func dailyLimudim() -> [ZmanListEntry] {
+        var limudim: [ZmanListEntry] = []
+        let hebrewDateFormatter = HebrewDateFormatter()
+        hebrewDateFormatter.hebrewFormat = true
+        hebrewDateFormatter.useGershGershayim = false
+        let dafYomi = getDafYomiBavli()
+        if dafYomi != nil {
+            limudim.append(ZmanListEntry(title:"Daf Yomi: ".localized() + hebrewDateFormatter.formatDafYomiBavli(daf: dafYomi!)))
+        }
+        let yerushalmiYomi = YerushalmiYomiCalculator.getDafYomiYerushalmi(jewishCalendar: self)
+        if yerushalmiYomi != nil {
+            limudim.append(ZmanListEntry(title:"Yerushalmi Vilna Yomi: ".localized() + hebrewDateFormatter.formatDafYomiYerushalmi(daf: yerushalmiYomi)))
+        } else {
+            limudim.append(ZmanListEntry(title:"No Yerushalmi Vilna Yomi".localized()))
+        }
+        let mishnaYomi = MishnaYomi().getMishnaYomi(jewishCalendar: self, useHebrewText: true)
+        if mishnaYomi != nil {
+            limudim.append(ZmanListEntry(title: "Mishna Yomi: ".localized() + (mishnaYomi ?? "")))
+        }
+        let halachaSegments = HalachaYomi.getDailyLearning(date: workingDate)
+        if halachaSegments != nil {
+            var halacha = halachaSegments![0].bookName.appending(" ")
+            for segment in halachaSegments! {
+                halacha = halacha.appending(hebrewDateFormatter.formatHebrewNumber(number: segment.siman)
+                    .appending(" ")
+                    .appending(segment.seifim)
+                    .appending(", "))
+            }
+            let endIndex = halacha.index(before: halacha.endIndex)
+            let endIndex2 = halacha.index(before: endIndex)
+            // remove last two characters
+            limudim.append(ZmanListEntry(title: "Halacha Yomi: ".localized() + String(halacha[..<endIndex2])))
+        }
+        return limudim
+    }
+
     func yomTovAsString() -> String {
         let hebrewDateFormatter = HebrewDateFormatter()
         hebrewDateFormatter.transliteratedHolidays = ["Erev Pesach", "Pesach", "Chol Hamoed Pesach", "Pesach Sheni", "Erev Shavuot", "Shavuot", "Fast of the Seventeenth of Tammuz", "Tishah B'Av", "Tu B'Av", "Erev Rosh Hashana", "Rosh Hashana", "Fast of Gedalyah", "Erev Yom Kippur", "Yom Kippur", "Erev Succot", "Succot", "Chol Hamoed Succot", "Hoshana Rabbah", "Shemini Atzeret", "Shemini Atzeret & Simchat Torah", "Erev Chanukah", "Chanukah", "Fast of Asarah B'Tevet", "Tu B'Shevat", "Fast of Esther", "Purim", "Shushan Purim", "Purim Katan", "Rosh Chodesh", "Yom HaShoah", "Yom Hazikaron", "Yom Ha'atzmaut", "Yom Yerushalayim", "Lag La'Omer", "Shushan Purim Katan", "Isru Chag"]
@@ -738,13 +775,16 @@ public extension Date {
         if secondTreatment == .alwaysDisplay || showSeconds {
             return dateFormatterYesSeconds.string(from: self)
         } else {
-            guard let seconds = Calendar.current.dateComponents([.second], from: self).second else { return "XX:XX" }
-            if (seconds > 40) || seconds > 20 && secondTreatment == .roundLater {
-                return dateFormatterNoSeconds.string(from: self.addingTimeInterval(60))
-            } else {
-                return dateFormatterNoSeconds.string(from: self)
-            }
+            return dateFormatterNoSeconds.string(from: shownMinute(secondTreatment: secondTreatment))
         }
+    }
+
+    /// The whole minute this time is shown as when its seconds aren't.
+    func shownMinute(secondTreatment: SecondTreatment) -> Date {
+        let seconds = Calendar.current.component(.second, from: self)
+        let roundsUp = seconds > 40 || seconds > 20 && secondTreatment == .roundLater
+        let time = roundsUp ? addingTimeInterval(60) : self
+        return Calendar.current.dateInterval(of: .minute, for: time)?.start ?? time
     }
 }
 

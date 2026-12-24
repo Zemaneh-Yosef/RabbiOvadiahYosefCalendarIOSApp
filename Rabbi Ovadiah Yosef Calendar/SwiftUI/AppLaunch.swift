@@ -19,12 +19,7 @@ import CoreLocation
 import KosherSwift
 import ROYZmanimKit
 
-/// A page that can be opened from outside the app's own screens (Siri, see SiriPage).
-enum AppPage: Equatable {
-    case limudim, zmanim, netz, molad, jerusalemDirection, horizon, location, elevation, settings
-    /// The siddur's list, or one of its prayers, by the name `GlobalStruct.chosenPrayer` has for it.
-    case siddur(prayer: String?)
-
+extension AppPage {
     var tab: Int {
         switch self {
         case .limudim: return TabRouter.limudim

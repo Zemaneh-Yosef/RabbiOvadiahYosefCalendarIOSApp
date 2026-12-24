@@ -10,6 +10,7 @@ import KosherSwift
 import BackgroundTasks
 import CoreLocation
 import ROYZmanimKit
+import WidgetKit
 
 class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterDelegate {
 
@@ -18,6 +19,14 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
         ROYZmanimContext.defersMainThreadTraces = true
         // Override point for customization after application launch.
         UNUserNotificationCenter.current().delegate = self
+        if #available(iOS 26.0, *) {
+            ZmanAlarms.register()
+        }
+        AppPage.open = { TabRouter.shared.open($0) }
+        if #available(iOS 17.0, *) {
+            SiddurSearch.updateIfNeeded()
+        }
+        NotificationManager.onFinish = { YearCalendar.updateIfNeeded() } // they are set again whenever the settings or the place change
         UIApplication.shared.applicationIconBadgeNumber = 0
         BGTaskScheduler.shared.register(forTaskWithIdentifier: AppDelegate.refreshTaskIdentifier, using: nil) { task in
             guard let refreshTask = task as? BGAppRefreshTask else {
@@ -92,6 +101,16 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
             // The app may only be running in the background for this button, so wait until the reminders are rescheduled.
             await withCheckedContinuation { continuation in
                 NotificationManager.instance.initializeLocationObjectsAndSetNotifications(completion: { continuation.resume() }, deviceLocation: .saved)
+            }
+            return
+        }
+        if response.actionIdentifier == OmerCount.countedAction || response.actionIdentifier == OmerCount.laterAction {
+            guard let key = response.notification.request.content.userInfo[OmerCount.nightKey] as? String, let night = OmerCount.Night(key: key) else { return }
+            if response.actionIdentifier == OmerCount.countedAction {
+                OmerCount.markCounted(night)
+                WidgetCenter.shared.reloadTimelines(ofKind: "omer")
+            } else if response.notification.date.timeIntervalSinceNow > -20 * 60 * 60 { // on an old reminder, that night has passed
+                await OmerCount.remindLater(of: night)
             }
             return
         }
