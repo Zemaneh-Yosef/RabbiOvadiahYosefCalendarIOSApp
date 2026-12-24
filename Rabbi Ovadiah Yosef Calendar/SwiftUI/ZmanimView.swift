@@ -1632,7 +1632,7 @@ struct ZmanimView: View {
                 let data = try Data(contentsOf: URL(fileURLWithPath: path))
                 let jsonArray = try JSON(data: data).arrayValue.map { $0.stringValue }
 
-                if let makamStr = makamText(makam, names: jsonArray) {
+                if let makamStr = Self.makamText(makam, names: jsonArray) {
                     announcements.append(makamStr)
                 }
             } catch {
@@ -1745,6 +1745,29 @@ struct ZmanimView: View {
             .appending("Elevation".localized()).appending(": \(elevation) ").appending("meters".localized()).appending("\n")
             .appending("Time Zone".localized()).appending(": \(timezone.corrected().identifier)\n")
             .appending("Version: \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0")")
+    }
+
+    /// Opens a page Siri was asked for, in place of the one that is open.
+    private func open(_ page: AppPage) {
+        TabRouter.shared.requestedPage = nil
+        guard !shabbatMode else { return }
+        zmanInfoRequest = nil
+        showShareSheet = false
+        switch page {
+        case .netz: nextView = .netz
+        case .molad: nextView = .molad
+        case .jerusalemDirection: nextView = .jerDirection
+        case .horizon: nextView = .horizon
+        case .elevation: nextView = .setupElevation
+        case .settings: nextView = .settings
+        case .location:
+            GetUserLocationView.loneView = true
+            nextView = .searchForPlace
+        case .zmanim, .limudim, .siddur:
+            showNextView = false
+            return
+        }
+        showNextView = true
     }
 
     private func changeLocation() {
@@ -1892,7 +1915,7 @@ struct ZmanimView: View {
     }
     
     /// The makam line from the first source that has one, in the Android app's order.
-    func makamText(_ makam: [String: [Makam]], names: [String]) -> String? {
+    static func makamText(_ makam: [String: [Makam]], names: [String]) -> String? {
         for source in ["GABRIEL A SHREM 1964 SUHV", "ADES: 24793", "Eliahou Yaaqob DWECK-KESAR"] {
             guard let makamList = makam[source], !makamList.isEmpty else { continue }
             var makamStr = (Locale.isHebrewLocale() ? "מקאם: " : "Makam: ")
@@ -1914,7 +1937,11 @@ struct ZmanimView: View {
         while local.getDayOfWeek() != 7 {// forward jewish calendar to saturday
             local.forward()
         }
-        let makam = MakamJCal.getMakamData(jCal: local)
+        return Self.makamText(on: local)
+    }
+
+    static func makamText(on shabbat: JewishCalendar) -> String {
+        let makam = MakamJCal.getMakamData(jCal: shabbat)
         if let path = Bundle.main.path(forResource: Locale.isHebrewLocale() ? "Makam_he" : "Makam", ofType: "json") {
             do {
                 let data = try Data(contentsOf: URL(fileURLWithPath: path))
@@ -2834,6 +2861,10 @@ struct ZmanimView: View {
             }
         }
         .onAppear { startShowcaseIfNeeded() }
+        .onReceive(TabRouter.shared.$requestedPage) { page in
+            guard let page, page.tab == TabRouter.zmanim else { return }
+            DispatchQueue.main.async { open(page) }
+        }
         .onChange(of: isWaitingForPlace) { isWaiting in
             if !isWaiting { TabRouter.shared.zmanimAreShown() }
         }
