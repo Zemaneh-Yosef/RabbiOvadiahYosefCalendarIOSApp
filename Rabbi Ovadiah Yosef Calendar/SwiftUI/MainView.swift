@@ -96,7 +96,7 @@ struct ContentView: View {
     var body: some View {
         content
             .onAppear {
-                if router.selectedTab == TabRouter.siddur { AppLaunch.openedOnSiddur() }
+                if router.selectedTab != TabRouter.zmanim { AppLaunch.openedOnAnotherTab() }
             }
             .overlay {
                 if showsSplash && !router.openedByShortcut {
@@ -111,7 +111,7 @@ struct ContentView: View {
             // a wide iPad: the day's summary beside every tab (the Android app's wide-screen sidebar)
             // it slides away while a full-screen view (the siddur, the netz countdown, settings, ...) is open
             HStack(spacing: 0) {
-                // opened on the siddur: the summary is empty until the zemanim tab has been opened
+                // opened on another tab: the summary is empty until the zemanim tab has been opened
                 if !summary.isCovered(tab: router.selectedTab) && (router.selectedTab == TabRouter.zmanim || !summary.weekday.isEmpty) {
                     DailySummaryView(showZmanim: { router.selectedTab = TabRouter.zmanim })
                         .frame(width: 320)

@@ -55,6 +55,14 @@
 			<key>UIApplicationShortcutItemIconSymbolName</key>
 			<string>book</string>
 		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>limudim</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Limudim/Hillulot</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>text.justify</string>
+		</dict>
 	</array>
 	<key>UIBackgroundModes</key>
 	<array>

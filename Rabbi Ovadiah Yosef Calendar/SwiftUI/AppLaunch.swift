@@ -7,10 +7,10 @@
 //     Home Screen shortcut, if one was used.
 //  2. The first frame: SplashView continues the launch screen while the app is built under it. The zemanim tab is a shimmer
 //     (ZmanimPlaceholder) at first, because building the real list takes far longer; it is seen if the splash is skipped early.
-//     The shortcut has no splash: it is the quick way in.
+//     The shortcuts have no splash: they are the quick way in.
 //  3. ZmanimView replaces it. It asks for the phone's location and the weather, and updates its rows in place as they arrive.
 //     As soon as it has a place, and with it today's date and times, the splash is cut short.
-//  If the app opened on the siddur, ZmanimView doesn't exist until its tab is opened: `openedOnSiddur` does the part of 3
+//  If the app opened on another tab, ZmanimView doesn't exist until its own is opened: `openedOnAnotherTab` does the part of 3
 //  that can't wait.
 //
 
@@ -23,8 +23,8 @@ import ROYZmanimKit
 final class TabRouter: ObservableObject {
     static let shared = TabRouter()
     static let limudim = 1, zmanim = 2, siddur = 3
-    /// The type of the shortcut in Info.plist (UIApplicationShortcutItems).
-    static let siddurShortcut = "siddur"
+    /// The tab of each shortcut in Info.plist (UIApplicationShortcutItems), by its type.
+    private static let shortcuts = ["siddur": siddur, "limudim": limudim]
 
     @Published var selectedTab = TabRouter.zmanim
     /// A shortcut was used: the splash is not shown.
@@ -40,9 +40,9 @@ final class TabRouter: ObservableObject {
 
     /// Opens the tab of a Home Screen shortcut. False if it is not one of ours.
     func open(_ shortcut: UIApplicationShortcutItem) -> Bool {
-        guard shortcut.type == Self.siddurShortcut else { return false }
+        guard let tab = Self.shortcuts[shortcut.type] else { return false }
         openedByShortcut = true
-        selectedTab = Self.siddur
+        selectedTab = tab
         return true
     }
 }
@@ -59,7 +59,7 @@ enum AppLaunch {
 
     /// Asks the phone where it is now (unless the user chose a place) and sets today's notifications if they are not set.
     /// Location permission is not asked for here: that belongs to the zemanim tab.
-    static func openedOnSiddur() {
+    static func openedOnAnotherTab() {
         let defaults = UserDefaults.getMyUserDefaults()
         guard defaults.bool(forKey: "isSetup") else { return }
         NotificationManager.instance.setNotificationsIfNotDoneToday()
