@@ -173,6 +173,9 @@ public final class Atmosphere {
         key = moist ? baseKey + String(format: "|e%.4f@%.1f", vapourMb, heightM) : baseKey
     }
 
+    /// The heights (m) where its temperature's slope changes.
+    var kinks: [Double] { layers.map { GEOPOTENTIAL_R * $0.z / (GEOPOTENTIAL_R - $0.z) } }
+
     /// T, ln P (dry hydrostatics), dT/dz, d(ln P)/dz at geopotential height z.
     @inline(__always) func stateZ(_ z: Double) -> (T: Double, lnP: Double, dT: Double, dlnP: Double) {
         if z <= ztp {

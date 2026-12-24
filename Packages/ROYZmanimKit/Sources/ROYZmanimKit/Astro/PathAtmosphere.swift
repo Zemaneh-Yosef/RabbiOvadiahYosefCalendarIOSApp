@@ -1,6 +1,6 @@
 // PathAtmosphere.swift — air that varies along the path (website header item 8): weather-model columns at several
-// distances along the Sun's azimuth, traced with RK4 in the vertical plane (createPathAtmosphere and its column
-// model buildColumn / columnInto of royzmanim-spa-corrections.js), with the optional sea surface layer.
+// distances along the Sun's azimuth, traced in the vertical plane with steps fitted to the air (createPathAtmosphere,
+// rayTracer and the column model buildColumn / columnInto of royzmanim-spa-corrections.js), with the optional sea surface layer.
 
 import Foundation
 
@@ -40,15 +40,15 @@ func vapourColumn(_ pts: [(z: Double, T: Double)], _ levels: [ProfileLevel]) -> 
     }
 }
 
-/// One column's lazily filled table of N and dN/dz (2 m steps to 3 km, 20 m above), plus its exact model. The rays touch
-/// about a tenth of its ~4,500 heights, so its memory is taken a page of COL_PAGE heights at a time as they reach them (the
-/// website's ColumnTable since 1 December 2026): a whole table was ~70 KB per column, 9 columns per sunrise or sunset, mostly
-/// never written. Height i is at pages[i >> COL_PAGE_BITS][2k] (N) and [2k + 1] (dN/dz), k = i % COL_PAGE; an empty page
+/// One column's lazily filled table of N and dN/dz (2 m steps to 3 km, 20 m above), plus its exact model: for what looks through
+/// all heights at once (the bounds on how rays bend: minCurvature, fallBelow and the like). The rays themselves use the exact air
+/// (RayTracer). Its memory is taken a page of COL_PAGE heights at a time as they are asked for. Height i is at pages[i >> COL_PAGE_BITS][2k] (N) and [2k + 1] (dN/dz), k = i % COL_PAGE; an empty page
 /// has no height filled yet, and a page's heights are NaN until written.
 final class ColumnTable {
     let size = COL_N1 + COL_N2 + 2
     private var pages: [[Double]]
     let exact: (Double) -> (Double, Double)
+    let pieces: ColumnPieces
     /// A bit per step (from height i to i + 1) that holds a level of the profile, where the exact model is used: there the
     /// temperature's slope jumps, and with it dN/dz, which the table would smear over 2 m (up to 24 s of sunrise in a strong
     /// inversion, 0.7 s in recorded forecasts).
@@ -56,8 +56,10 @@ final class ColumnTable {
     /// The middle of each layer between two levels no thicker than a step, which sampling by steps can miss.
     private(set) var thin: [Double] = []
 
-    init(levels: [Double], exact: @escaping (Double) -> (Double, Double)) {
+    init(pieces: ColumnPieces, exact: @escaping (Double) -> (Double, Double)) {
         self.exact = exact
+        self.pieces = pieces
+        let levels = pieces.z
         bends = [UInt64](repeating: 0, count: (size + 63) / 64)
         for (j, z) in levels.enumerated() {
             let x = z < COL_Z1 ? z / COL_D1 : Double(COL_N1) + (z - COL_Z1) / COL_D2
@@ -103,31 +105,37 @@ final class ColumnTable {
         let n0 = n(i), d0 = dn(i)
         return (n0 + (n(i + 1) - n0) * f, d0 + (dn(i + 1) - d0) * f)
     }
+}
 
-    /// `at` of two columns at the same height: the place in the table is worked out once.
-    @inline(__always) static func both(_ t: ColumnTable, _ u: ColumnTable, _ z: Double) -> ((Double, Double), (Double, Double)) {
-        if z >= COL_ZEXACT {
-            let x = z < COL_Z1 ? z / COL_D1 : Double(COL_N1) + (z - COL_Z1) / COL_D2
-            let fi = floor(x), i = Int(fi)
-            if i < COL_N1 + COL_N2 + 1 && !t.bendsIn(i) && !u.bendsIn(i) {
-                let f = x - fi
-                return (t.between(i, f), u.between(i, f))
-            }
-        }
-        return (t.at(z), u.at(z))
+/// A column between its levels: heights z, temperature T and ln P (lp) there, and their slopes in the piece above each (dT, dlp), with
+/// ln e (le, dle; else empty) where the air is moist; the air below the lowest level and above the highest.
+final class ColumnPieces {
+    let z: [Double], T: [Double], lp: [Double], dT: [Double], dlp: [Double], le: [Double], dle: [Double]
+    let below: Atmosphere, above: Atmosphere
+    private let moist: Bool
+
+    init(z: [Double], T: [Double], lp: [Double], le: [Double]?, below: Atmosphere, above: Atmosphere) {
+        func slope(_ v: [Double]) -> [Double] { v.indices.dropLast().map { (v[$0 + 1] - v[$0]) / (z[$0 + 1] - z[$0]) } }
+        self.z = z; self.T = T; self.lp = lp
+        dT = slope(T); dlp = slope(lp)
+        // moist: ln e linear in height between levels
+        self.le = le ?? []; dle = slope(le ?? [])
+        moist = le != nil
+        self.below = below; self.above = above
     }
 
-    @inline(__always) private func between(_ i: Int, _ f: Double) -> (Double, Double) {
-        let p = i >> COL_PAGE_BITS, k = (i & (COL_PAGE - 1)) << 1
-        if k + 2 < 2 * COL_PAGE && !pages[p].isEmpty {
-            // both heights on one page
-            let v = pages[p].withUnsafeBufferPointer { a in (a[k], a[k + 1], a[k + 2], a[k + 3]) }
-            if !v.0.isNaN && !v.2.isNaN { return (v.0 + (v.2 - v.0) * f, v.1 + (v.3 - v.1) * f) }
+    /// N and dN/dz at height h by the k-th piece's formula (-1: below the lowest level; the last: above the highest). A height
+    /// outside the piece gets what the formula gives there: the ray tracer's trial steps reach past a border.
+    @inline(__always) func at(_ k: Int, _ height: Double) -> (Double, Double) {
+        if k < 0 { return below.both(height) }
+        if k >= dT.count { return above.both(height) }
+        let h = height - z[k], sT = dT[k], sP = dlp[k], t = T[k] + sT * h, P = exp(lp[k] + sP * h)
+        if !moist {
+            let N = REFR_K * P / t
+            return (N, N * (sP - sT / t))
         }
-        if !has(i) { fill(i) }
-        if !has(i + 1) { fill(i + 1) }
-        let n0 = n(i), d0 = dn(i)
-        return (n0 + (n(i + 1) - n0) * f, d0 + (dn(i + 1) - d0) * f)
+        let sE = dle[k], e = exp(le[k] + sE * h), N = REFR_K * (P - VAPOUR_BETA * e) / t
+        return (N, REFR_K * (P * sP - VAPOUR_BETA * e * sE) / t - N * sT / t)
     }
 }
 
@@ -161,33 +169,222 @@ func buildColumn(_ prof: PathProfile, _ surfaceLayer: Bool, _ humidity: Bool, _ 
     let bottom = pts[0]
     let below = Atmosphere(temperatureC: bottom.T - 273.15, pressureMb: exp(bottom.lp), heightM: bottom.z, vapourMb: eOf(bottom), latitudeDeg: latitudeDeg)
     let zs = pts.map { $0.z }
-    let moist = vap != nil
-    /// the layer the last height was in (the next is mostly in the same); used under the medium's lock, as the table
+    let pieces = ColumnPieces(z: zs, T: pts.map { $0.T }, lp: pts.map { $0.lp }, le: vap != nil ? pts.map { $0.le! } : nil, below: below, above: above)
+    /// the piece the last height was in (the next is mostly in the same); used under the medium's lock, as the table
     var layer = 0
     let exact: (Double) -> (Double, Double) = { z in
-        if z >= top.z { return above.both(z) }
-        if z <= bottom.z { return below.both(z) }
-        var lo = layer, hi = lo + 1
-        if !(zs[lo] <= z && z < zs[hi]) {
-            lo = 0; hi = zs.count - 1
+        if z >= top.z { layer = zs.count - 1 } else if z <= bottom.z { layer = -1 } else if !(layer >= 0 && layer < zs.count - 1 && zs[layer] <= z && z < zs[layer + 1]) {
+            var lo = 0, hi = zs.count - 1
             while hi - lo > 1 { let m = (lo + hi) >> 1; if zs[m] <= z { lo = m } else { hi = m } }
             layer = lo
         }
-        let a = pts[lo], b = pts[hi], dz = b.z - a.z, f = (z - a.z) / dz
-        let dT = (b.T - a.T) / dz, dlp = (b.lp - a.lp) / dz
-        let T = a.T + dT * f * dz, P = exp(a.lp + dlp * f * dz)
-        if !moist {
-            let N = REFR_K * P / T
-            return (N, N * (dlp - dT / T))
-        }
-        let dle = (b.le! - a.le!) / dz
-        let e = exp(a.le! + dle * f * dz)
-        let N = REFR_K * (P - VAPOUR_BETA * e) / T
-        return (N, REFR_K * (P * dlp - VAPOUR_BETA * e * dle) / T - N * dT / T)
+        return pieces.at(layer, z)
     }
-    return ColumnTable(levels: zs, exact: exact)
+    return ColumnTable(pieces: pieces, exact: exact)
 }
 
+/// The most a step of a ray may be off by itself (radians): of the ray's direction, and of its height as an angle seen from the eye. The
+/// Sun climbs at most 15" a second, so 0.01 s of sunrise is 0.15" or 7e-7 rad; a step's error grows along the ray that follows, most in
+/// a strong inversion where it skims along a layer (there 1e-10 left 0.3 s, 1e-11 0.03 s). Of 645 times in strong inversions and other
+/// hard air, 1e-12 gave each the same as 1e-13 (measured on the website).
+let RAY_TOLERANCE = 1e-12
+/// How far (m) a ray held in a duct is followed: about 40 % of the way round the Earth (a choice)
+let RAY_REACH_M = 1.6e7
+
+// Dormand and Prince's 5(4) pair: the stages' weights (A71...A76 the 5th-order step), and that step less the 4th-order one (E). The
+// signs are in the formulas.
+private let A31 = 3.0 / 40, A32 = 9.0 / 40
+private let A41 = 44.0 / 45, A42 = 56.0 / 15, A43 = 32.0 / 9
+private let A51 = 19372.0 / 6561, A52 = 25360.0 / 2187, A53 = 64448.0 / 6561, A54 = 212.0 / 729
+private let A61 = 9017.0 / 3168, A62 = 355.0 / 33, A63 = 46732.0 / 5247, A64 = 49.0 / 176, A65 = 5103.0 / 18656
+private let A71 = 35.0 / 384, A73 = 500.0 / 1113, A74 = 125.0 / 192, A75 = 2187.0 / 6784, A76 = 11.0 / 84
+private let E1 = 71.0 / 57600, E3 = 71.0 / 16695, E4 = 71.0 / 1920, E5 = 17253.0 / 339200, E6 = 22.0 / 525, E7 = 1.0 / 40
+private let D1 = 12715105075.0 / 11282082432, D3 = 87487479700.0 / 32700410799, D4 = 10690763975.0 / 1880347072
+private let D5 = 701980252875.0 / 199316789632, D6 = 1453857185.0 / 822651844, D7 = 69997945.0 / 29380423
+
+/// Traces rays through columns of air at distances ds (m, ascending) in the vertical plane: height z and elevation b against the
+/// ground angle th,
+///     dz/dth = r tan b,   db/dth = 1 + (r dN/dz - R dN/dd tan b) / (1 + N),   r = R + z,
+/// by Dormand and Prince's 5(4) Runge-Kutta pair (J. Comput. Appl. Math. 6, 1980), whose error estimate sets each step's length
+/// (Hairer, Norsett and Wanner, Solving Ordinary Differential Equations I, II.4-II.6: the 0.9, 0.2 and 5 below are theirs).
+/// The temperature's slope, and with it the ray's curvature, jumps at every level of the forecast. Steps end on those borders, as van
+/// der Werf does (Applied Optics 42, 354, 2003, section 5), and each is worked out with one piece's formulas throughout.
+/// marks: distances (m, ascending) steps end at as well. One ray at a time: used under its medium's lock.
+final class RayTracer {
+    /// The air between two columns, a and b (one: a alone): the borders of their pieces in height, merged, and which piece of each lies
+    /// below border i (the last: above them all). from, width: where b's share starts and is whole (m); end: where the cell ends.
+    private final class Cell {
+        let a: ColumnPieces, b: ColumnPieces, one: Bool, zs: [Double], ia: [Int], ib: [Int], from: Double, width: Double, end: Double
+        init(_ a: ColumnPieces, _ b: ColumnPieces, one: Bool, from: Double, width: Double, end: Double) {
+            func borders(_ c: ColumnPieces) -> [Double] { c.z + c.above.kinks.filter { $0 > c.z[c.z.count - 1] && $0 < PATH_TOP_M } }
+            let zs = Set(borders(a) + borders(b) + [PATH_TOP_M]).sorted()
+            func pieces(_ c: ColumnPieces) -> [Int] {
+                ([-Double.infinity] + zs).map { z in
+                    var k = -1
+                    while k + 1 < c.z.count && c.z[k + 1] <= z { k += 1 }
+                    return k
+                }
+            }
+            self.a = a; self.b = b; self.one = one; self.zs = zs; ia = pieces(a); ib = pieces(b)
+            self.from = from; self.width = width; self.end = end
+        }
+    }
+
+    private typealias Slopes = (z: Double, b: Double)
+    /// a step as a polynomial in its fraction
+    private typealias Polynomial = (Double, Double, Double, Double, Double)
+
+    private let cols: [ColumnPieces], ds: [Double], marks: [Double]
+    /// by the column before it, plus one (0: before the first column)
+    private var cells: [Cell?]
+
+    /// the ray after its last step: height (m), elevation (rad) and ground distance (m)
+    private(set) var height = 0.0, angle = 0.0, distanceM = 0.0
+    /// the least height in that step, and the middle of the step (m): the surface under it is the same all along
+    private(set) var low = 0.0, lowM = 0.0
+
+    /// the cell the ray is in, the column before it, and the piece of the cell
+    private var cell: Cell! = nil, j = 0, piece = 0
+    private var R = 0.0, eye = 0.0, th = 0.0, z = 0.0, b = 0.0
+    /// the next step's length, and whether the slopes at its start are yet to be worked out
+    private var h = 0.0, fresh = true
+    /// the ray's end (rad), and the distances (rad) on the way where a step ends, with the next one's place
+    private var end = 0.0, stops: [Double] = [], at = 0
+    /// the slopes at the start of the next step
+    private var first: Slopes = (0, 0)
+
+    init(_ cols: [ColumnPieces], _ ds: [Double], marks: [Double]) {
+        self.cols = cols; self.ds = ds; self.marks = marks
+        cells = [Cell?](repeating: nil, count: cols.count + 1)
+    }
+
+    private func cellAfter(_ j: Int) -> Cell {
+        if let c = cells[j + 1] { return c }
+        let one = j < 0 || j == cols.count - 1, a = cols[max(0, j)]
+        let made = Cell(a, one ? a : cols[j + 1], one: one, from: one ? 0 : ds[j], width: one ? 1 : ds[j + 1] - ds[j],
+                        end: j < 0 ? ds[0] : one ? .infinity : ds[j + 1])
+        cells[j + 1] = made
+        return made
+    }
+
+    @inline(__always) private func slopes(_ c: Cell, _ ka: Int, _ kb: Int, _ R: Double, _ t: Double, _ y: Double, _ e: Double) -> Slopes {
+        let A = c.a.at(ka, y)
+        var N = A.0, g = A.1, dd = 0.0
+        if !c.one {
+            let B = c.b.at(kb, y), w = (R * t - c.from) / c.width
+            dd = (B.0 - A.0) / c.width
+            N += (B.0 - A.0) * w; g += (B.1 - A.1) * w
+        }
+        let r = R + y, tn = tan(e)
+        return (r * tn, 1 + (r * g - R * dd * tn) / (1 + N))
+    }
+
+    /// the pair's 4th-order interpolant from y0 to y1 as a polynomial in the step's fraction (Hairer et al., II.6)
+    private func between(_ k1: Double, _ k3: Double, _ k4: Double, _ k5: Double, _ k6: Double, _ k7: Double, _ y0: Double, _ y1: Double, _ H: Double) -> Polynomial {
+        let c2 = y1 - y0, c3 = H * k1 - c2, c4 = c2 - H * k7 - c3
+        let half = D3 * k3 - D1 * k1 - D4 * k4
+        let c5 = H * (half + D5 * k5 - D6 * k6 + D7 * k7)
+        return (y0, c2 + c3, c4 + c5 - c3, -c4 - 2 * c5, c5)
+    }
+
+    @inline(__always) private func value(_ p: Polynomial, _ x: Double) -> Double { (((p.4 * x + p.3) * x + p.2) * x + p.1) * x + p.0 }
+
+    /// where p crosses v between from and to: Newton's steps, halving where they leave the bracket
+    private func crossing(_ p: Polynomial, _ v: Double, _ from: Double, _ to: Double) -> Double {
+        var lo = from, hi = to
+        let rising = value(p, hi) > value(p, lo)
+        var x = (lo + hi) / 2
+        for _ in 0..<60 {
+            let y = value(p, x) - v
+            if y == 0 { break }
+            if (y < 0) == rising { lo = x } else { hi = x }
+            let slope = ((4 * p.4 * x + 3 * p.3) * x + 2 * p.2) * x + p.1
+            var next = x - y / slope
+            if !(next > lo && next < hi) { next = (lo + hi) / 2 }
+            if abs(next - x) < 1e-15 { break }                       // (as fine as the fraction can tell)
+            x = next
+        }
+        return x
+    }
+
+    private func enter(_ column: Int) {
+        j = column; let c = cellAfter(j); cell = c; fresh = true; piece = 0
+        while piece < c.zs.count && (c.zs[piece] < z || (c.zs[piece] == z && b >= 0)) { piece += 1 }
+    }
+
+    /// A ray from height ho at aDeg above level, over an Earth of radius earthM, as far as distM.
+    func aim(_ ho: Double, _ aDeg: Double, _ earthM: Double, _ distM: Double, _ near: NearFloor?) {
+        R = earthM; th = 0; z = ho; eye = ho; b = aDeg * DEG; at = 0
+        end = min(distM, RAY_REACH_M) / R
+        stops = (near.map { (marks + [$0.m]).sorted() } ?? marks).map { $0 / earthM }
+        enter(cols.count == 1 || ds[0] <= 0 ? 0 : -1)
+        h = 1                                                      // (a radian: the error estimate brings it down)
+    }
+
+    /// One step, as far as the first border it meets. False once the ray is at its end.
+    func step() -> Bool {
+        while at < stops.count && stops[at] <= th { at += 1 }
+        while cell.end / R <= th { enter(j + 1) }
+        let c = cell!, R = self.R, th = self.th, z = self.z, b = self.b
+        let cellEnd = c.end / R, limit = min(end, cellEnd, at < stops.count ? stops[at] : .infinity)
+        let floor = piece > 0 ? c.zs[piece - 1] : -.infinity, roof = piece < c.zs.count ? c.zs[piece] : .infinity
+        let ka = c.ia[piece], kb = c.ib[piece]
+        if fresh { first = slopes(c, ka, kb, R, th, z, b); fresh = false }
+        let (p1, q1) = first
+        var h = self.h, H = 0.0, z1 = 0.0, b1 = 0.0, next = 0.0, whole = false
+        var p3 = 0.0, p4 = 0.0, p5 = 0.0, p6 = 0.0, p7 = 0.0, q3 = 0.0, q4 = 0.0, q5 = 0.0, q6 = 0.0, q7 = 0.0
+        while true {
+            whole = th + h >= limit; H = whole ? limit - th : h
+            let (p2, q2) = slopes(c, ka, kb, R, th + H / 5, z + H / 5 * p1, b + H / 5 * q1)
+            let y3 = A31 * p1 + A32 * p2, e3 = A31 * q1 + A32 * q2
+            (p3, q3) = slopes(c, ka, kb, R, th + H * 3 / 10, z + H * y3, b + H * e3)
+            let y4 = A41 * p1 - A42 * p2 + A43 * p3, e4 = A41 * q1 - A42 * q2 + A43 * q3
+            (p4, q4) = slopes(c, ka, kb, R, th + H * 4 / 5, z + H * y4, b + H * e4)
+            let y5 = A51 * p1 - A52 * p2 + A53 * p3 - A54 * p4, e5 = A51 * q1 - A52 * q2 + A53 * q3 - A54 * q4
+            (p5, q5) = slopes(c, ka, kb, R, th + H * 8 / 9, z + H * y5, b + H * e5)
+            let y6 = A61 * p1 - A62 * p2 + A63 * p3 + A64 * p4 - A65 * p5, e6 = A61 * q1 - A62 * q2 + A63 * q3 + A64 * q4 - A65 * q5
+            (p6, q6) = slopes(c, ka, kb, R, th + H, z + H * y6, b + H * e6)
+            let y7 = A71 * p1 + A73 * p3 + A74 * p4 - A75 * p5 + A76 * p6, e7 = A71 * q1 + A73 * q3 + A74 * q4 - A75 * q5 + A76 * q6
+            z1 = z + H * y7; b1 = b + H * e7
+            (p7, q7) = slopes(c, ka, kb, R, th + H, z1, b1)
+            // the 5th-order step less the 4th-order one
+            let offZ = H * (E1 * p1 - E3 * p3 + E4 * p4 - E5 * p5 + E6 * p6 - E7 * p7)
+            let offB = H * (E1 * q1 - E3 * q3 + E4 * q4 - E5 * q5 + E6 * q6 - E7 * q7)
+            // (an error in height moves the ray sideways by its cosine's share, seen from as far as the ray has come)
+            let sideways = abs(offZ * cos(b)) / hypot(R * (th + H), z1 - eye)
+            // (no number: far too long a step; max would drop one)
+            let err: Double = sideways.isNaN || offB.isNaN ? .nan : max(sideways, abs(offB)) / RAY_TOLERANCE
+            next = err >= 0 ? H * min(5, max(0.2, 0.9 * pow(err, -0.2))) : H * 0.2
+            if err <= 1 { break }
+            if th + next == th { low = .nan; height = .nan; return false }
+            h = next
+        }
+        low = z
+        // where it turns (b passes 0) within the step: one way up to there, the other after it
+        let turns = b != 0 && (b < 0) != (b1 < 0), up = b > 0 || (b == 0 && b1 > 0)
+        if turns || z1 > roof || z1 < floor {
+            let pz = between(p1, p3, p4, p5, p6, p7, z, z1, H), pb = between(q1, q3, q4, q5, q6, q7, b, b1, H)
+            let turn = turns ? crossing(pb, 0, 0, 1) : 1, zTurn = turns ? value(pz, turn) : z1
+            var to = Double.nan, x = 1.0
+            if up ? zTurn > roof : zTurn < floor { to = up ? roof : floor; x = crossing(pz, to, 0, turn) }
+            else if turns && (up ? z1 < floor : z1 > roof) { to = up ? floor : roof; x = crossing(pz, to, turn, 1) }
+            if turns && turn < x { low = min(low, zTurn) }
+            if !to.isNaN {
+                lowM = R * (th + H * x / 2)
+                self.b = value(pb, x); self.th = th + H * x; self.z = to; piece += to == roof ? 1 : -1; self.h = next; fresh = true
+                low = min(low, to); height = to; angle = self.b; distanceM = R * self.th
+                return true
+            }
+        }
+        lowM = R * (th + H / 2)
+        let there = whole ? limit : th + H
+        self.th = there; self.z = z1; self.b = b1; first = (p7, q7)
+        self.h = !whole || next > h ? next : h
+        low = min(low, z1); height = z1; angle = b1
+        distanceM = there == cellEnd ? c.end : R * there
+        return there < end
+    }
+}
 /// createPathAtmosphere: the medium for weather-model columns along the path.
 public final class PathMedium: Medium {
     public let key: String
@@ -199,8 +396,7 @@ public final class PathMedium: Medium {
     private let anyWater: Bool
     private let warmWater: Bool
     private let dLast: Double
-    /// the two columns the last point was between (the next is mostly between the same)
-    private var between = 0
+    private let rays: RayTracer
     private var climbSafeFrom: [Double: Double] = [:]
     private var grids: [Double: (z: [Double], m: [[Double]])] = [:]
     private let lock = NSRecursiveLock()
@@ -231,6 +427,9 @@ public final class PathMedium: Medium {
         let moist = humidity && sorted.contains { $0.levels.contains { (($0.td)?.isFinite ?? false) || (($0.rh)?.isFinite ?? false) } }
         water = sorted.map { surfaceLayer && $0.water == true }
         anyWater = water.contains(true)
+        // (over water the surface follows the nearest column's, so it changes halfway between two)
+        let at = ds
+        rays = RayTracer(tabs.map { $0.pieces }, ds, marks: anyWater ? at.indices.dropLast().map { (at[$0 + 1] + at[$0]) / 2 } : [])
         warmWater = surfaceLayer && sorted.contains { p in
             p.water == true && (p.skinC?.isFinite ?? false) && !p.levels.isEmpty && p.skinC! > p.levels[0].t
         }
@@ -242,23 +441,6 @@ public final class PathMedium: Medium {
         }
         baseKey = base
         self.key = base + (surfaceLayer ? "|sl" : "") + (moist ? "|h" : "") + (latitudeDeg.isFinite ? String(format: "|lat%.2f", latitudeDeg) : "")
-    }
-
-    @inline(__always) private func fieldAt(_ z: Double, _ d: Double) -> (Double, Double, Double) {
-        if tabs.count == 1 || d <= ds[0] { let v = tabs[0].at(z); return (v.0, v.1, 0) }
-        let last = ds.count - 1
-        if d >= ds[last] { let v = tabs[last].at(z); return (v.0, v.1, 0) }
-        var j = between
-        if !(ds[j] < d && d <= ds[j + 1]) { j = 0; while ds[j + 1] < d { j += 1 }; between = j }
-        let w = (d - ds[j]) / (ds[j + 1] - ds[j])
-        let (a, b) = ColumnTable.both(tabs[j], tabs[j + 1], z)
-        return (a.0 + (b.0 - a.0) * w, a.1 + (b.1 - a.1) * w, (b.0 - a.0) / (ds[j + 1] - ds[j]))
-    }
-
-    @inline(__always) private func deriv(_ R: Double, _ r: Double, _ th: Double, _ b: Double) -> (Double, Double, Double) {
-        let F = fieldAt(r - R, R * th)
-        let cb = cos(b), sb = sin(b)
-        return (sb, cb / r, cb / r + (F.1 * cb - (R / r) * F.2 * sb) / (1 + F.0))
     }
 
     private func safeHeight(_ R: Double) -> Double {
@@ -287,57 +469,46 @@ public final class PathMedium: Medium {
         return water[j] ? WAVE_CLEARANCE_M : 0
     }
 
-    /// With `clear`, a probe that measures as well: it returns the ray's least clearance above the surface (m) at the ends of
-    /// its steps, as far as the probe would trace it, negative for a ray that comes down to it (traced on past it until it
-    /// turns up again or is CLEAR_DEPTH_M below it). Negative exactly where the probe gives NaN, and it changes smoothly with
-    /// aDeg, so the sea horizon is found in a few rays (seaHorizon). `near`: the surface near the eye, where it differs (see
-    /// NearFloor).
+    /// The surface that blocks a ray at ground distance d: the basin floor, else the wave crests over water (0 when no column is over
+    /// water, so the nearest-column search is skipped then).
+    @inline(__always) private func surfaceAt(_ d: Double, _ floorM: Double, _ near: NearFloor?) -> Double {
+        var fl = floorM
+        if let near = near, d < near.m { fl = near.floorM }
+        return fl < 0 ? fl : fl + (anyWater ? clearance(d) : 0)
+    }
+
+    /// With `clear`, a probe that measures as well: it returns the ray's least clearance above the surface (m), as far as the
+    /// probe would trace it, negative for a ray that comes down to it (traced on past it until it turns up again or is
+    /// CLEAR_DEPTH_M below it). Negative exactly where the probe gives NaN, and it changes smoothly with aDeg, so the sea horizon
+    /// is found in a few rays (seaHorizon). `near`: the surface near the eye, where it differs (see NearFloor).
     private func run(_ ho: Double, _ aDeg: Double, _ R: Double, _ floorM: Double, _ probe: Bool, _ near: NearFloor? = nil, _ clear: Bool = false) -> Double {
+        // straight up: across every layer squarely, so not bent (and tan b has no value there)
+        if aDeg >= 90 { return clear ? .infinity : 0 }
         let zSafe = probe || clear ? safeHeight(R) : .infinity
         var least = Double.infinity
-        var r = R + ho, th = 0.0, b = aDeg * DEG
-        var i = 0
-        while i < 200000 && r - R <= PATH_TOP_M {
-            let s = min(2000, 80 + 0.3 * (r - R))
-            let k1 = deriv(R, r, th, b)
-            let k2 = deriv(R, r + s / 2 * k1.0, th + s / 2 * k1.1, b + s / 2 * k1.2)
-            let k3 = deriv(R, r + s / 2 * k2.0, th + s / 2 * k2.1, b + s / 2 * k2.2)
-            let k4 = deriv(R, r + s * k3.0, th + s * k3.1, b + s * k3.2)
-            r += s / 6 * (k1.0 + 2 * k2.0 + 2 * k3.0 + k4.0)
-            th += s / 6 * (k1.1 + 2 * k2.1 + 2 * k3.1 + k4.1)
-            b += s / 6 * (k1.2 + 2 * k2.2 + 2 * k3.2 + k4.2)
-            let fl = near != nil && R * th < near!.m ? near!.floorM : floorM
-            let c = r - R - (fl < 0 ? fl : fl + (anyWater ? clearance(R * th) : 0))
+        rays.aim(ho, aDeg, R, .infinity, near)
+        while true {
+            let going = rays.step(), c = rays.low - surfaceAt(rays.lowM, floorM, near)
+            let z = rays.height, b = rays.angle
             if clear {
                 if c < least { least = c }
                 if least < 0 && (b > 0 || c < -CLEAR_DEPTH_M) { return least }
             } else if c < 0 { return .nan }
-            if b > 0 && b < 1 && r - R >= zSafe && R * th >= dLast { return clear ? least : 0 }
-            i += 1
+            if b > 0 && b < 1 && z >= zSafe && rays.distanceM >= dLast { return clear ? least : 0 }
+            if z >= PATH_TOP_M { return clear ? least : aDeg - (b - rays.distanceM / R) / DEG }
+            // held by a duct all the way round (or lost): it never leaves the air
+            if !going { return clear && !z.isNaN ? least : .nan }
         }
-        return clear ? least : aDeg - (b - th) / DEG
     }
 
-    /// Height (m) at ground distance distM of the ray leaving ho at aDeg (RK4, as run); -infinity if it comes down below the floor
-    /// first. `near`: the surface near the eye, where it differs (see NearFloor).
+    /// Height (m) at ground distance distM of the ray leaving ho at aDeg; -infinity if it comes down below the floor first.
+    /// `near`: the surface near the eye, where it differs (see NearFloor).
     private func rayHeightAt(_ ho: Double, _ aDeg: Double, _ R: Double, _ distM: Double, _ floorM: Double, _ near: NearFloor?) -> Double {
-        let thEnd = distM / R
-        let n = max(16, Int(ceil(distM / 250)))
-        let s = distM / cos(aDeg * DEG) / Double(n)
-        var r = R + ho, th = 0.0, b = aDeg * DEG
-        for _ in 0..<(4 * n) {
-            let r0 = r, th0 = th
-            let k1 = deriv(R, r, th, b)
-            let k2 = deriv(R, r + s / 2 * k1.0, th + s / 2 * k1.1, b + s / 2 * k1.2)
-            let k3 = deriv(R, r + s / 2 * k2.0, th + s / 2 * k2.1, b + s / 2 * k2.2)
-            let k4 = deriv(R, r + s * k3.0, th + s * k3.1, b + s * k3.2)
-            r += s / 6 * (k1.0 + 2 * k2.0 + 2 * k3.0 + k4.0)
-            th += s / 6 * (k1.1 + 2 * k2.1 + 2 * k3.1 + k4.1)
-            b += s / 6 * (k1.2 + 2 * k2.2 + 2 * k3.2 + k4.2)
-            if th >= thEnd { return r0 + (r - r0) * (thEnd - th0) / (th - th0) - R }
-            if r - R < (near != nil && R * th < near!.m ? near!.floorM : floorM) { return -.infinity }
+        rays.aim(ho, aDeg, R, distM, near)
+        while true {
+            if !rays.step() { return distM <= RAY_REACH_M && !rays.height.isNaN ? rays.height : -.infinity }
+            if rays.low < (near != nil && rays.lowM < near!.m ? near!.floorM : floorM) { return -.infinity }
         }
-        return -.infinity
     }
 
     /// Siblings 1, 2, ...: the same air built again (same key, not in the cache), so each has its own scratch state and lazily
