@@ -47,6 +47,7 @@ struct SiddurChooserView: View {
     @State var showMukafChomaAlert = false
     @State var showHavdalaAlert = false
     @State var showSelectSomethingSnackbar = false
+    @State private var showNotSaidSnackbar = false
     @State private var showMasechtaPicker = false
     @State private var selectedMasechtot: [String] = []
     @State private var masechtot = [
@@ -236,20 +237,7 @@ struct SiddurChooserView: View {
     
     var havdalaButton: some View {
         Button(action: {
-            if (showAllPrayers && getSunsetBasedJewishCalendar().tomorrow().isTishaBav() && GlobalStruct.jewishCalendar.getDayOfWeek() == 7) {
-                showHavdalaAlert = true
-            } else {
-                if (!showAllPrayers && getSunsetBasedJewishCalendar().isTishaBav() && getSunsetBasedJewishCalendar().getDayOfWeek() == 1) {
-                    showHavdalaAlert = true
-                } else {
-                    if showAllPrayers {
-                        siddurPrayer = "Havdala+1"
-                    } else {
-                        siddurPrayer = "Havdala"
-                    }
-                    openSiddurView()
-                }
-            }
+            openHavdala()
         }) {
             VStack(alignment: .leading) {
                 Text("הבדלה")
@@ -558,17 +546,110 @@ struct SiddurChooserView: View {
         }
     }
     
+    /// Whether a prayer that isn't said every day is in the list: today's (and tonight's) when all are shown, else now's.
+    private func isListed(_ prayer: String) -> Bool {
+        let day = getSunsetBasedJewishCalendar(), today = GlobalStruct.jewishCalendar
+        switch prayer {
+        case "Selichot":
+            return day.isSelichotSaid() && (showAllPrayers || isPrayerCurrentlySaid(key: "סליחות"))
+        case "Mussaf":
+            return (day.isRoshChodesh() || day.isCholHamoed()) && (showAllPrayers || isPrayerCurrentlySaid(key: "מוסף"))
+        case "Sefirat HaOmer":
+            if showAllPrayers { return !(today.tomorrow().getDayOfOmer() == -1 || today.getDayOfOmer() >= 49) }
+            return day.getDayOfOmer() != -1 && day.getDayOfOmer() <= 49 && isPrayerCurrentlySaid(key: "ספירת העומר")
+        case "Hadlakat Neirot Chanuka":
+            if showAllPrayers { return today.tomorrow().isChanukah() || today.isChanukah() && today.getDayOfChanukah() != 8 }
+            let civilDay = getSunsetBasedJewishCalendar(false)
+            return isPrayerCurrentlySaid(key: "הדלקת נרות חנוכה")
+                && (day.isChanukah() || civilDay.getDayOfWeek() == 6 && civilDay.tomorrow().isChanukah())
+        case "Havdala":
+            if showAllPrayers {
+                return !today.hasCandleLighting() && today.isAssurBemelacha()
+                    || (today.isTishaBav() && (today.getDayOfWeek() == 7 || today.getDayOfWeek() == 1))
+            }
+            let yesterday = day.yesterday() // because after sunset
+            return (!yesterday.hasCandleLighting() && yesterday.isAssurBemelacha() || (yesterday.isTishaBav() && day.getDayOfWeek() == 2))
+                && isPrayerCurrentlySaid(key: "הבדלה")
+        case "Tefilat HaDerech":
+            return isNowNotAssurBemelacha()
+        case "Birchat Halevana":
+            return !day.getBirchatLevanaStatus().isEmpty
+        default:
+            return true
+        }
+    }
+
+    /// The names `isPrayerCurrentlySaid` has for the prayers that have a time.
+    private static let timedPrayers = ["Selichot": "סליחות", "Shacharit": "שחרית", "Mussaf": "מוסף", "Mincha": "מנחה", "Arvit": "ערבית",
+                                       "Sefirat HaOmer": "ספירת העומר", "Hadlakat Neirot Chanuka": "הדלקת נרות חנוכה", "Havdala": "הבדלה",
+                                       "Kriat Shema SheAl Hamita": "ק״ש שעל המיטה"]
+
+    /// Opens a prayer Siri was asked for, as its button does: now's if it is said now, else today's (or tonight's).
+    private func open(prayer: String?) {
+        TabRouter.shared.requestedPage = nil
+        let wasOpen = showSiddur || showTehilimList || showMasechtaPicker || showMeEyinShaloshChoicePicker
+            || showBirchatHamazonAlert || showMeEyinShaloshAlert || showTikkunChatzotDayOptionAlert || showMukafChomaAlert
+        showSiddur = false
+        showTehilimList = false
+        showMasechtaPicker = false
+        showMeEyinShaloshChoicePicker = false
+        showBirchatHamazonAlert = false
+        showMeEyinShaloshAlert = false
+        showTikkunChatzotDayOptionAlert = false
+        showMukafChomaAlert = false
+        guard let prayer else { return }
+        // an open prayer or sheet has to close first, or it would stay as it is
+        DispatchQueue.main.asyncAfter(deadline: .now() + (wasOpen ? 0.7 : 0)) {
+            userChosenDate = Date()
+            syncCalendarDates()
+            adjustDateBasedOnSunset = true
+            showAllPrayers = !hasPlace
+            if hasPlace {
+                let keys = prayer == "Tikkun Chatzot" ? ["תיקון חצות (לילה)", "תיקון חצות"] : [Self.timedPrayers[prayer]].compactMap { $0 }
+                if !keys.isEmpty && !keys.contains(where: isPrayerCurrentlySaid) { showAllPrayers = true }
+            }
+            guard isListed(prayer) else {
+                showNotSaidSnackbar = true
+                return
+            }
+            switch prayer {
+            case "Tehilim":
+                siddurPrayer = prayer
+                showTehilimList = true
+            case "Birchat Hamazon":
+                siddurPrayer = prayer
+                handleBirchatHamazon()
+            case "Birchat MeEyin Shalosh":
+                siddurPrayer = prayer
+                GlobalStruct.meEyinShaloshChoices = choices.joined(separator: ", ")
+                handleMeEyinShalosh()
+            case "Seder Siyum Masechet":
+                siddurPrayer = prayer
+                showMasechtaPicker = true
+            case "Tikkun Chatzot":
+                handleTikkunChatzot()
+            case "Havdala":
+                openHavdala()
+            case "Arvit", "Sefirat HaOmer", "Kriat Shema SheAl Hamita":
+                siddurPrayer = showAllPrayers ? prayer + "+1" : prayer
+                openSiddurView()
+            default:
+                siddurPrayer = prayer
+                openSiddurView()
+            }
+        }
+    }
+
     private var mainList: some View {
         List {
             Section {
-                if showAllPrayers ? getSunsetBasedJewishCalendar().isSelichotSaid() : getSunsetBasedJewishCalendar().isSelichotSaid() && isPrayerCurrentlySaid(key: "סליחות") {
+                if isListed("Selichot") {
                     selichotButton
                 }
                 if showAllPrayers || isPrayerCurrentlySaid(key: "שחרית") {
                     shacharitButton
                 }
-                if (getSunsetBasedJewishCalendar().isRoshChodesh() || getSunsetBasedJewishCalendar().isCholHamoed())
-                    && (showAllPrayers || isPrayerCurrentlySaid(key: "מוסף")) {
+                if isListed("Mussaf") {
                     mussafButton
                 }
                 if showAllPrayers || isPrayerCurrentlySaid(key: "מנחה") {
@@ -578,17 +659,13 @@ struct SiddurChooserView: View {
                     if isPrayerCurrentlySaid(key: "ערבית") {
                         arvitButton
                     }
-                    if (getSunsetBasedJewishCalendar().getDayOfOmer() != -1 && getSunsetBasedJewishCalendar().getDayOfOmer() <= 49) && isPrayerCurrentlySaid(key: "ספירת העומר") {
+                    if isListed("Sefirat HaOmer") {
                         sefiratHaomerButton
                     }
-                    if isPrayerCurrentlySaid(key: "הדלקת נרות חנוכה") && (getSunsetBasedJewishCalendar().isChanukah() || getSunsetBasedJewishCalendar(false).getDayOfWeek() == 6 && getSunsetBasedJewishCalendar(false).tomorrow().isChanukah()) {
+                    if isListed("Hadlakat Neirot Chanuka") {
                         hadlaketNeirotChanukaButton
                     }
-                    if (!getSunsetBasedJewishCalendar().yesterday().hasCandleLighting()
-                        && getSunsetBasedJewishCalendar().yesterday().isAssurBemelacha()
-                        || (getSunsetBasedJewishCalendar().yesterday().isTishaBav()
-                            && getSunsetBasedJewishCalendar().getDayOfWeek() == 2))// because after sunset
-                        && isPrayerCurrentlySaid(key: "הבדלה") {
+                    if isListed("Havdala") {
                         havdalaButton
                     }
                     if isPrayerCurrentlySaid(key: "ק״ש שעל המיטה") {
@@ -608,13 +685,13 @@ struct SiddurChooserView: View {
             if showAllPrayers {// hide night section if we are only showing the current prayers
                 Section {
                     arvitButton
-                    if !(GlobalStruct.jewishCalendar.tomorrow().getDayOfOmer() == -1 || GlobalStruct.jewishCalendar.getDayOfOmer() >= 49) {
+                    if isListed("Sefirat HaOmer") {
                         sefiratHaomerButton
                     }
-                    if (GlobalStruct.jewishCalendar.tomorrow().isChanukah() || GlobalStruct.jewishCalendar.isChanukah() && GlobalStruct.jewishCalendar.getDayOfChanukah() != 8) {
+                    if isListed("Hadlakat Neirot Chanuka") {
                         hadlaketNeirotChanukaButton
                     }
-                    if !GlobalStruct.jewishCalendar.hasCandleLighting() && GlobalStruct.jewishCalendar.isAssurBemelacha() || (GlobalStruct.jewishCalendar.isTishaBav() && (GlobalStruct.jewishCalendar.getDayOfWeek() == 7 || GlobalStruct.jewishCalendar.getDayOfWeek() == 1)) {
+                    if isListed("Havdala") {
                         havdalaButton
                     }
                     kriatShemaButton
@@ -636,11 +713,11 @@ struct SiddurChooserView: View {
                 }
                 birchatHamazonButton
                 bmsButton
-                if isNowNotAssurBemelacha() {
+                if isListed("Tefilat HaDerech") {
                     tefilatHaderechButton
                 }
                 siyumMasechetButton
-                if !getSunsetBasedJewishCalendar().getBirchatLevanaStatus().isEmpty {
+                if isListed("Birchat Halevana") {
                     birchatHalevanaButton
                 }
                 if getSunsetBasedJewishCalendar().getYomTovIndex() == JewishCalendar.TU_BESHVAT {
@@ -720,6 +797,11 @@ struct SiddurChooserView: View {
                     }
                 }
             }
+            .onReceive(TabRouter.shared.$requestedPage) { page in
+                guard case .siddur(let prayer) = page else { return }
+                DispatchQueue.main.async { open(prayer: prayer) }
+            }
+            .snackbar(isShowing: $showNotSaidSnackbar, title: "This prayer is not said today".localized(), style: .error)
             .snackbar(isShowing: $showSelectSomethingSnackbar, title: "Please select at least one option".localized(), style: .error)
             .alert("When did you start your meal?", isPresented: $showBirchatHamazonAlert) {
                 Button("Yes") {
@@ -1020,6 +1102,23 @@ struct SiddurChooserView: View {
                 } else {
                     openSiddurView()
                 }
+            }
+        }
+    }
+
+    private func openHavdala() {
+        if (showAllPrayers && getSunsetBasedJewishCalendar().tomorrow().isTishaBav() && GlobalStruct.jewishCalendar.getDayOfWeek() == 7) {
+            showHavdalaAlert = true
+        } else {
+            if (!showAllPrayers && getSunsetBasedJewishCalendar().isTishaBav() && getSunsetBasedJewishCalendar().getDayOfWeek() == 1) {
+                showHavdalaAlert = true
+            } else {
+                if showAllPrayers {
+                    siddurPrayer = "Havdala+1"
+                } else {
+                    siddurPrayer = "Havdala"
+                }
+                openSiddurView()
             }
         }
     }

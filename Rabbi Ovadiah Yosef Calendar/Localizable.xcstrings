@@ -111,6 +111,116 @@
     " מפטירין:" : {
 
     },
+    "%@ and %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ ו%2$@"
+          }
+        }
+      }
+    },
+    "%@ For the second night, it is at %@ on %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ בלילה השני: בשעה %2$@, %3$@."
+          }
+        }
+      }
+    },
+    "%@ is %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@: %2$@."
+          }
+        }
+      }
+    },
+    "%@ is at %@ on %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ ב%3$@ בשעה %2$@."
+          }
+        }
+      }
+    },
+    "%@ is at %@ today." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ היום בשעה %2$@."
+          }
+        }
+      }
+    },
+    "%@ is at %@ tomorrow." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ מחר בשעה %2$@."
+          }
+        }
+      }
+    },
+    "%@ isn't in the coming week." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אין %@ בשבוע הקרוב."
+          }
+        }
+      }
+    },
+    "%@ was at %@ today. Tomorrow it is at %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ היום בשעה %2$@, וכבר עבר. מחר בשעה %3$@."
+          }
+        }
+      }
+    },
+    "%@: %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@: %2$@."
+          }
+        }
+      }
+    },
+    "%lld hours, %lld minutes and %lld chalakim" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld שעות, %2$lld דקות ו-%3$lld חלקים"
+          }
+        }
+      }
+    },
     "--:--:--" : {
       "shouldTranslate" : false
     },
@@ -323,6 +433,3207 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld דקות"
+          }
+        }
+      }
+    },
+    "A shaah zemanit today is %@ according to the Gra, and %@ according to the Magen Avraham." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שעה זמנית היום: %1$@ לדעת הגר״א, ו־%2$@ לדעת המגן אברהם."
+          }
+        }
+      }
+    },
+    "Al Hamichya" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "על המחיה"
+          }
+        }
+      }
+    },
+    "Alos Hashachar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "עלות השחר"
+          }
+        }
+      }
+    },
+    "Alot" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "עלות"
+          }
+        }
+      }
+    },
+    "Alot HaShachar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "עלות השחר"
+          }
+        }
+      }
+    },
+    "and %lld more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ועוד %lld"
+          }
+        }
+      }
+    },
+    "Arvit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ערבית"
+          }
+        }
+      }
+    },
+    "Barech Aleinu" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ברך עלינו"
+          }
+        }
+      }
+    },
+    "bedtime Shema" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שמע לפני השינה"
+          }
+        }
+      }
+    },
+    "Bentching" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ברכה אחרי האוכל"
+          }
+        }
+      }
+    },
+    "Berachot Shema" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ברכות שמע"
+          }
+        }
+      }
+    },
+    "Birkas Hachama" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ברכת החמה הקרובה"
+          }
+        }
+      }
+    },
+    "Birkat HaChamah" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ברכת החמה"
+          }
+        }
+      }
+    },
+    "Birkat HaChamah is said today, until %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "היום אומרים ברכת החמה, עד השעה %@."
+          }
+        }
+      }
+    },
+    "Birkat HaChamah is said today." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "היום אומרים ברכת החמה."
+          }
+        }
+      }
+    },
+    "Birkat HaLevana" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ברכת הלבנה"
+          }
+        }
+      }
+    },
+    "Birkat HaMazon" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ברכת המזון"
+          }
+        }
+      }
+    },
+    "blessing of the sun" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הברכה על החמה"
+          }
+        }
+      }
+    },
+    "Candle lighting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הדלקת נרות"
+          }
+        }
+      }
+    },
+    "Candle lighting for %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הדלקת נרות ל%@"
+          }
+        }
+      }
+    },
+    "candle lighting for Chag" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הדלקת נרות של חג"
+          }
+        }
+      }
+    },
+    "Candle lighting for Shabbat" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הדלקת נרות לשבת"
+          }
+        }
+      }
+    },
+    "candle lighting for the holiday" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הדלקת נרות לחג"
+          }
+        }
+      }
+    },
+    "Candle lighting for Yom Tov" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הדלקת נרות ליום טוב"
+          }
+        }
+      }
+    },
+    "candle lighting on Friday" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הדלקת נרות ביום שישי"
+          }
+        }
+      }
+    },
+    "candles" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "נרות שבת"
+          }
+        }
+      }
+    },
+    "Chafetz Chaim" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "חפץ חיים"
+          }
+        }
+      }
+    },
+    "change location" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "החלפת מיקום"
+          }
+        }
+      }
+    },
+    "Chanukah" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "חנוכה"
+          }
+        }
+      }
+    },
+    "Chanukah candle lighting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הדלקת נרות חנוכה"
+          }
+        }
+      }
+    },
+    "Chatzos" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "חצות"
+          }
+        }
+      }
+    },
+    "Chatzos Halayla" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "חצות הלילה"
+          }
+        }
+      }
+    },
+    "Chatzot HaLayla" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "חצות הלילה"
+          }
+        }
+      }
+    },
+    "Chatzot Hayom" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אמצע היום"
+          }
+        }
+      }
+    },
+    "compass" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מצפן"
+          }
+        }
+      }
+    },
+    "counting the Omer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ספירה"
+          }
+        }
+      }
+    },
+    "daf" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "דף"
+          }
+        }
+      }
+    },
+    "Daf Yomi" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הדף היומי"
+          }
+        }
+      }
+    },
+    "Daily Chafetz Chaim" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "חפץ חיים היומי"
+          }
+        }
+      }
+    },
+    "daily daf" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "דף יומי"
+          }
+        }
+      }
+    },
+    "daily halacha" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הלכה יומית"
+          }
+        }
+      }
+    },
+    "daily learning" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לימוד יומי"
+          }
+        }
+      }
+    },
+    "Daily limudim" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הלימודים היומיים"
+          }
+        }
+      }
+    },
+    "daily Mishna" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "משנה יומית"
+          }
+        }
+      }
+    },
+    "daily Rambam" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "רמב״ם יומי"
+          }
+        }
+      }
+    },
+    "Daily Tehilim" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תהלים היומי"
+          }
+        }
+      }
+    },
+    "dawn" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "עלות"
+          }
+        }
+      }
+    },
+    "Day %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "יום %lld"
+          }
+        }
+      }
+    },
+    "Day of the Omer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ספירת העומר היום"
+          }
+        }
+      }
+    },
+    "Day summary" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "סיכום היום"
+          }
+        }
+      }
+    },
+    "direction of Jerusalem" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הכיוון לירושלים"
+          }
+        }
+      }
+    },
+    "Do not drink water" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אין לשתות מים"
+          }
+        }
+      }
+    },
+    "earliest Mincha" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תחילת זמן מנחה"
+          }
+        }
+      }
+    },
+    "earliest tallit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "זמן טלית"
+          }
+        }
+      }
+    },
+    "Earliest Tallit and Tefillin" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "זמן טלית ותפילין"
+          }
+        }
+      }
+    },
+    "earliest tefillin" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "זמן תפילין"
+          }
+        }
+      }
+    },
+    "east" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מזרח"
+          }
+        }
+      }
+    },
+    "end of Chag" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "צאת החג"
+          }
+        }
+      }
+    },
+    "end of Shabbat" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "צאת השבת"
+          }
+        }
+      }
+    },
+    "End of Shabbat or Chag" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "צאת שבת או חג"
+          }
+        }
+      }
+    },
+    "End of the fast" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "סוף הצום"
+          }
+        }
+      }
+    },
+    "fast ending" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "צאת הצום"
+          }
+        }
+      }
+    },
+    "Fast ends" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "סוף הצום"
+          }
+        }
+      }
+    },
+    "fast starting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תחילת התענית"
+          }
+        }
+      }
+    },
+    "Fast starts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תחילת הצום"
+          }
+        }
+      }
+    },
+    "From %@ until %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "משעה %1$@ עד %2$@"
+          }
+        }
+      }
+    },
+    "Full Hallel is said." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אומרים הלל שלם."
+          }
+        }
+      }
+    },
+    "Get ${info}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "${info}"
+          }
+        }
+      }
+    },
+    "Get ${limud}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "${limud}"
+          }
+        }
+      }
+    },
+    "Get Day Information" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מידע על היום"
+          }
+        }
+      }
+    },
+    "Get Hillulot" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הילולות היום"
+          }
+        }
+      }
+    },
+    "Get Jerusalem Direction" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "כיוון ירושלים"
+          }
+        }
+      }
+    },
+    "Get Limudim" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לימודי היום"
+          }
+        }
+      }
+    },
+    "Get Molad" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "המולד"
+          }
+        }
+      }
+    },
+    "Get Netz Countdown" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "כמה זמן נשאר לנץ"
+          }
+        }
+      }
+    },
+    "Get Next Zman" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הזמן הבא"
+          }
+        }
+      }
+    },
+    "Get the time of ${zman}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מתי ${zman}"
+          }
+        }
+      }
+    },
+    "Get Zman" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מתי הזמן"
+          }
+        }
+      }
+    },
+    "grace after meals" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ברכת מזון"
+          }
+        }
+      }
+    },
+    "Hadlakat Nerot" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הדלקת הנרות"
+          }
+        }
+      }
+    },
+    "Hadlakat Nerot Chanukah" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "נרות חנוכה"
+          }
+        }
+      }
+    },
+    "Haftarah" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הפטרה"
+          }
+        }
+      }
+    },
+    "Halacha Yomi" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ההלכה היומית"
+          }
+        }
+      }
+    },
+    "halachic hour" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שעה הלכתית"
+          }
+        }
+      }
+    },
+    "Half Hallel is said." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אומרים חצי הלל."
+          }
+        }
+      }
+    },
+    "Hallel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הלל"
+          }
+        }
+      }
+    },
+    "Hallel isn't said today" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לא אומרים הלל היום"
+          }
+        }
+      }
+    },
+    "HaNetz" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הנץ החמה"
+          }
+        }
+      }
+    },
+    "Hanetz Hachama" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הנץ"
+          }
+        }
+      }
+    },
+    "HaNetz is in %@, at %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הנץ החמה בעוד %1$@, בשעה %2$@."
+          }
+        }
+      }
+    },
+    "Havdalah" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הבדלה"
+          }
+        }
+      }
+    },
+    "Hebrew date" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "התאריך העברי"
+          }
+        }
+      }
+    },
+    "Here is the %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הנה %@."
+          }
+        }
+      }
+    },
+    "Here is today's %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הנה %@."
+          }
+        }
+      }
+    },
+    "Hillulos" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הילולת הצדיקים"
+          }
+        }
+      }
+    },
+    "Information" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מידע"
+          }
+        }
+      }
+    },
+    "It is %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "היום %@."
+          }
+        }
+      }
+    },
+    "It is day %lld of the Omer." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "היום יום %lld לעומר."
+          }
+        }
+      }
+    },
+    "It isn't the Omer now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אין ספירת העומר עכשיו"
+          }
+        }
+      }
+    },
+    "It isn't the time for Birkat HaLevana now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אין זה זמן ברכת הלבנה עכשיו"
+          }
+        }
+      }
+    },
+    "Jerusalem is to the %@, %lld degrees clockwise from north." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ירושלים נמצאת בכיוון %1$@, %2$lld מעלות מהצפון עם כיוון השעון."
+          }
+        }
+      }
+    },
+    "Jerusalem time" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שעון ירושלים"
+          }
+        }
+      }
+    },
+    "Jewish date" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תאריך עברי"
+          }
+        }
+      }
+    },
+    "Kiddush Levana" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "קידוש לבנה"
+          }
+        }
+      }
+    },
+    "Krias Shema" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "זמן קריאת שמע"
+          }
+        }
+      }
+    },
+    "Kriat Shema She'al Hamita" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "קריאת שמע שעל המיטה"
+          }
+        }
+      }
+    },
+    "Lag BaOmer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ל״ג בעומר"
+          }
+        }
+      }
+    },
+    "Latest Berachot Shema" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "סוף זמן ברכות שמע"
+          }
+        }
+      }
+    },
+    "latest Shacharit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "סוף זמן שחרית"
+          }
+        }
+      }
+    },
+    "Latest Shema" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "סוף זמן קריאת שמע"
+          }
+        }
+      }
+    },
+    "Latest Shema according to the Gra" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "סוף זמן קריאת שמע לפי הגר״א"
+          }
+        }
+      }
+    },
+    "Latest Shema according to the Magen Avraham" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "סוף זמן קריאת שמע לפי המגן אברהם"
+          }
+        }
+      }
+    },
+    "Latest time" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "סוף הזמן"
+          }
+        }
+      }
+    },
+    "Latest time to burn chametz" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "סוף זמן ביעור חמץ"
+          }
+        }
+      }
+    },
+    "Latest time to eat chametz" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "סוף זמן אכילת חמץ"
+          }
+        }
+      }
+    },
+    "Limud" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לימוד"
+          }
+        }
+      }
+    },
+    "limudim" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הלימודים"
+          }
+        }
+      }
+    },
+    "Maariv" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מעריב"
+          }
+        }
+      }
+    },
+    "Makam" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מקאם"
+          }
+        }
+      }
+    },
+    "Maqam" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "המקאם"
+          }
+        }
+      }
+    },
+    "Mashiv Haruach" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "משיב הרוח"
+          }
+        }
+      }
+    },
+    "Me'ein Shalosh" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ברכת מעין שלוש"
+          }
+        }
+      }
+    },
+    "midday" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "חצות"
+          }
+        }
+      }
+    },
+    "midnight" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "חצות לילה"
+          }
+        }
+      }
+    },
+    "Mincha" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מנחה"
+          }
+        }
+      }
+    },
+    "Mincha Gedola" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מנחה גדולה"
+          }
+        }
+      }
+    },
+    "Misheyakir" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "משיכיר"
+          }
+        }
+      }
+    },
+    "Mishna Yomi" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "המשנה היומית"
+          }
+        }
+      }
+    },
+    "Molad" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מולד"
+          }
+        }
+      }
+    },
+    "Molad of %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מולד %@"
+          }
+        }
+      }
+    },
+    "monthly Tehilim" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תהלים חודשי"
+          }
+        }
+      }
+    },
+    "Motzei Shabbat" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מוצאי שבת"
+          }
+        }
+      }
+    },
+    "Mussaf" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מוסף"
+          }
+        }
+      }
+    },
+    "Netz" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "נץ"
+          }
+        }
+      }
+    },
+    "Next Birkat HaChamah" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ברכת החמה הבאה"
+          }
+        }
+      }
+    },
+    "next Chag" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "החג הקרוב"
+          }
+        }
+      }
+    },
+    "Next fast" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הצום הבא"
+          }
+        }
+      }
+    },
+    "next fast day" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "יום הצום הבא"
+          }
+        }
+      }
+    },
+    "Next holiday" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "החג הבא"
+          }
+        }
+      }
+    },
+    "Next Rosh Chodesh" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ראש חודש הבא"
+          }
+        }
+      }
+    },
+    "next Taanit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "התענית הבאה"
+          }
+        }
+      }
+    },
+    "Next tekufa" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "התקופה הבאה"
+          }
+        }
+      }
+    },
+    "next tekufah" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תקופה הבאה"
+          }
+        }
+      }
+    },
+    "next Yom Tov" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "היום טוב הבא"
+          }
+        }
+      }
+    },
+    "Next Zman" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הזמן הבא"
+          }
+        }
+      }
+    },
+    "nightfall" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לילה"
+          }
+        }
+      }
+    },
+    "None listed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אין ברשימה"
+          }
+        }
+      }
+    },
+    "north" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "צפון"
+          }
+        }
+      }
+    },
+    "northeast" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "צפון־מזרח"
+          }
+        }
+      }
+    },
+    "northwest" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "צפון־מערב"
+          }
+        }
+      }
+    },
+    "Omer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "העומר"
+          }
+        }
+      }
+    },
+    "Open ${page}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פתיחת ${page}"
+          }
+        }
+      }
+    },
+    "Open ${prayer}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פתיחת ${prayer}"
+          }
+        }
+      }
+    },
+    "Open in the app" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פתיחה באפליקציה"
+          }
+        }
+      }
+    },
+    "Open Page" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פתיחת עמוד"
+          }
+        }
+      }
+    },
+    "Open Prayer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פתיחת תפילה"
+          }
+        }
+      }
+    },
+    "Open the app and choose a location first." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "יש לפתוח את האפליקציה ולבחור מיקום תחילה."
+          }
+        }
+      }
+    },
+    "Opens a page of the app." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פותח עמוד באפליקציה."
+          }
+        }
+      }
+    },
+    "Opens a prayer in the siddur." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פותח תפילה בסידור."
+          }
+        }
+      }
+    },
+    "Page" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "עמוד"
+          }
+        }
+      }
+    },
+    "Parasha" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פרשת השבוע"
+          }
+        }
+      }
+    },
+    "Parsha" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פרשה"
+          }
+        }
+      }
+    },
+    "Pelag" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פלג מנחה"
+          }
+        }
+      }
+    },
+    "Pelag HaMincha" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פלג המנחה"
+          }
+        }
+      }
+    },
+    "Pelag HaMincha according to Halacha Berura" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פלג המנחה לפי הלכה ברורה"
+          }
+        }
+      }
+    },
+    "Pelag HaMincha according to Yalkut Yosef" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פלג המנחה לפי ילקוט יוסף"
+          }
+        }
+      }
+    },
+    "Pesach" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פסח"
+          }
+        }
+      }
+    },
+    "Plag" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פלג"
+          }
+        }
+      }
+    },
+    "Plag Hamincha" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פלג המנחה"
+          }
+        }
+      }
+    },
+    "Prayer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תפילה"
+          }
+        }
+      }
+    },
+    "prayers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תפילות"
+          }
+        }
+      }
+    },
+    "proportional hour" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שעה יחסית"
+          }
+        }
+      }
+    },
+    "Psalms" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ספר תהלים"
+          }
+        }
+      }
+    },
+    "Purim" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פורים"
+          }
+        }
+      }
+    },
+    "Rabbenu Tam" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "רבינו תם"
+          }
+        }
+      }
+    },
+    "Rambam three chapters" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "רמב״ם שלושה פרקים"
+          }
+        }
+      }
+    },
+    "Rambam Yomi" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הרמב״ם היומי"
+          }
+        }
+      }
+    },
+    "Rosh Chodesh" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ראש חודש"
+          }
+        }
+      }
+    },
+    "Rosh Chodesh %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ראש חודש %@"
+          }
+        }
+      }
+    },
+    "Rosh Chodesh %@ is today and tomorrow." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ראש חודש %@ היום ומחר."
+          }
+        }
+      }
+    },
+    "Rosh Hashana" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ראש השנה"
+          }
+        }
+      }
+    },
+    "Seasonal prayer changes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שינויי התפילה לפי העונה"
+          }
+        }
+      }
+    },
+    "Sefirat HaOmer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ספירת העומר"
+          }
+        }
+      }
+    },
+    "Selichos" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הסליחות"
+          }
+        }
+      }
+    },
+    "Selichot" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "סליחות"
+          }
+        }
+      }
+    },
+    "Shaah Zemanit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שעה זמנית"
+          }
+        }
+      }
+    },
+    "Shaah Zmanit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "השעה הזמנית"
+          }
+        }
+      }
+    },
+    "Shabbat" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שבת"
+          }
+        }
+      }
+    },
+    "Shabbat candle lighting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הדלקת נרות של שבת"
+          }
+        }
+      }
+    },
+    "Shacharis" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תפילת שחרית"
+          }
+        }
+      }
+    },
+    "Shacharit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שחרית"
+          }
+        }
+      }
+    },
+    "Shavuot" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שבועות"
+          }
+        }
+      }
+    },
+    "Shekia" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שקיעה"
+          }
+        }
+      }
+    },
+    "Shema" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "קריאת שמע"
+          }
+        }
+      }
+    },
+    "Shema before bed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "קריאת שמע על המיטה"
+          }
+        }
+      }
+    },
+    "Shemini Atzeret" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שמיני עצרת"
+          }
+        }
+      }
+    },
+    "Shkiah" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "השקיעה"
+          }
+        }
+      }
+    },
+    "Simchat Torah" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שמחת תורה"
+          }
+        }
+      }
+    },
+    "Siyum" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "סיום"
+          }
+        }
+      }
+    },
+    "Siyum Masechet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "סיום מסכת"
+          }
+        }
+      }
+    },
+    "Sof Zman Shema" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "סוף זמן שמע"
+          }
+        }
+      }
+    },
+    "south" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "דרום"
+          }
+        }
+      }
+    },
+    "southeast" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "דרום־מזרח"
+          }
+        }
+      }
+    },
+    "southwest" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "דרום־מערב"
+          }
+        }
+      }
+    },
+    "start of Shabbat" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "כניסת השבת"
+          }
+        }
+      }
+    },
+    "Start of the fast" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תחילת הצום"
+          }
+        }
+      }
+    },
+    "start of Yom Tov" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "כניסת החג"
+          }
+        }
+      }
+    },
+    "stringent nightfall" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "צאת הכוכבים המאוחר"
+          }
+        }
+      }
+    },
+    "Stringent Tzet HaKochavim" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "צאת הכוכבים לחומרא"
+          }
+        }
+      }
+    },
+    "Sukkot" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "סוכות"
+          }
+        }
+      }
+    },
+    "sunrise" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "זריחה"
+          }
+        }
+      }
+    },
+    "sunrise countdown" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ספירה לנץ"
+          }
+        }
+      }
+    },
+    "sunset" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שקיעת החמה"
+          }
+        }
+      }
+    },
+    "Tefilat HaDerech" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תפילת הדרך"
+          }
+        }
+      }
+    },
+    "Tehilim" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תהלים"
+          }
+        }
+      }
+    },
+    "tekufa" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תקופה"
+          }
+        }
+      }
+    },
+    "Tells you how long is left until HaNetz." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אומר כמה זמן נשאר עד הנץ החמה."
+          }
+        }
+      }
+    },
+    "Tells you today's Hebrew date, parasha, tachanun and more." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אומר את התאריך העברי, הפרשה, התחנון ועוד."
+          }
+        }
+      }
+    },
+    "Tells you today's hillulot." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אומר את הילולות היום."
+          }
+        }
+      }
+    },
+    "Tells you today's limudim, or one of them." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אומר את לימודי היום, או אחד מהם."
+          }
+        }
+      }
+    },
+    "Tells you when a zman is, for the location set in the app." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אומר מתי חל זמן מסוים, לפי המיקום שנבחר באפליקציה."
+          }
+        }
+      }
+    },
+    "Tells you when the next molad is." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אומר מתי המולד הבא."
+          }
+        }
+      }
+    },
+    "Tells you which way to face for Jerusalem." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אומר לאיזה כיוון לפנות לירושלים."
+          }
+        }
+      }
+    },
+    "Tells you which zman is next, for the location set in the app." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אומר מהו הזמן הבא, לפי המיקום שנבחר באפליקציה."
+          }
+        }
+      }
+    },
+    "That time can't be calculated for your location." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לא ניתן לחשב את הזמן הזה למיקום שלך."
+          }
+        }
+      }
+    },
+    "the afternoon prayer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תפילת מנחה"
+          }
+        }
+      }
+    },
+    "The current fast, %@, ends at %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הצום הנוכחי, %1$@, יסתיים בשעה %2$@."
+          }
+        }
+      }
+    },
+    "The current fast, %@, ends tomorrow at %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הצום הנוכחי, %1$@, יסתיים מחר בשעה %2$@."
+          }
+        }
+      }
+    },
+    "The custom is not to drink water from %@ until %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "המנהג לא לשתות מים משעה %1$@ עד %2$@."
+          }
+        }
+      }
+    },
+    "the evening prayer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תפילת ערבית"
+          }
+        }
+      }
+    },
+    "the Fast of Esther" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תענית אסתר"
+          }
+        }
+      }
+    },
+    "the Fast of Gedalia" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "צום גדליה"
+          }
+        }
+      }
+    },
+    "The Hebrew date is %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "התאריך העברי: %@."
+          }
+        }
+      }
+    },
+    "the last day of Pesach" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שביעי של פסח"
+          }
+        }
+      }
+    },
+    "the last days of Pesach" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שביעי של פסח"
+          }
+        }
+      }
+    },
+    "The molad of %@ is at %@. On the clock in Jerusalem, that is %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מולד %1$@: %2$@. לפי השעון בירושלים: %3$@."
+          }
+        }
+      }
+    },
+    "the morning prayer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תפילת הבוקר"
+          }
+        }
+      }
+    },
+    "The next Birkat HaChamah is on %@, %@. It is said once in 28 years." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ברכת החמה הבאה: %1$@, %2$@. אומרים אותה פעם ב־28 שנים."
+          }
+        }
+      }
+    },
+    "The next fast is %@, on %@, from %@ until %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הצום הבא: %1$@, %2$@, משעה %3$@ עד %4$@."
+          }
+        }
+      }
+    },
+    "The next fast is %@, on %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הצום הבא: %1$@, %2$@."
+          }
+        }
+      }
+    },
+    "The next fast is %@, on %@. It starts the evening before at %@ and ends at %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הצום הבא: %1$@, %2$@. הוא מתחיל בערב שלפניו בשעה %3$@ ומסתיים בשעה %4$@."
+          }
+        }
+      }
+    },
+    "The next holiday is %@, on %@, starting the evening before." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "החג הבא: %1$@, %2$@, החל מהערב שלפניו."
+          }
+        }
+      }
+    },
+    "The next Rosh Chodesh is %@, on %@ and %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ראש חודש הבא: %1$@, %2$@ ו%3$@."
+          }
+        }
+      }
+    },
+    "The next Rosh Chodesh is %@, on %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ראש חודש הבא: %1$@, %2$@."
+          }
+        }
+      }
+    },
+    "The next tekufa, %@, is on %@, or at %@ by another opinion." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "התקופה הבאה, תקופת %1$@: %2$@, ולדעה אחרת בשעה %3$@."
+          }
+        }
+      }
+    },
+    "The next tekufa, %@, is on %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "התקופה הבאה, תקופת %1$@: %2$@."
+          }
+        }
+      }
+    },
+    "The next zman is %@, at %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הזמן הבא הוא %1$@, בשעה %2$@."
+          }
+        }
+      }
+    },
+    "the Seventeenth of Tammuz" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שבעה עשר בתמוז"
+          }
+        }
+      }
+    },
+    "the Tenth of Tevet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "עשרה בטבת"
+          }
+        }
+      }
+    },
+    "the traveler's prayer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תפלת הדרך"
+          }
+        }
+      }
+    },
+    "There are %lld hillulot today, among them %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "יש %1$lld הילולות היום, ביניהן %2$@."
+          }
+        }
+      }
+    },
+    "There are no hillulot listed for today." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אין הילולות ברשימה להיום."
+          }
+        }
+      }
+    },
+    "There is no %@ today." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אין היום %@."
+          }
+        }
+      }
+    },
+    "This prayer is not said today" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תפילה זו לא נאמרת היום"
+          }
+        }
+      }
+    },
+    "This week's parasha is %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פרשת השבוע היא %@."
+          }
+        }
+      }
+    },
+    "Tikkun Chatzot" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תיקון חצות"
+          }
+        }
+      }
+    },
+    "Time for Birkat HaLevana" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "זמן ברכת הלבנה"
+          }
+        }
+      }
+    },
+    "Time left" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הזמן שנשאר"
+          }
+        }
+      }
+    },
+    "Tisha B'Av" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תשעה באב"
+          }
+        }
+      }
+    },
+    "today" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "היום הזה"
+          }
+        }
+      }
+    },
+    "Today is %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "היום %@."
+          }
+        }
+      }
+    },
+    "Today is Rosh Chodesh %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "היום ראש חודש %@."
+          }
+        }
+      }
+    },
+    "Today's HaNetz" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הנץ החמה היום"
+          }
+        }
+      }
+    },
+    "Today's Hillulot" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הילולות היום"
+          }
+        }
+      }
+    },
+    "Today's hillulot: %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הילולות היום: %@."
+          }
+        }
+      }
+    },
+    "today's information" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "המידע של היום"
+          }
+        }
+      }
+    },
+    "Today's Limudim" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לימודי היום"
+          }
+        }
+      }
+    },
+    "today's times" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הזמנים של היום"
+          }
+        }
+      }
+    },
+    "Tu BiShvat" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ט״ו בשבט"
+          }
+        }
+      }
+    },
+    "Tzais" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "זמן צאת הכוכבים"
+          }
+        }
+      }
+    },
+    "Tzeit Hakochavim" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "יציאת הכוכבים"
+          }
+        }
+      }
+    },
+    "Tzet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "צאת"
+          }
+        }
+      }
+    },
+    "Tzet HaKochavim" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "צאת הכוכבים"
+          }
+        }
+      }
+    },
+    "Tzet Lechumra" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "צאת לחומרא"
+          }
+        }
+      }
+    },
+    "Tzidkatcha is said in place of Tachanun." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אומרים צדקתך במקום תחנון."
+          }
+        }
+      }
+    },
+    "upcoming fast" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הצום הקרוב"
+          }
+        }
+      }
+    },
+    "upcoming holiday" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "המועד הבא"
+          }
+        }
+      }
+    },
+    "upcoming Rosh Chodesh" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ראש חודש הקרוב"
+          }
+        }
+      }
+    },
+    "upcoming tekufa" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "התקופה הקרובה"
+          }
+        }
+      }
+    },
+    "weekly Parasha" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הפרשה"
+          }
+        }
+      }
+    },
+    "Weekly Tehilim" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תהלים השבועי"
+          }
+        }
+      }
+    },
+    "west" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מערב"
+          }
+        }
+      }
+    },
+    "when the stars come out" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הכוכבים"
+          }
+        }
+      }
+    },
+    "yahrzeits" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ימי פטירה"
+          }
+        }
+      }
+    },
+    "Yerushalmi" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ירושלמי"
+          }
+        }
+      }
+    },
+    "Yerushalmi Yomi" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הירושלמי היומי"
+          }
+        }
+      }
+    },
+    "Yom Kippur" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "יום כיפור"
+          }
+        }
+      }
+    },
+    "Yom Tov" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "יום טוב"
+          }
+        }
+      }
+    },
+    "Yom Tov candle lighting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הדלקת נרות של יום טוב"
+          }
+        }
+      }
+    },
+    "Zman" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "זמן"
+          }
+        }
+      }
+    },
+    "Zmanim" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "זמני היום"
           }
         }
       }

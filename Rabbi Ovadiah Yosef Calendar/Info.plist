@@ -6,6 +6,21 @@
 	<array>
 		<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 	</array>
+	<key>INAlternativeAppNames</key>
+	<array>
+		<dict>
+			<key>INAlternativeAppName</key>
+			<string>APP_NAME_SYNONYM_1</string>
+		</dict>
+		<dict>
+			<key>INAlternativeAppName</key>
+			<string>APP_NAME_SYNONYM_2</string>
+		</dict>
+		<dict>
+			<key>INAlternativeAppName</key>
+			<string>APP_NAME_SYNONYM_3</string>
+		</dict>
+	</array>
 	<key>LSMinimumSystemVersion</key>
 	<string>12.0</string>
 	<key>NSAppTransportSecurity</key>

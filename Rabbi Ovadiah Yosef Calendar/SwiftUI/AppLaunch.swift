@@ -19,7 +19,22 @@ import CoreLocation
 import KosherSwift
 import ROYZmanimKit
 
-/// The selected tab, shared so a Home Screen shortcut can choose it.
+/// A page that can be opened from outside the app's own screens (Siri, see SiriPage).
+enum AppPage: Equatable {
+    case limudim, zmanim, netz, molad, jerusalemDirection, horizon, location, elevation, settings
+    /// The siddur's list, or one of its prayers, by the name `GlobalStruct.chosenPrayer` has for it.
+    case siddur(prayer: String?)
+
+    var tab: Int {
+        switch self {
+        case .limudim: return TabRouter.limudim
+        case .siddur: return TabRouter.siddur
+        default: return TabRouter.zmanim
+        }
+    }
+}
+
+/// The selected tab, shared so a Home Screen shortcut or Siri can choose it.
 final class TabRouter: ObservableObject {
     static let shared = TabRouter()
     static let limudim = 1, zmanim = 2, siddur = 3
@@ -31,6 +46,18 @@ final class TabRouter: ObservableObject {
     @Published private(set) var openedByShortcut = false
     /// The zemanim tab shows today's date and times: the splash is cut short.
     @Published private(set) var zmanimAreReady = false
+
+    /// A page for its tab to open, now or when the tab is first built; the tab clears it.
+    @Published var requestedPage: AppPage?
+
+    /// Opens a page, over whatever is open. Before the setup there is only the setup.
+    func open(_ page: AppPage) {
+        guard UserDefaults.getMyUserDefaults().bool(forKey: "isSetup") else { return }
+        openedByShortcut = true
+        requestedPage = page
+        selectedTab = page.tab
+        if page.tab != Self.zmanim && !zmanimAreReady { AppLaunch.openedOnAnotherTab() }
+    }
 
     func zmanimAreShown() {
         guard !zmanimAreReady else { return }
@@ -78,6 +105,12 @@ enum AppLaunch {
     }
 
     private static func show(_ place: KnownPlace, _ defaults: UserDefaults) {
+        let geoLocation = geoLocation(of: place, defaults)
+        ROYZmanim.currentGeoLocation = geoLocation
+        GlobalStruct.geoLocation = geoLocation
+    }
+
+    static func geoLocation(of place: KnownPlace, _ defaults: UserDefaults) -> GeoLocation {
         // Same name and elevation rules as ZmanimView.resolveElevation, without its lookups.
         let name = place.name.isEmpty ? "Lat: \(place.latitude) Long: \(place.longitude)" : place.name
         var elevation = 0.0
@@ -86,9 +119,7 @@ enum AppLaunch {
         } else if defaults.bool(forKey: "useElevation") && GroundElevation.hasUsableElevation(defaults, name) {
             elevation = defaults.double(forKey: "elevation" + name)
         }
-        let geoLocation = GeoLocation(locationName: name, latitude: place.latitude, longitude: place.longitude, elevation: elevation,
-                                      timeZone: place.timeZone.corrected())
-        ROYZmanim.currentGeoLocation = geoLocation
-        GlobalStruct.geoLocation = geoLocation
+        return GeoLocation(locationName: name, latitude: place.latitude, longitude: place.longitude, elevation: elevation,
+                           timeZone: place.timeZone.corrected())
     }
 }

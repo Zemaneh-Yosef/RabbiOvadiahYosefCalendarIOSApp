@@ -74,25 +74,30 @@ struct LimudimView: View {
     }
     
     func updateLimudim() {
-        limudim = []
+        limudim = Self.limudim(on: GlobalStruct.jewishCalendar, seeMore: seeMore)
+    }
+
+    /// The day's limudim; `seeMore` adds the ones under "See more...".
+    static func limudim(on jewishCalendar: JewishCalendar, seeMore: Bool) -> [ZmanListEntry] {
+        var limudim: [ZmanListEntry] = []
         let hebrewDateFormatter = HebrewDateFormatter()
         hebrewDateFormatter.hebrewFormat = true
         hebrewDateFormatter.useGershGershayim = false
-        let dafYomi = GlobalStruct.jewishCalendar.getDafYomiBavli()
+        let dafYomi = jewishCalendar.getDafYomiBavli()
         if dafYomi != nil {
             limudim.append(ZmanListEntry(title:"Daf Yomi: ".localized() + hebrewDateFormatter.formatDafYomiBavli(daf: dafYomi!)))
         }
-        let yerushalmiYomi = YerushalmiYomiCalculator.getDafYomiYerushalmi(jewishCalendar: GlobalStruct.jewishCalendar)
+        let yerushalmiYomi = YerushalmiYomiCalculator.getDafYomiYerushalmi(jewishCalendar: jewishCalendar)
         if yerushalmiYomi != nil {
             limudim.append(ZmanListEntry(title:"Yerushalmi Vilna Yomi: ".localized() + hebrewDateFormatter.formatDafYomiYerushalmi(daf: yerushalmiYomi)))
         } else {
             limudim.append(ZmanListEntry(title:"No Yerushalmi Vilna Yomi".localized()))
         }
-        let mishnaYomi = MishnaYomi().getMishnaYomi(jewishCalendar: GlobalStruct.jewishCalendar, useHebrewText: true)
+        let mishnaYomi = MishnaYomi().getMishnaYomi(jewishCalendar: jewishCalendar, useHebrewText: true)
         if mishnaYomi != nil {
             limudim.append(ZmanListEntry(title: "Mishna Yomi: ".localized() + (mishnaYomi ?? "")))
         }
-        let halachaSegments = HalachaYomi.getDailyLearning(date: GlobalStruct.jewishCalendar.workingDate)
+        let halachaSegments = HalachaYomi.getDailyLearning(date: jewishCalendar.workingDate)
         if halachaSegments != nil {
             var halacha = halachaSegments![0].bookName.appending(" ")
             for segment in halachaSegments! {
@@ -108,10 +113,10 @@ struct LimudimView: View {
         }
         
         if !seeMore {
-            return
+            return limudim
         }
         
-        limudim.append(ZmanListEntry(title: "Daily Chafetz Chaim: ".localized() + ChafetzChayimYomi.getChafetzChayimYomi(jewishCalendar: GlobalStruct.jewishCalendar)))
+        limudim.append(ZmanListEntry(title: "Daily Chafetz Chaim: ".localized() + ChafetzChayimYomi.getChafetzChayimYomi(jewishCalendar: jewishCalendar)))
         
         var dailyMonthlyTehilim: Array<String>
         if (Locale.isHebrewLocale()) {
@@ -144,7 +149,7 @@ struct LimudimView: View {
                 "קיט:צז - קיט:קעו", // 119:97 - 119:176
                 "קכ - קלד",     // 120 - 134
                 "קלה - קלט",     // 135 - 139
-                "קמ - " + (GlobalStruct.jewishCalendar.getDaysInJewishMonth() == 29 ? "קנ" : "קמה"), // 140 - 150 or 145
+                "קמ - " + (jewishCalendar.getDaysInJewishMonth() == 29 ? "קנ" : "קמה"), // 140 - 150 or 145
                 "קמה - קנ"       // 145 - 150
             ]
         } else {
@@ -177,10 +182,10 @@ struct LimudimView: View {
                 "119:97 - 119:176",
                 "120 - 134",
                 "135 - 139",
-                "140 - \(GlobalStruct.jewishCalendar.getDaysInJewishMonth() == 29 ? String(150) : String(145))",
+                "140 - \(jewishCalendar.getDaysInJewishMonth() == 29 ? String(150) : String(145))",
                 "145 - 150"]
         }
-        limudim.append(ZmanListEntry(title: "Daily Tehilim ".localized() + "(Monthly)".localized() + ": " + dailyMonthlyTehilim[GlobalStruct.jewishCalendar.getJewishDayOfMonth() - 1]))
+        limudim.append(ZmanListEntry(title: "Daily Tehilim ".localized() + "(Monthly)".localized() + ": " + dailyMonthlyTehilim[jewishCalendar.getJewishDayOfMonth() - 1]))
         
         var dailyWeeklyTehilim: Array<String>
         if (Locale.isHebrewLocale()) {
@@ -204,16 +209,16 @@ struct LimudimView: View {
                 "120 - 150"
             ]
         }
-        limudim.append(ZmanListEntry(title: "Daily Tehilim ".localized() + "(Weekly)".localized() + ": " + dailyWeeklyTehilim[GlobalStruct.jewishCalendar.getDayOfWeek() - 1]))
+        limudim.append(ZmanListEntry(title: "Daily Tehilim ".localized() + "(Weekly)".localized() + ": " + dailyWeeklyTehilim[jewishCalendar.getDayOfWeek() - 1]))
         
-        let dailyMishnehTorah = DailyMishnehTorah.getDailyLearning(date: GlobalStruct.jewishCalendar.workingDate)
+        let dailyMishnehTorah = DailyMishnehTorah.getDailyLearning(date: jewishCalendar.workingDate)
         if dailyMishnehTorah != nil {
             limudim.append(ZmanListEntry(title: "Rambam Yomi: ".localized()
                 .appending(dailyMishnehTorah!.bookName)
                 .appending(" ")
                 .appending(dailyMishnehTorah!.chapter)))
         }
-        let dailyMishnehTorah3 = DailyMishnehTorah.getDailyLearning3(date: GlobalStruct.jewishCalendar.workingDate)
+        let dailyMishnehTorah3 = DailyMishnehTorah.getDailyLearning3(date: jewishCalendar.workingDate)
         if dailyMishnehTorah3 != nil {
             var rambam3Learnings = ""
             for reading in dailyMishnehTorah3! {
@@ -228,19 +233,24 @@ struct LimudimView: View {
             limudim.append(ZmanListEntry(title: "Rambam Yomi 3 Chapters: ".localized().appending("\n").appending(String(rambam3Learnings[..<endIndex]))))
         }
         
-        if (GlobalStruct.jewishCalendar.getJewishMonth() == JewishCalendar.NISSAN) {
-            let title = NisanLimudYomi.getNisanLimudYomiTitle(day: GlobalStruct.jewishCalendar.getJewishDayOfMonth());
-            let reading = NisanLimudYomi.getNisanLimudYomiReading(day: GlobalStruct.jewishCalendar.getJewishDayOfMonth());
+        if (jewishCalendar.getJewishMonth() == JewishCalendar.NISSAN) {
+            let title = NisanLimudYomi.getNisanLimudYomiTitle(day: jewishCalendar.getJewishDayOfMonth());
+            let reading = NisanLimudYomi.getNisanLimudYomiReading(day: jewishCalendar.getJewishDayOfMonth());
             
             if (!title.isEmpty) {
                 limudim.append(ZmanListEntry(title: "Daily Nasi: ".localized() + title, desc: reading));
             }
         }
+        return limudim
     }
     
     // Method to load JSON from the file and decode it into a Swift object
     func updateHillulot() {
-        hiloulot = []
+        hiloulot = Self.hillulot(on: GlobalStruct.jewishCalendar)
+    }
+
+    static func hillulot(on jewishCalendar: JewishCalendar) -> [ZmanListEntry] {
+        var hiloulot: [ZmanListEntry] = []
         // Get the file path for the JSON file
         if let path = Bundle.main.path(forResource: Locale.isHebrewLocale() ? "hiloulah_he" : "hiloulah_en", ofType: "json") {
             do {
@@ -250,11 +260,11 @@ struct LimudimView: View {
                 // Parse the data using SwiftyJSON
                 let json = try JSON(data: data)
                 
-                var month = GlobalStruct.jewishCalendar.getNissanStartingJewishMonth()
-                if month == 13 && !GlobalStruct.jewishCalendar.isJewishLeapYear() {// edge case for Adar in non leap years
+                var month = jewishCalendar.getNissanStartingJewishMonth()
+                if month == 13 && !jewishCalendar.isJewishLeapYear() {// edge case for Adar in non leap years
                     month = 12
                 }
-                let day = GlobalStruct.jewishCalendar.getJewishDayOfMonth()
+                let day = jewishCalendar.getJewishDayOfMonth()
                 var monthString: String
                 var dayString: String
                 if month <= 9 {
@@ -287,7 +297,7 @@ struct LimudimView: View {
                         hiloulot.append(entry)
                     }
                 }
-                if month == 12 && !GlobalStruct.jewishCalendar.isJewishLeapYear() { // plain Adar gets both Adars' hillulot; in a leap year Adar II's stay in Adar II, as on Android
+                if month == 12 && !jewishCalendar.isJewishLeapYear() { // plain Adar gets both Adars' hillulot; in a leap year Adar II's stay in Adar II, as on Android
                     // Retrieve the array from the JSON for the other Adar
                     if let currentHillulot = json["13\(dayString)"].array {
                         
@@ -316,6 +326,7 @@ struct LimudimView: View {
                 print("Error reading or parsing the hillulot JSON file: \(error)")
             }
         }
+        return hiloulot
     }
     
     func alerts(view: any View) -> some View {
@@ -493,6 +504,17 @@ struct LimudimView: View {
         .onReceive(NotificationCenter.default.publisher(for: GlobalStruct.placeDidChange)) { _ in
             syncCalendarDates() // another sunset
         }
+        .onReceive(TabRouter.shared.$requestedPage) { page in
+            guard page == .limudim else { return }
+            DispatchQueue.main.async {
+                TabRouter.shared.requestedPage = nil
+                showSiddur = false
+                hilulaInfoRequest = nil
+                shouldAdjust = true
+                userChosenDate = Date() // what was asked for is today's
+                syncCalendarDates()
+            }
+        }
         .onChange(of: scenePhase) { newPhase in
             if newPhase == .active {
                 _ = GlobalStruct.resetChosenDateIfUserWasAway()
@@ -606,6 +628,18 @@ struct LimudimView: View {
         return date
     }
     
+    /// The masechtot in English letters, as Sefaria's links have them.
+    static let masechtotBavli = ["Berakhot", "Shabbat", "Eruvin", "Pesachim", "Shekalim",
+        "Yoma", "Sukkah", "Beitzah", "Rosh_Hashanah", "Taanit", "Megillah", "Moed_Katan", "Chagigah", "Yevamot",
+        "Ketubot", "Nedarim", "Nazir", "Sotah", "Gittin", "Kiddushin", "Bava_Kamma", "Bava_Metzia", "Bava_Batra",
+        "Sanhedrin", "Makkot", "Shevuot", "Avodah_Zarah", "Horayot", "Zevachim", "Menachot", "Chullin", "Bekhorot",
+        "Arakhin", "Temurah", "Keritot", "Meilah", "Kinnim", "Tamid", "Midot", "Niddah" ]
+    static let masechtotYerushalmi = ["Berakhot", "Peah", "Demai", "Kilayim", "Sheviit",
+        "Terumot", "Maasrot", "Maaser_Sheni", "Challah", "Orlah", "Bikkurim", "Shabbat", "Eruvin", "Pesachim",
+        "Beitzah", "Rosh_Hashanah", "Yoma", "Sukkah", "Taanit", "Shekalim", "Megillah", "Chagigah", "Moed_Katan",
+        "Yevamot", "Ketubot", "Sotah", "Nedarim", "Nazir", "Gittin", "Kiddushin", "Bava_Kamma", "Bava_Metzia",
+        "Bava_Batra", "Shevuot", "Makkot", "Sanhedrin", "Avodah_Zarah", "Horayot", "Niddah", "No Daf Today" ]
+
     func openSefariaLink(selectedLimud: ZmanListEntry?) {
         // the same day the list shows (after sunset, the next day), undone below with the same flag
         let shift = isToday() && isAfterSunset() && shouldAdjust
@@ -614,13 +648,8 @@ struct LimudimView: View {
         }
         if selectedLimud!.title.contains("Daf Yomi: ".localized()) {
             let dafObject = YomiCalculator.getDafYomiBavli(jewishCalendar: GlobalStruct.jewishCalendar)
-            let masechtotBavliSefariaTransliterated = ["Berakhot", "Shabbat", "Eruvin", "Pesachim", "Shekalim",
-                                                       "Yoma", "Sukkah", "Beitzah", "Rosh_Hashanah", "Taanit", "Megillah", "Moed_Katan", "Chagigah", "Yevamot",
-                                                       "Ketubot", "Nedarim", "Nazir", "Sotah", "Gittin", "Kiddushin", "Bava_Kamma", "Bava_Metzia", "Bava_Batra",
-                                                       "Sanhedrin", "Makkot", "Shevuot", "Avodah_Zarah", "Horayot", "Zevachim", "Menachot", "Chullin", "Bekhorot",
-                                                       "Arakhin", "Temurah", "Keritot", "Meilah", "Kinnim", "Tamid", "Midot", "Niddah" ]
             if dafObject != nil {
-                dafObject!.setMasechtaTransliterated(masechtosBavliTransliterated: masechtotBavliSefariaTransliterated)
+                dafObject!.setMasechtaTransliterated(masechtosBavliTransliterated: Self.masechtotBavli)
                 let masechta = dafObject!.getMasechtaTransliterated()
                 let daf = dafObject!.getDaf()
                 
@@ -646,13 +675,8 @@ struct LimudimView: View {
             }
         } else if selectedLimud!.title.contains("Yerushalmi Vilna Yomi: ".localized()) {
             let dafYomiYerushalmi = YerushalmiYomiCalculator.getDafYomiYerushalmi(jewishCalendar: GlobalStruct.jewishCalendar)
-            let masechtotYerushalmiTransliterated = ["Berakhot", "Peah", "Demai", "Kilayim", "Sheviit",
-                                                     "Terumot", "Maasrot", "Maaser_Sheni", "Challah", "Orlah", "Bikkurim", "Shabbat", "Eruvin", "Pesachim",
-                                                     "Beitzah", "Rosh_Hashanah", "Yoma", "Sukkah", "Taanit", "Shekalim", "Megillah", "Chagigah", "Moed_Katan",
-                                                     "Yevamot", "Ketubot", "Sotah", "Nedarim", "Nazir", "Gittin", "Kiddushin", "Bava_Kamma", "Bava_Metzia",
-                                                     "Bava_Batra", "Shevuot", "Makkot", "Sanhedrin", "Avodah_Zarah", "Horayot", "Niddah", "No Daf Today" ]
             if dafYomiYerushalmi != nil {
-                dafYomiYerushalmi!.setYerushalmiMasechtaTransliterated(masechtosYerushalmiTransliterated: masechtotYerushalmiTransliterated)
+                dafYomiYerushalmi!.setYerushalmiMasechtaTransliterated(masechtosYerushalmiTransliterated: Self.masechtotYerushalmi)
                 YerushalmiSefariaLink.link(masechta: dafYomiYerushalmi!.getYerushalmiMasechtaTransliterated(), daf: dafYomiYerushalmi!.getDaf()) { url in
                     if let url {
                         UIApplication.shared.open(url)
