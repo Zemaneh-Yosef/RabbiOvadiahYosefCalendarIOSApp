@@ -858,6 +858,7 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
         }
         // the weather-accurate calendar (ROYZmanim): the data the app loaded (in memory or stored), no network
         zmanimCalendar = ROYZmanim.calendar(geoLocation: GeoLocation(locationName: locationName, latitude: lat, longitude: long, elevation: elevation, timeZone: timezone), defaults: defaults)
+        refreshWidgetTimes()
         scheduleSunriseNotifications()// always call this first as it removes all previously set notifications
         scheduleSunsetNotifications()
         scheduleZmanimNotifications()
@@ -938,6 +939,7 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
         }
         // the weather-accurate calendar (ROYZmanim): the data the app loaded (in memory or stored), no network
         zmanimCalendar = ROYZmanim.calendar(geoLocation: GeoLocation(locationName: self.locationName, latitude: lat, longitude: long, elevation: elevation, timeZone: timezone), defaults: defaults)
+        refreshWidgetTimes()
         jewishCalendar = JewishCalendar(workingDate: Date(), timezone: timezone)
         jewishCalendar.inIsrael = defaults.bool(forKey: "inIsrael")
         jewishCalendar.useModernHolidays = true
@@ -945,6 +947,13 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
         scheduleSunsetNotifications()
         scheduleZmanimNotifications()
         finishSettingNotifications()
+    }
+
+    /// The widgets' times follow whatever the notifications are set again for: another place, elevation or day.
+    private func refreshWidgetTimes() {
+        #if os(iOS)
+        WidgetZmanimSync.refresh(geoLocation: zmanimCalendar.geoLocation, defaults: defaults)
+        #endif
     }
 
     func setLocation(defaultsLN:String, defaultsLat:String, defaultsLong:String, defaultsTimezone:String) {
