@@ -718,7 +718,7 @@ struct ZmanimView: View {
         syncCalendarDates()
         setNextUpcomingZman()
         updateZmanimList()
-        WidgetCenter.shared.reloadAllTimelines()
+        WidgetZmanimSync.refresh(geoLocation: zmanimCalendar.geoLocation, defaults: defaults)
         NotificationManager.instance.initializeLocationObjectsAndSetNotifications()
         let locationName = self.locationName
         WatchZmanimSync.refresh(geoLocation: zmanimCalendar.geoLocation, defaults: defaults) {

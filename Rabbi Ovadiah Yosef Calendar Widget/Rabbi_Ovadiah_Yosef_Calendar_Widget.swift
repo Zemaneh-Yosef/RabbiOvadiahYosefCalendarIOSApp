@@ -338,9 +338,8 @@ func getHebrewDate(language: LanguageSetting, timezone: TimeZone = .current, for
             String(jewishCalendar.getJewishYear())]
 }
 
-/// The calendar for the place the app is set to (ROYZmanim's weather-accurate calendar).
-/// - loadData: first load the place's newer weather / terrain / haze data, waiting at most a few seconds (timelines);
-///   false: only what the app stored (snapshots, previews).
+/// The calendar for the place the app is set to, with the times the app prepared (`WidgetZmanimSync`): reading the weather
+/// and terrain here would use more memory than a widget may.
 public func getZmanimCalendarWithLocation(loadData: Bool = true, completion: @escaping (ROYZmanimCalendar) -> Void) {
     let defaults = UserDefaults.getMyUserDefaults()
 

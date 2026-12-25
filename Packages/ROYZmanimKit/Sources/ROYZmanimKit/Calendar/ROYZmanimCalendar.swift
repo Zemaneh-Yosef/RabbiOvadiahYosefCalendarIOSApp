@@ -193,6 +193,19 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
         return getSolarMidnight().map { min($0, tzeit) } ?? tzeit
     }
 
+    /// The day of `date`'s year that the Amudei Horaah zmanim are measured from (KosherSwift's equinox).
+    public static func equinox(of date: LocalDate) -> LocalDate { LocalDate(year: date.year, month: 3, day: 17) }
+
+    /// With synced times, from that day's own: KosherSwift asks a plain calendar, which doesn't know them.
+    override open func getEquinoxPercentOfShaahZmanis(degrees: Double, sunset: Bool) -> Double? {
+        let equinox = Self.equinox(of: localDate)
+        guard syncedDays?(equinox) != nil else { return super.getEquinoxPercentOfShaahZmanis(degrees: degrees, sunset: sunset) }
+        let calendar = copy()
+        calendar.localDate = equinox
+        let percentage = calendar.getPercentOfShaahZmanisFromDegrees(degrees: degrees, sunset: sunset)
+        return percentage == Double.leastNonzeroMagnitude ? nil : percentage
+    }
+
     // MARK: Visible sunrise
 
     /// The place and date of the visible sunrise (ending with the date, for the store's pruning).

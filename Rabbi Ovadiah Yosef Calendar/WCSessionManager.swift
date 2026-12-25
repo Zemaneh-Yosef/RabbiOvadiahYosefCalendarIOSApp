@@ -153,15 +153,6 @@ enum WatchZmanimSync {
 
     /// The table for a place from the data in memory or stored (SyncedZmanim's format).
     static func buildTable(geoLocation: GeoLocation, defaults: UserDefaults) -> String? {
-        let calendar = ROYZmanim.calendar(geoLocation: geoLocation, defaults: defaults)
-        let today = calendar.localDate
-        var days: [String: ROYSyncedDay] = [:]
-        for offset in -daysBefore...daysAfter {
-            let date = today.plusDays(offset)
-            calendar.localDate = date
-            days[date.description] = calendar.syncedDay(onlyKnownNetz: offset < 0) // yesterday's visible sunrise has passed
-        }
-        return SyncedZmanim(v: SyncedZmanim.version, lat: geoLocation.getLatitude(), lon: geoLocation.getLongitude(),
-                            tz: geoLocation.getTimeZone().identifier, days: days).json()
+        SyncedZmanim(geoLocation: geoLocation, days: SyncedZmanim.days(-daysBefore...daysAfter, geoLocation: geoLocation, defaults: defaults)).json()
     }
 }

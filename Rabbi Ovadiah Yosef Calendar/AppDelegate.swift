@@ -61,7 +61,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
             complete(false)
         }
         NotificationManager.instance.setNotificationsIfNotDoneToday {
-            complete(true)
+            WidgetZmanimSync.whenSaved { complete(true) }
         }
     }
 
