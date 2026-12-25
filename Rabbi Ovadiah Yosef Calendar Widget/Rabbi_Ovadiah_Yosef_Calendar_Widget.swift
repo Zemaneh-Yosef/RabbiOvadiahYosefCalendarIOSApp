@@ -233,7 +233,10 @@ struct Rabbi_Ovadiah_Yosef_Calendar_WidgetEntryView : View {
                         .replacingOccurrences(of: "There is Tachanun today", with: "Tachanun")
                         .replacingOccurrences(of: "There is only Tachanun in the morning", with: "Tachanun Morning Only"))
                         .padding(.bottom, .leastNormalMagnitude)
-                    Text(entry.daf)
+                    Link(destination: WidgetPage.limudim) {
+                        Text(entry.daf)
+                            .foregroundStyle(Color.primary)
+                    }
                 }
             }
         default:
@@ -254,6 +257,7 @@ struct Rabbi_Ovadiah_Yosef_Calendar_Widget: Widget {
         IntentConfiguration(kind: kind, intent: ConfigurationIntent.self, provider: Provider()) { entry in
             Rabbi_Ovadiah_Yosef_Calendar_WidgetEntryView(entry: entry)
                 .widgetBackground(backgroundView: EmptyView())
+                .widgetURL(WidgetPage.zmanim)
         }
         .configurationDisplayName("Rabbi Ovadiah Yosef Calendar Widget".localized())
         .description("This is a widget that will show relevant zmanim.".localized())

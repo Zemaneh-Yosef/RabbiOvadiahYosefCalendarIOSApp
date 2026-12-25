@@ -24,19 +24,23 @@ struct Rabbi_Ovadiah_Yosef_Calendar_WidgetLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: Rabbi_Ovadiah_Yosef_Calendar_WidgetAttributes.self) { context in
             // Lock screen/banner UI goes here
-            if context.isStale || context.state.endTime.timeIntervalSince1970 < Date().timeIntervalSince1970 {
-                Text("The Zman has passed!")
-            } else {
-                VStack {
-                    HStack {
-                        Text(context.attributes.zmanName).font(.headline)
-                        Text(" : ")
-                        Text(timerInterval: Date()...max(Date(), context.state.endTime), countsDown: true)
+            Group {
+                if context.isStale || context.state.endTime.timeIntervalSince1970 < Date().timeIntervalSince1970 {
+                    Text("The Zman has passed!")
+                } else {
+                    VStack {
+                        HStack {
+                            Text(context.attributes.zmanName).font(.headline)
+                            Text(" : ")
+                            Text(timerInterval: Date()...max(Date(), context.state.endTime), countsDown: true)
+                        }
+                        ProgressView(timerInterval: .init(uncheckedBounds: (Date(), context.state.endTime)))
+                            .tint(.primary)
                     }
-                    ProgressView(timerInterval: .init(uncheckedBounds: (Date(), context.state.endTime)))
+                    .padding(.all)
                 }
-                .padding(.all)
             }
+            .widgetURL(WidgetPage.zmanim)
         } dynamicIsland: { context in
             DynamicIsland {
                 // Expanded UI goes here.  Compose the expanded UI through
@@ -74,6 +78,7 @@ struct Rabbi_Ovadiah_Yosef_Calendar_WidgetLiveActivity: Widget {
                 Text("⏱️")
             }
             .keylineTint(Color.red)
+            .widgetURL(WidgetPage.zmanim)
         }
     }
 }

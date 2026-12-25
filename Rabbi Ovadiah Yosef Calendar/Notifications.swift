@@ -16,6 +16,15 @@ import SunCalc
 import WidgetKit
 #endif
 
+/// A zman reminder that rings as an alarm.
+struct ZmanAlarm {
+    let zman: String // the zman's name in the settings
+    let date: Date
+    let title: String
+    /// On Shabbat and Yom Tov: a silent alarm takes its place after a minute.
+    let stopsByItself: Bool
+}
+
 class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
     
     static let instance = NotificationManager()
@@ -270,76 +279,71 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
         }
     }
     
+    /// The words of the count of each day, from the first.
+    static let omerCounts = ["הַיּוֹם יוֹם אֶחָד לָעֹמֶר:",
+        "הַיּוֹם שְׁנֵי יָמִים לָעֹמֶר:",
+        "הַיּוֹם שְׁלֹשָׁה יָמִים לָעֹמֶר:",
+        "הַיּוֹם אַרְבָּעָה יָמִים לָעֹמֶר:",
+        "הַיּוֹם חֲמִשָּׁה יָמִים לָעֹמֶר:",
+        "הַיּוֹם שִׁשָּׁה יָמִים לָעֹמֶר:",
+        "הַיּוֹם שִׁבְעָה יָמִים לָעֹמֶר, שֶׁהֵם שָׁבוּעַ אֶחָד:",
+        "הַיּוֹם שְׁמוֹנָה יָמִים לָעֹמֶר, שֶׁהֵם שָׁבוּעַ אֶחָד וְיוֹם אֶחָד:",
+        "הַיּוֹם תִּשְׁעָה יָמִים לָעֹמֶר, שֶׁהֵם שָׁבוּעַ אֶחָד וּשְׁנֵי יָמִים:",
+        "הַיּוֹם עֲשָׂרָה יָמִים לָעֹמֶר, שֶׁהֵם שָׁבוּעַ אֶחָד וּשְׁלֹשָׁה יָמִים:",
+        "הַיּוֹם אַחַד עָשָׂר יוֹם לָעֹמֶר, שֶׁהֵם שָׁבוּעַ אֶחָד וְאַרְבָּעָה יָמִים:",
+        "הַיּוֹם שְׁנֵים עָשָׂר יוֹם לָעֹמֶר, שֶׁהֵם שָׁבוּעַ אֶחָד וַחֲמִשָּׁה יָמִים:",
+        "הַיּוֹם שְׁלֹשָׁה עָשָׂר יוֹם לָעֹמֶר, שֶׁהֵם שָׁבוּעַ אֶחָד וְשִׁשָּׁה יָמִים:",
+        "הַיּוֹם אַרְבָּעָה עָשָׂר יוֹם לָעֹמֶר, שֶׁהֵם שְׁנֵי שָׁבוּעוֹת:",
+        "הַיּוֹם חֲמִשָּׁה עָשָׂר יוֹם לָעֹמֶר, שֶׁהֵם שְׁנֵי שָׁבוּעוֹת ויוֹם אֶחָד:",
+        "הַיּוֹם שִׁשָּׁה עָשָׂר יוֹם לָעֹמֶר, שֶׁהֵם שְׁנֵי שָׁבוּעוֹת וּשְׁנֵי יָמִים:",
+        "הַיּוֹם שִׁבְעָה עָשָׂר יוֹם לָעֹמֶר, שֶׁהֵם שְׁנֵי שָׁבוּעוֹת וּשְׁלֹשָׁה יָמִים:",
+        "הַיּוֹם שְׁמוֹנָה עָשָׂר יוֹם לָעֹמֶר, שֶׁהֵם שְׁנֵי שָׁבוּעוֹת וְאַרְבָּעָה יָמִים:",
+        "הַיּוֹם תִּשְׁעָה עָשָׂר יוֹם לָעֹמֶר, שֶׁהֵם שְׁנֵי שָׁבוּעוֹת וַחֲמִשָּׁה יָמִים:",
+        "הַיּוֹם עֶשְׂרִים יוֹם לָעֹמֶר, שֶׁהֵם שְׁנֵי שָׁבוּעוֹת וְשִׁשָּׁה יָמִים:",
+        "הַיּוֹם אֶחָד וְעֶשְׂרִים יוֹם לָעֹמֶר, שֶׁהֵם שְׁלֹשָׁה שָׁבוּעוֹת:",
+        "הַיּוֹם שְׁנַיִם וְעֶשְׂרִים יוֹם לָעֹמֶר, שֶׁהֵם שְׁלֹשָׁה שָׁבוּעוֹת וְיוֹם אֶחָד:",
+        "הַיּוֹם שְׁלֹשָׁה וְעֶשְׂרִים יוֹם לָעֹמֶר, שֶׁהֵם שְׁלֹשָׁה שָׁבוּעוֹת וּשְׁנֵי יָמִים:",
+        "הַיּוֹם אַרְבָּעָה וְעֶשְׂרִים יוֹם לָעֹמֶר, שֶׁהֵם שְׁלֹשָׁה שָׁבוּעוֹת וּשְׁלֹשָׁה יָמִים:",
+        "הַיּוֹם חֲמִשָּׁה וְעֶשְׂרִים יוֹם לָעֹמֶר, שֶׁהֵם שְׁלֹשָׁה שָׁבוּעוֹת וְאַרְבָּעָה יָמִים:",
+        "הַיּוֹם שִׁשָּׁה וְעֶשְׂרִים יוֹם לָעֹמֶר, שֶׁהֵם שְׁלֹשָׁה שָׁבוּעוֹת וַחֲמִשָּׁה יָמִים:",
+        "הַיּוֹם שִׁבְעָה וְעֶשְׂרִים יוֹם לָעֹמֶר, שֶׁהֵם שְׁלֹשָׁה שָׁבוּעוֹת וְשִׁשָּׁה יָמִים:",
+        "הַיּוֹם שְׁמוֹנָה וְעֶשְׂרִים יוֹם לָעֹמֶר, שֶׁהֵם אַרְבָּעָה שָׁבוּעוֹת:",
+        "הַיּוֹם תִּשְׁעָה וְעֶשְׂרִים יוֹם לָעֹמֶר, שֶׁהֵם אַרְבָּעָה שָׁבוּעוֹת וְיוֹם אֶחָד:",
+        "הַיּוֹם שְׁלֹשִׁים יוֹם לָעֹמֶר, שֶׁהֵם אַרְבָּעָה שָׁבוּעוֹת וּשְׁנֵי יָמִים:",
+        "הַיּוֹם אֶחָד וּשְׁלֹשִׁים יוֹם לָעֹמֶר, שֶׁהֵם אַרְבָּעָה שָׁבוּעוֹת וּשְׁלֹשָׁה יָמִים:",
+        "הַיּוֹם שְׁנַיִם וּשְׁלֹשִׁים יוֹם לָעֹמֶר, שֶׁהֵם אַרְבָּעָה שָׁבוּעוֹת וְאַרְבָּעָה יָמִים:",
+        "הַיּוֹם שְׁלֹשָׁה וּשְׁלֹשִׁים יוֹם לָעֹמֶר, שֶׁהֵם אַרְבָּעָה שָׁבוּעוֹת וַחֲמִשָּׁה יָמִים:",
+        "הַיּוֹם אַרְבָּעָה וּשְׁלֹשִׁים יוֹם לָעֹמֶר, שֶׁהֵם אַרְבָּעָה שָׁבוּעוֹת וְשִׁשָּׁה יָמִים:",
+        "הַיּוֹם חֲמִשָּׁה וּשְׁלֹשִׁים יוֹם לָעֹמֶר, שֶׁהֵם חֲמִשָּׁה שָׁבוּעוֹת:",
+        "הַיּוֹם שִׁשָּׁה וּשְׁלֹשִׁים יוֹם לָעֹמֶר, שֶׁהֵם חֲמִשָּׁה שָׁבוּעוֹת וְיוֹם אֶחָד:",
+        "הַיּוֹם שִׁבְעָה וּשְׁלֹשִׁים יוֹם לָעֹמֶר, שֶׁהֵם חֲמִשָּׁה שָׁבוּעוֹת וּשְׁנֵי יָמִים:",
+        "הַיּוֹם שְׁמוֹנָה וּשְׁלֹשִׁים יוֹם לָעֹמֶר, שֶׁהֵם חֲמִשָּׁה שָׁבוּעוֹת וּשְׁלֹשָׁה יָמִים:",
+        "הַיּוֹם תִּשְׁעָה וּשְׁלֹשִׁים יוֹם לָעֹמֶר, שֶׁהֵם חֲמִשָּׁה שָׁבוּעוֹת וְאַרְבָּעָה יָמִים:",
+        "הַיּוֹם אַרְבָּעִים יוֹם לָעֹמֶר, שֶׁהֵם חֲמִשָּׁה שָׁבוּעוֹת וַחֲמִשָּׁה יָמִים:",
+        "הַיּוֹם אֶחָד וְאַרְבָּעִים יוֹם לָעֹמֶר, שֶׁהֵם חֲמִשָּׁה שָׁבוּעוֹת וְשִׁשָּׁה יָמִים:",
+        "הַיּוֹם שְׁנַיִם וְאַרְבָּעִים יוֹם לָעֹמֶר, שֶׁהֵם שִׁשָּׁה שָׁבוּעוֹת:",
+        "הַיּוֹם שְׁלֹשָׁה וְאַרְבָּעִים יוֹם לָעֹמֶר, שֶׁהֵם שִׁשָּׁה שָׁבוּעוֹת וְיוֹם אֶחָד:",
+        "הַיּוֹם אַרְבָּעָה וְאַרְבָּעִים יוֹם לָעֹמֶר, שֶׁהֵם שִׁשָּׁה שָׁבוּעוֹת וּשְׁנֵי יָמִים:",
+        "הַיּוֹם חֲמִשָּׁה וְאַרְבָּעִים יוֹם לָעֹמֶר, שֶׁהֵם שִׁשָּׁה שָׁבוּעוֹת וּשְׁלֹשָׁה יָמִים:",
+        "הַיּוֹם שִׁשָּׁה וְאַרְבָּעִים יוֹם לָעֹמֶר, שֶׁהֵם שִׁשָּׁה שָׁבוּעוֹת וְאַרְבָּעָה יָמִים:",
+        "הַיּוֹם שִׁבְעָה וְאַרְבָּעִים יוֹם לָעֹמֶר, שֶׁהֵם שִׁשָּׁה שָׁבוּעוֹת וַחֲמִשָּׁה יָמִים:",
+        "הַיּוֹם שְׁמוֹנָה וְאַרְבָּעִים יוֹם לָעֹמֶר, שֶׁהֵם שִׁשָּׁה שָׁבוּעוֹת וְשִׁשָּׁה יָמִים:",
+        "הַיּוֹם תִּשְׁעָה וְאַרְבָּעִים יוֹם לָעֹמֶר, שֶׁהֵם שִׁבְעָה שָׁבוּעוֹת:"]
+
     fileprivate func scheduleOmerNotifications() {
-        let omerList = ["הַיּוֹם יוֹם אֶחָד לָעֹמֶר:",
-                        "הַיּוֹם שְׁנֵי יָמִים לָעֹמֶר:",
-                        "הַיּוֹם שְׁלֹשָׁה יָמִים לָעֹמֶר:",
-                        "הַיּוֹם אַרְבָּעָה יָמִים לָעֹמֶר:",
-                        "הַיּוֹם חֲמִשָּׁה יָמִים לָעֹמֶר:",
-                        "הַיּוֹם שִׁשָּׁה יָמִים לָעֹמֶר:",
-                        "הַיּוֹם שִׁבְעָה יָמִים לָעֹמֶר, שֶׁהֵם שָׁבוּעַ אֶחָד:",
-                        "הַיּוֹם שְׁמוֹנָה יָמִים לָעֹמֶר, שֶׁהֵם שָׁבוּעַ אֶחָד וְיוֹם אֶחָד:",
-                        "הַיּוֹם תִּשְׁעָה יָמִים לָעֹמֶר, שֶׁהֵם שָׁבוּעַ אֶחָד וּשְׁנֵי יָמִים:",
-                        "הַיּוֹם עֲשָׂרָה יָמִים לָעֹמֶר, שֶׁהֵם שָׁבוּעַ אֶחָד וּשְׁלֹשָׁה יָמִים:",
-                        "הַיּוֹם אַחַד עָשָׂר יוֹם לָעֹמֶר, שֶׁהֵם שָׁבוּעַ אֶחָד וְאַרְבָּעָה יָמִים:",
-                        "הַיּוֹם שְׁנֵים עָשָׂר יוֹם לָעֹמֶר, שֶׁהֵם שָׁבוּעַ אֶחָד וַחֲמִשָּׁה יָמִים:",
-                        "הַיּוֹם שְׁלֹשָׁה עָשָׂר יוֹם לָעֹמֶר, שֶׁהֵם שָׁבוּעַ אֶחָד וְשִׁשָּׁה יָמִים:",
-                        "הַיּוֹם אַרְבָּעָה עָשָׂר יוֹם לָעֹמֶר, שֶׁהֵם שְׁנֵי שָׁבוּעוֹת:",
-                        "הַיּוֹם חֲמִשָּׁה עָשָׂר יוֹם לָעֹמֶר, שֶׁהֵם שְׁנֵי שָׁבוּעוֹת ויוֹם אֶחָד:",
-                        "הַיּוֹם שִׁשָּׁה עָשָׂר יוֹם לָעֹמֶר, שֶׁהֵם שְׁנֵי שָׁבוּעוֹת וּשְׁנֵי יָמִים:",
-                        "הַיּוֹם שִׁבְעָה עָשָׂר יוֹם לָעֹמֶר, שֶׁהֵם שְׁנֵי שָׁבוּעוֹת וּשְׁלֹשָׁה יָמִים:",
-                        "הַיּוֹם שְׁמוֹנָה עָשָׂר יוֹם לָעֹמֶר, שֶׁהֵם שְׁנֵי שָׁבוּעוֹת וְאַרְבָּעָה יָמִים:",
-                        "הַיּוֹם תִּשְׁעָה עָשָׂר יוֹם לָעֹמֶר, שֶׁהֵם שְׁנֵי שָׁבוּעוֹת וַחֲמִשָּׁה יָמִים:",
-                        "הַיּוֹם עֶשְׂרִים יוֹם לָעֹמֶר, שֶׁהֵם שְׁנֵי שָׁבוּעוֹת וְשִׁשָּׁה יָמִים:",
-                        "הַיּוֹם אֶחָד וְעֶשְׂרִים יוֹם לָעֹמֶר, שֶׁהֵם שְׁלֹשָׁה שָׁבוּעוֹת:",
-                        "הַיּוֹם שְׁנַיִם וְעֶשְׂרִים יוֹם לָעֹמֶר, שֶׁהֵם שְׁלֹשָׁה שָׁבוּעוֹת וְיוֹם אֶחָד:",
-                        "הַיּוֹם שְׁלֹשָׁה וְעֶשְׂרִים יוֹם לָעֹמֶר, שֶׁהֵם שְׁלֹשָׁה שָׁבוּעוֹת וּשְׁנֵי יָמִים:",
-                        "הַיּוֹם אַרְבָּעָה וְעֶשְׂרִים יוֹם לָעֹמֶר, שֶׁהֵם שְׁלֹשָׁה שָׁבוּעוֹת וּשְׁלֹשָׁה יָמִים:",
-                        "הַיּוֹם חֲמִשָּׁה וְעֶשְׂרִים יוֹם לָעֹמֶר, שֶׁהֵם שְׁלֹשָׁה שָׁבוּעוֹת וְאַרְבָּעָה יָמִים:",
-                        "הַיּוֹם שִׁשָּׁה וְעֶשְׂרִים יוֹם לָעֹמֶר, שֶׁהֵם שְׁלֹשָׁה שָׁבוּעוֹת וַחֲמִשָּׁה יָמִים:",
-                        "הַיּוֹם שִׁבְעָה וְעֶשְׂרִים יוֹם לָעֹמֶר, שֶׁהֵם שְׁלֹשָׁה שָׁבוּעוֹת וְשִׁשָּׁה יָמִים:",
-                        "הַיּוֹם שְׁמוֹנָה וְעֶשְׂרִים יוֹם לָעֹמֶר, שֶׁהֵם אַרְבָּעָה שָׁבוּעוֹת:",
-                        "הַיּוֹם תִּשְׁעָה וְעֶשְׂרִים יוֹם לָעֹמֶר, שֶׁהֵם אַרְבָּעָה שָׁבוּעוֹת וְיוֹם אֶחָד:",
-                        "הַיּוֹם שְׁלֹשִׁים יוֹם לָעֹמֶר, שֶׁהֵם אַרְבָּעָה שָׁבוּעוֹת וּשְׁנֵי יָמִים:",
-                        "הַיּוֹם אֶחָד וּשְׁלֹשִׁים יוֹם לָעֹמֶר, שֶׁהֵם אַרְבָּעָה שָׁבוּעוֹת וּשְׁלֹשָׁה יָמִים:",
-                        "הַיּוֹם שְׁנַיִם וּשְׁלֹשִׁים יוֹם לָעֹמֶר, שֶׁהֵם אַרְבָּעָה שָׁבוּעוֹת וְאַרְבָּעָה יָמִים:",
-                        "הַיּוֹם שְׁלֹשָׁה וּשְׁלֹשִׁים יוֹם לָעֹמֶר, שֶׁהֵם אַרְבָּעָה שָׁבוּעוֹת וַחֲמִשָּׁה יָמִים:",
-                        "הַיּוֹם אַרְבָּעָה וּשְׁלֹשִׁים יוֹם לָעֹמֶר, שֶׁהֵם אַרְבָּעָה שָׁבוּעוֹת וְשִׁשָּׁה יָמִים:",
-                        "הַיּוֹם חֲמִשָּׁה וּשְׁלֹשִׁים יוֹם לָעֹמֶר, שֶׁהֵם חֲמִשָּׁה שָׁבוּעוֹת:",
-                        "הַיּוֹם שִׁשָּׁה וּשְׁלֹשִׁים יוֹם לָעֹמֶר, שֶׁהֵם חֲמִשָּׁה שָׁבוּעוֹת וְיוֹם אֶחָד:",
-                        "הַיּוֹם שִׁבְעָה וּשְׁלֹשִׁים יוֹם לָעֹמֶר, שֶׁהֵם חֲמִשָּׁה שָׁבוּעוֹת וּשְׁנֵי יָמִים:",
-                        "הַיּוֹם שְׁמוֹנָה וּשְׁלֹשִׁים יוֹם לָעֹמֶר, שֶׁהֵם חֲמִשָּׁה שָׁבוּעוֹת וּשְׁלֹשָׁה יָמִים:",
-                        "הַיּוֹם תִּשְׁעָה וּשְׁלֹשִׁים יוֹם לָעֹמֶר, שֶׁהֵם חֲמִשָּׁה שָׁבוּעוֹת וְאַרְבָּעָה יָמִים:",
-                        "הַיּוֹם אַרְבָּעִים יוֹם לָעֹמֶר, שֶׁהֵם חֲמִשָּׁה שָׁבוּעוֹת וַחֲמִשָּׁה יָמִים:",
-                        "הַיּוֹם אֶחָד וְאַרְבָּעִים יוֹם לָעֹמֶר, שֶׁהֵם חֲמִשָּׁה שָׁבוּעוֹת וְשִׁשָּׁה יָמִים:",
-                        "הַיּוֹם שְׁנַיִם וְאַרְבָּעִים יוֹם לָעֹמֶר, שֶׁהֵם שִׁשָּׁה שָׁבוּעוֹת:",
-                        "הַיּוֹם שְׁלֹשָׁה וְאַרְבָּעִים יוֹם לָעֹמֶר, שֶׁהֵם שִׁשָּׁה שָׁבוּעוֹת וְיוֹם אֶחָד:",
-                        "הַיּוֹם אַרְבָּעָה וְאַרְבָּעִים יוֹם לָעֹמֶר, שֶׁהֵם שִׁשָּׁה שָׁבוּעוֹת וּשְׁנֵי יָמִים:",
-                        "הַיּוֹם חֲמִשָּׁה וְאַרְבָּעִים יוֹם לָעֹמֶר, שֶׁהֵם שִׁשָּׁה שָׁבוּעוֹת וּשְׁלֹשָׁה יָמִים:",
-                        "הַיּוֹם שִׁשָּׁה וְאַרְבָּעִים יוֹם לָעֹמֶר, שֶׁהֵם שִׁשָּׁה שָׁבוּעוֹת וְאַרְבָּעָה יָמִים:",
-                        "הַיּוֹם שִׁבְעָה וְאַרְבָּעִים יוֹם לָעֹמֶר, שֶׁהֵם שִׁשָּׁה שָׁבוּעוֹת וַחֲמִשָּׁה יָמִים:",
-                        "הַיּוֹם שְׁמוֹנָה וְאַרְבָּעִים יוֹם לָעֹמֶר, שֶׁהֵם שִׁשָּׁה שָׁבוּעוֹת וְשִׁשָּׁה יָמִים:",
-                        "הַיּוֹם תִּשְׁעָה וְאַרְבָּעִים יוֹם לָעֹמֶר, שֶׁהֵם שִׁבְעָה שָׁבוּעוֹת:"]
-
-        let content = UNMutableNotificationContent()
-        content.title = "Day of Omer".localized()
-        content.sound = .default
-        content.subtitle = "Don't forget to count!".localized()
-        let dayOfOmer = jewishCalendar.tomorrow().getDayOfOmer() // the count said tonight, including the first night (15 Nissan)
+        let tomorrow = jewishCalendar.tomorrow() // the count said tonight, including the first night (15 Nissan)
+        let dayOfOmer = tomorrow.getDayOfOmer()
         if dayOfOmer != -1 {
+            let night = OmerCount.Night(year: tomorrow.getJewishYear(), day: dayOfOmer)
+            let content = OmerCount.notificationContent(for: night)
             if lastOmerNotification {
-                content.body = omerList[dayOfOmer - 1].appending(" / This is the last omer notification until you open the app".localized())
-            } else {
-                content.body = omerList[dayOfOmer - 1]
+                content.body.append(" / This is the last omer notification until you open the app".localized())
             }
-
-            content.categoryIdentifier = "omerCategory"
-            content.userInfo = ["omerAction": "showView", "omerDay": dayOfOmer]
 
             //same issue as described in scheduleDailyNotifications()
             let notificationTrigger = trigger(at: zmanimCalendar.getTzeitHacochavim(defaults: defaults) ?? zmanimCalendar.getSunsetBasedOnElevationSetting() ?? zmanimCalendar.getSolarMidnight() ?? Date()) // in white nights there may be no tzeit or sunset: fall back to sunset, then solar midnight
 
-            let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: notificationTrigger)
+            let request = UNNotificationRequest(identifier: night.notificationIdentifier, content: content, trigger: notificationTrigger)
             notificationCenter.add(request)
             amountOfNotificationsSet+=1
         }
@@ -366,6 +370,10 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
             lastOmerNotification = true
             scheduleOmerNotifications()
             lastOmerNotification = false // clean up for next run
+            if let later = OmerCount.laterRequest() {
+                notificationCenter.add(later)
+                amountOfNotificationsSet += 1
+            }
         }
         scheduleBirkatHalevanaNotifications()
         
@@ -399,7 +407,9 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
     /// Registers every category at once, since setting the categories replaces the ones registered before.
     private func registerNotificationCategories() {
         let omerAction = UNNotificationAction(identifier: "omerAction", title: "See full text".localized(), options: [.foreground])
-        let omerCategory = UNNotificationCategory(identifier: "omerCategory", actions: [omerAction], intentIdentifiers: [], options: [])
+        let countedAction = UNNotificationAction(identifier: OmerCount.countedAction, title: "I counted".localized(), options: [])
+        let laterAction = UNNotificationAction(identifier: OmerCount.laterAction, title: "Remind me in an hour".localized(), options: [])
+        let omerCategory = UNNotificationCategory(identifier: "omerCategory", actions: [countedAction, laterAction, omerAction], intentIdentifiers: [], options: [])
         let saidAction = UNNotificationAction(identifier: Self.birkatHalevanaSaidAction, title: "I said it".localized(), options: [])
         let skipAction = UNNotificationAction(identifier: Self.birkatHalevanaSkipAction, title: "No reminder this month".localized(), options: [])
         let halevanaCategory = UNNotificationCategory(identifier: "birkatHalevanaCategory", actions: [saidAction, skipAction], intentIdentifiers: [], options: [])
@@ -489,8 +499,109 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
         }
     }
     
+    /// Called when the notifications are set (on the work queue). Only the app has something to do then, not the widgets.
+    static var onFinish: (() -> Void)?
+
+    // MARK: - Alarms
+
+    /// Whether a zman's reminder rings as an alarm, and on which days of the week (1 is Sunday). No day: once.
+    static func alarmKey(_ zman: String) -> String { "Alarm" + zman }
+    static func alarmDaysKey(_ zman: String) -> String { "AlarmDays" + zman }
+    /// When an alarm that rings once is set for, to turn it off after that.
+    static func alarmOnceKey(_ zman: String) -> String { "AlarmOnceAt" + zman }
+    /// The alarms that are set, so their reminders don't also come as notifications (the widgets set those too).
+    private static let alarmsSetKey = "zmanAlarmsSet"
+    private static let daysOfAlarms = 14
+
+    /// Sets exactly these alarms and returns the ones that are set. Only there in the app, on iOS 26 and later.
+    static var setAlarms: (([ZmanAlarm]) -> [ZmanAlarm])?
+
+    /// An alarm that rings once is turned off when its time has passed.
+    static func turnOffPassedAlarms(defaults: UserDefaults, zmanim: [String]) {
+        for zman in zmanim {
+            let once = defaults.double(forKey: alarmOnceKey(zman))
+            if once > 0 && once <= Date().timeIntervalSince1970 {
+                defaults.set(false, forKey: alarmKey(zman))
+                defaults.removeObject(forKey: alarmOnceKey(zman))
+            }
+        }
+    }
+
+    /// Sets the alarms of these zmanim and returns the moments they ring, by zman.
+    private func scheduleAlarms(for zmanim: [String]) -> [String: [Date]] {
+        var saved = defaults.dictionary(forKey: Self.alarmsSetKey) as? [String: [Double]] ?? [:]
+        if let setAlarms = Self.setAlarms {
+            // one that just rang: not again if the weather has moved its zman a little since
+            let now = Date().timeIntervalSince1970
+            let rang = saved.mapValues { $0.filter { $0 <= now && $0 > now - 600 } }.filter { !$0.value.isEmpty }
+            Self.turnOffPassedAlarms(defaults: defaults, zmanim: zmanim)
+            let set = setAlarms(alarms(for: zmanim.filter { defaults.bool(forKey: Self.alarmKey($0)) }).filter { alarm in
+                !(rang[alarm.zman] ?? []).contains { abs($0 - alarm.date.timeIntervalSince1970) < 90 }
+            })
+            for alarm in set where (defaults.array(forKey: Self.alarmDaysKey(alarm.zman)) ?? []).isEmpty {
+                defaults.set(alarm.date.timeIntervalSince1970, forKey: Self.alarmOnceKey(alarm.zman))
+            }
+            saved = Dictionary(grouping: set, by: \.zman).mapValues { $0.map { $0.date.timeIntervalSince1970 } }.merging(rang, uniquingKeysWith: +)
+            defaults.set(saved, forKey: Self.alarmsSetKey)
+        }
+        return saved.mapValues { $0.map { Date(timeIntervalSince1970: $0) } }
+    }
+
+    /// The alarms of the next two weeks, or the next one of a zman that doesn't come by then (e.g. on Erev Pesach).
+    private func alarms(for zmanim: [String]) -> [ZmanAlarm] {
+        guard !zmanim.isEmpty else { return [] }
+        let calendar = ROYZmanim.calendar(geoLocation: zmanimCalendar.geoLocation, defaults: defaults)
+        let jewishDay = JewishCalendar(workingDate: Date(), timezone: timezone)
+        jewishDay.inIsrael = defaults.bool(forKey: "inIsrael")
+        jewishDay.useModernHolidays = true
+        var civil = Calendar(identifier: .gregorian)
+        civil.timeZone = timezone
+        let today = calendar.workingDate
+        var found: [ZmanAlarm] = []
+        var waitingFor = Set(zmanim)
+        for day in -1..<maxDaysToLookAhead { // from yesterday: after midnight, chatzot layla may still be ahead
+            guard day < Self.daysOfAlarms || !waitingFor.isEmpty, let date = civil.date(byAdding: .day, value: day, to: today) else { break }
+            calendar.workingDate = date
+            jewishDay.workingDate = date
+            for entry in ZmanimFactory.addZmanim(list: [], defaults: defaults, zmanimCalendar: calendar, jewishCalendar: jewishDay) {
+                guard zmanim.contains(entry.desc), day < Self.daysOfAlarms || waitingFor.contains(entry.desc), let zman = entry.zman else { continue }
+                let rings = zman.addingTimeInterval(TimeInterval(-60 * defaults.integer(forKey: entry.desc)))
+                guard rings > Date() else { continue }
+                let days = defaults.array(forKey: Self.alarmDaysKey(entry.desc)) as? [Int] ?? []
+                guard days.isEmpty ? waitingFor.contains(entry.desc) : days.contains(civil.component(.weekday, from: date)) else { continue }
+                waitingFor.remove(entry.desc)
+                found.append(ZmanAlarm(zman: entry.desc, date: rings, title: reminderText(entry), stopsByItself: isShabbatOrYomTov(at: rings)))
+            }
+        }
+        return found
+    }
+
+    private func reminderText(_ entry: ZmanListEntry) -> String {
+        let time = (entry.zman ?? Date()).format(defaults: defaults, timezone: timezone, secondTreatment: entry.secondTreatment)
+        return defaults.bool(forKey: "isZmanimInHebrew") ? time + " : " + entry.title : entry.title + " is at " + time
+    }
+
+    /// Whether melacha is forbidden at this moment: from candle lighting until the latest time Shabbat or Yom Tov ends.
+    private func isShabbatOrYomTov(at date: Date) -> Bool {
+        let calendar = ROYZmanim.calendar(geoLocation: zmanimCalendar.geoLocation, defaults: defaults)
+        calendar.workingDate = date
+        let jewishDay = JewishCalendar(workingDate: date, timezone: timezone)
+        jewishDay.inIsrael = defaults.bool(forKey: "inIsrael")
+        jewishDay.useModernHolidays = true
+        let isForbidden = jewishDay.isAssurBemelacha(), isForbiddenTomorrow = jewishDay.tomorrow().isAssurBemelacha()
+        guard isForbidden != isForbiddenTomorrow else { return isForbidden }
+        let entries = ZmanimFactory.addZmanim(list: [], defaults: defaults, zmanimCalendar: calendar, jewishCalendar: jewishDay)
+        if isForbidden {
+            guard let end = entries.filter({ ["Shabbat Ends", "Rabbeinu Tam"].contains($0.desc) }).compactMap(\.zman).max() else { return true }
+            return date < end
+        }
+        guard let start = entries.first(where: { $0.desc == "Candle Lighting" })?.zman ?? calendar.getSunsetBasedOnElevationSetting() else { return true }
+        return date >= start
+    }
+
     func scheduleZmanimNotifications() {
         if !defaults.bool(forKey: "zmanim_notifications") {
+            _ = scheduleAlarms(for: [])
             //if zmanim notifications are off, we can use the other local notifications for daily notifications which are the most important in my opinion
             if zmanimCalendar.getSunriseBasedOnElevationSetting()?.timeIntervalSince1970 ?? Date().timeIntervalSince1970 < Date().timeIntervalSince1970 {// if after sunrise, skip today
                 addOneDayToCalendars()
@@ -532,6 +643,7 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
                 editableZmanim.remove(at: editableZmanim.firstIndex(of: string)!)//get rid of zmanim we do not want to notify for
             }
         }
+        let alarms = scheduleAlarms(for: editableZmanim)
         if editableZmanim.isEmpty {
             //if there are no zmanim to notify for, we can use the other local notifications for daily notifications which are the most important in my opinion
             if zmanimCalendar.getSunriseBasedOnElevationSetting()?.timeIntervalSince1970 ?? Date().timeIntervalSince1970 < Date().timeIntervalSince1970 {// if after sunrise, skip today
@@ -547,7 +659,6 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
             }
             return
         }
-        let isHebrew = defaults.bool(forKey: "isZmanimInHebrew")
         var daysChecked = 0
         // Stop after a year even if we did not fill every slot. Some choices can never (or rarely) produce a notification,
         // e.g. only "Shabbat Ends" with notifications on Shabbat turned off, and this loop would otherwise never end.
@@ -558,18 +669,15 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
             for zmanEntry in zmanim {
                 let zman = zmanEntry.zman
                 let notifyAt = zman?.addingTimeInterval(TimeInterval(-60 * defaults.integer(forKey: zmanEntry.desc)))
-                if let notifyAt, notifyAt > Date() {
+                // an alarm takes the notification's place (the weather may have moved the zman a little since it was set)
+                let isAlarm = alarms[zmanEntry.desc]?.contains { abs($0.timeIntervalSince(notifyAt ?? .distantPast)) < 300 } ?? false
+                if let notifyAt, notifyAt > Date(), !isAlarm {
                     let zmanContent = UNMutableNotificationContent()
                     zmanContent.title = zmanEntry.title
                     zmanContent.sound = .default
                     zmanContent.subtitle = locationName
                     zmanContent.interruptionLevel = .timeSensitive
-                    let zmanTime = (zman ?? Date()).format(defaults: defaults, timezone: timezone, secondTreatment: zmanEntry.secondTreatment)
-                    if isHebrew {
-                        zmanContent.body = zmanTime + " : " + zmanEntry.title
-                    } else {
-                        zmanContent.body = zmanEntry.title + " is at " + zmanTime
-                    }
+                    zmanContent.body = reminderText(zmanEntry)
                     if amountOfNotificationsSet == amountOfPossibleNotifications {// if this is the last notification being set
                         zmanContent.body = zmanContent.body.appending(" / Last notification until the app is opened again.".localized())
                     }
@@ -702,6 +810,7 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
             WidgetCenter.shared.reloadAllTimelines() // the location or settings may have changed; not from a widget, which would reload itself
         }
         #endif
+        if scheduled { Self.onFinish?() }
         let finished = completions
         completions = []
         finished.forEach { $0() }
@@ -919,4 +1028,81 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
+}
+
+// MARK: - "I counted"
+
+/// The night whose count was marked as said, on its reminder or in the Omer widget, and "Remind me in an hour".
+/// Only what the user pressed: nothing is known of a night that isn't marked (on Shabbat it can't be).
+enum OmerCount {
+    struct Night: Equatable {
+        /// The Jewish year
+        let year: Int
+        let day: Int
+
+        var key: String { "\(year)-\(day)" }
+        var notificationIdentifier: String { "Omer" + key }
+
+        init(year: Int, day: Int) {
+            self.year = year
+            self.day = day
+        }
+
+        init?(key: String) {
+            let parts = key.split(separator: "-").compactMap { Int($0) }
+            guard parts.count == 2, (1...49).contains(parts[1]) else { return nil }
+            self.init(year: parts[0], day: parts[1])
+        }
+    }
+
+    static let countedAction = "omerCounted"
+    static let laterAction = "omerLater"
+    static let nightKey = "omerNight"
+    private static let countedKey = "omerCountedNight"
+    private static let laterNightKey = "omerLaterNight"
+    private static let laterTimeKey = "omerLaterTime"
+    private static let laterIdentifier = "OmerLater"
+    private static var defaults: UserDefaults { UserDefaults.getMyUserDefaults() }
+
+    static func isCounted(_ night: Night) -> Bool {
+        defaults.string(forKey: countedKey) == night.key
+    }
+
+    /// Marks it, and takes away what still reminds of it.
+    static func markCounted(_ night: Night) {
+        // an old reminder that is only answered now doesn't undo a later night's mark
+        let last = defaults.string(forKey: countedKey).flatMap(Night.init(key:))
+        if last.map({ ($0.year, $0.day) < (night.year, night.day) }) ?? true {
+            defaults.set(night.key, forKey: countedKey)
+        }
+        let center = UNUserNotificationCenter.current()
+        center.removeDeliveredNotifications(withIdentifiers: [night.notificationIdentifier, laterIdentifier])
+        center.removePendingNotificationRequests(withIdentifiers: [laterIdentifier])
+    }
+
+    static func remindLater(of night: Night) async {
+        defaults.set(night.key, forKey: laterNightKey)
+        defaults.set(Date().addingTimeInterval(60 * 60).timeIntervalSince1970, forKey: laterTimeKey)
+        guard let request = laterRequest() else { return }
+        try? await UNUserNotificationCenter.current().add(request)
+    }
+
+    /// The reminder that was asked for, if its time is still to come. Setting the notifications removes them all, so it's added again then.
+    static func laterRequest() -> UNNotificationRequest? {
+        let interval = defaults.double(forKey: laterTimeKey) - Date().timeIntervalSince1970
+        guard interval > 0, let night = defaults.string(forKey: laterNightKey).flatMap(Night.init(key:)), !isCounted(night) else { return nil }
+        return UNNotificationRequest(identifier: laterIdentifier, content: notificationContent(for: night),
+                                     trigger: UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false))
+    }
+
+    static func notificationContent(for night: Night) -> UNMutableNotificationContent {
+        let content = UNMutableNotificationContent()
+        content.title = "Day of Omer".localized()
+        content.sound = .default
+        content.subtitle = "Don't forget to count!".localized()
+        content.body = NotificationManager.omerCounts[night.day - 1]
+        content.categoryIdentifier = "omerCategory"
+        content.userInfo = ["omerAction": "showView", "omerDay": night.day, nightKey: night.key]
+        return content
+    }
 }
