@@ -15,10 +15,23 @@ struct Rabbi_Ovadiah_Yosef_Calendar_WidgetBundle: WidgetBundle {
         UpcomingZmanim()
         DetailedZmanim()
         //UpcomingShabbatZmanim()
+        ShabbatTimesWidget()
+        LimudimWidget()
+        OmerWidget()
+        if #available(iOSApplicationExtension 18.0, *) {
+            OpenControls().body
+        }
         if #available(iOSApplicationExtension 16.2, *) {
             Rabbi_Ovadiah_Yosef_Calendar_WidgetLiveActivity()
         }
     }
+}
+
+/// What a tap opens (AppPage.init(widgetURL:)).
+enum WidgetPage {
+    static let zmanim = URL(string: "zemanehyosef://zmanim")!
+    static let limudim = URL(string: "zemanehyosef://limudim")!
+    static let omer = URL(string: "zemanehyosef://omer")!
 }
 
 extension View {

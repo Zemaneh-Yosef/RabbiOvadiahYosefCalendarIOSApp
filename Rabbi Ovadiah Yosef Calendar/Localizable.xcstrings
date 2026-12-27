@@ -448,6 +448,28 @@
         }
       }
     },
+    "Add to Calendar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הוספה ליומן"
+          }
+        }
+      }
+    },
+    "Adds a calendar named Zemaneh Yosef to your phone's calendars, with the holidays and Shabbat times of the coming year. The app keeps it up to date, and changes none of your other calendars." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מוסיף ליומני הטלפון יומן בשם Zemaneh Yosef, עם החגים וזמני השבת של השנה הקרובה. האפליקציה מעדכנת אותו, ולא משנה את היומנים האחרים שלך."
+          }
+        }
+      }
+    },
     "Al Hamichya" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -455,6 +477,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "על המחיה"
+          }
+        }
+      }
+    },
+    "Alarms are not allowed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אין הרשאה לשעון מעורר"
           }
         }
       }
@@ -488,6 +521,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "עלות השחר"
+          }
+        }
+      }
+    },
+    "An alarm rings even when the phone is on silent, until you stop it. On Shabbat and Yom Tov it also rings, and goes silent by itself after a minute if the phone is locked." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "השעון המעורר מצלצל גם כשהטלפון על שקט, עד שעוצרים אותו. הוא מצלצל גם בשבת וביום טוב, ואז הוא משתתק מעצמו אחרי דקה אם הטלפון נעול."
           }
         }
       }
@@ -642,6 +686,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "הדלקת נרות"
+          }
+        }
+      }
+    },
+    "Candle lighting and the end of the next Shabbat or Yom Tov." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הדלקת נרות וצאת השבת או יום טוב הקרובים."
           }
         }
       }
@@ -822,6 +877,17 @@
         }
       }
     },
+    "Counted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "נספר"
+          }
+        }
+      }
+    },
     "counting the Omer" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -965,6 +1031,17 @@
         }
       }
     },
+    "Day %lld of the Omer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "יום %lld לעומר"
+          }
+        }
+      }
+    },
     "Day of the Omer" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1086,6 +1163,17 @@
         }
       }
     },
+    "End of Shabbat and Yom Tov" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "צאת שבת ויום טוב"
+          }
+        }
+      }
+    },
     "End of Shabbat or Chag" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1104,6 +1192,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "סוף הצום"
+          }
+        }
+      }
+    },
+    "Every day" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "כל יום"
           }
         }
       }
@@ -1148,6 +1247,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "תחילת הצום"
+          }
+        }
+      }
+    },
+    "Fasts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "צומות"
           }
         }
       }
@@ -1482,6 +1592,28 @@
         }
       }
     },
+    "Holidays and Rosh Chodesh" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "חגים וראשי חודשים"
+          }
+        }
+      }
+    },
+    "I counted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ספרתי"
+          }
+        }
+      }
+    },
     "Information" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1610,6 +1742,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ל״ג בעומר"
+          }
+        }
+      }
+    },
+    "Last updated: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "עודכן לאחרונה: %@"
           }
         }
       }
@@ -2098,6 +2241,17 @@
         }
       }
     },
+    "Once" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פעם אחת"
+          }
+        }
+      }
+    },
     "Open ${page}" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2153,6 +2307,17 @@
         }
       }
     },
+    "Open Settings" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פתיחת ההגדרות"
+          }
+        }
+      }
+    },
     "Open the app and choose a location first." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2182,6 +2347,61 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "פותח תפילה בסידור."
+          }
+        }
+      }
+    },
+    "Opens a prayer you choose in the siddur." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פותח בסידור תפילה לבחירתך."
+          }
+        }
+      }
+    },
+    "Opens the compass that points to Jerusalem." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פותח את המצפן לכיוון ירושלים."
+          }
+        }
+      }
+    },
+    "Opens the countdown to sunrise." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פותח את הספירה לאחור להנץ החמה."
+          }
+        }
+      }
+    },
+    "Opens the day's limudim and hillulot." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פותח את הלימודים וההילולות של היום."
+          }
+        }
+      }
+    },
+    "Opens the siddur." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פותח את הסידור."
           }
         }
       }
@@ -2384,6 +2604,61 @@
         }
       }
     },
+    "Remind me in an hour" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הזכר לי בעוד שעה"
+          }
+        }
+      }
+    },
+    "Remove from Calendar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הסרה מהיומן"
+          }
+        }
+      }
+    },
+    "Remove the Zemaneh Yosef calendar and everything in it?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "להסיר את היומן Zemaneh Yosef ואת כל מה שבו?"
+          }
+        }
+      }
+    },
+    "Repeat" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "חזרה"
+          }
+        }
+      }
+    },
+    "Ring as an alarm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "צלצול כשעון מעורר"
+          }
+        }
+      }
+    },
     "Rosh Chodesh" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2501,6 +2776,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "שבת"
+          }
+        }
+      }
+    },
+    "Shabbat and Yom Tov" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שבת ויום טוב"
           }
         }
       }
@@ -2714,6 +3000,28 @@
         }
       }
     },
+    "Starts on the night of %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מתחיל בליל %@"
+          }
+        }
+      }
+    },
+    "Starts the evening before." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מתחיל בערב שלפני כן."
+          }
+        }
+      }
+    },
     "stringent nightfall" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2923,6 +3231,28 @@
         }
       }
     },
+    "The app can't use your calendars" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לאפליקציה אין גישה ליומנים שלך"
+          }
+        }
+      }
+    },
+    "The calendar could not be changed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לא ניתן היה לשנות את היומן"
+          }
+        }
+      }
+    },
     "The current fast, %@, ends at %@." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2952,6 +3282,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "המנהג לא לשתות מים משעה %1$@ עד %2$@."
+          }
+        }
+      }
+    },
+    "The day of the Omer, and when to count the next one." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "יום העומר, ומתי סופרים את היום הבא."
+          }
+        }
+      }
+    },
+    "The day's Daf Yomi, Yerushalmi, Mishna and Halacha." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הדף היומי, הירושלמי, המשנה וההלכה של היום."
           }
         }
       }
@@ -3176,6 +3528,17 @@
         }
       }
     },
+    "The times are for %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הזמנים הם לפי %@."
+          }
+        }
+      }
+    },
     "the traveler's prayer" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3286,6 +3649,28 @@
         }
       }
     },
+    "To add the times and keep them up to date, allow full access to calendars for this app in Settings." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "כדי להוסיף את הזמנים ולעדכן אותם, יש לאפשר לאפליקציה גישה מלאה ליומנים בהגדרות."
+          }
+        }
+      }
+    },
+    "To have a zeman ring as an alarm, allow alarms for this app in Settings." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "כדי שזמן יצלצל כשעון מעורר, יש לאפשר לאפליקציה שעונים מעוררים בהגדרות."
+          }
+        }
+      }
+    },
     "today" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3381,6 +3766,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "הזמנים של היום"
+          }
+        }
+      }
+    },
+    "Tonight: day %lld, from %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הלילה: יום %lld, החל מ-%@"
           }
         }
       }
@@ -3506,6 +3902,28 @@
         }
       }
     },
+    "Update Now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "עדכון עכשיו"
+          }
+        }
+      }
+    },
+    "Use %@ instead" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מעבר אל %@"
+          }
+        }
+      }
+    },
     "weekly Parasha" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3550,6 +3968,28 @@
         }
       }
     },
+    "With no day chosen, the alarm rings once, the next time this zeman comes." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אם לא נבחר יום, השעון המעורר יצלצל פעם אחת, בפעם הבאה שהזמן יגיע."
+          }
+        }
+      }
+    },
+    "Working out the year's times…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מחשב את זמני השנה…"
+          }
+        }
+      }
+    },
     "yahrzeits" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3557,6 +3997,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ימי פטירה"
+          }
+        }
+      }
+    },
+    "Year Calendar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "יומן שנתי"
           }
         }
       }
@@ -3612,6 +4063,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "הדלקת נרות של יום טוב"
+          }
+        }
+      }
+    },
+    "You are somewhere else now, so they are left as they are." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "המיקום שלך עכשיו אחר, ולכן הזמנים נשארים כמו שהם."
           }
         }
       }

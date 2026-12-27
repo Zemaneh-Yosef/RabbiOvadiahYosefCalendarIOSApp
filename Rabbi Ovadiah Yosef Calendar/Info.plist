@@ -87,5 +87,11 @@
 	</array>
     <key>ITSAppUsesNonExemptEncryption</key>
     <false/>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>The app keeps its own calendar of holidays and Shabbat times up to date. It changes none of your other calendars.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>The app keeps its own calendar of holidays and Shabbat times up to date. It changes none of your other calendars.</string>
+	<key>NSAlarmKitUsageDescription</key>
+	<string>Alarms ring at the zemanim you choose, even when your phone is on silent.</string>
 </dict>
 </plist>

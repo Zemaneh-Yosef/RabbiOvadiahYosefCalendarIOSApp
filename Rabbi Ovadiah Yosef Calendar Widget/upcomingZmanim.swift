@@ -148,6 +148,7 @@ struct UpcomingZmanim: Widget {
         IntentConfiguration(kind: kind, intent: ConfigurationIntent.self, provider: UpcomingZmanimProvider()) { entry in
             upcomingZmanimEntryView(entry: entry)
                 .widgetBackground(backgroundView: EmptyView())
+                .widgetURL(WidgetPage.zmanim)
         }
         .supportedFamilies(familiesWithLockScreen([.systemSmall, .systemMedium], circular: false))
         .configurationDisplayName("Upcoming Zmanim Widget".localized())
@@ -356,9 +357,11 @@ struct DetailedZmanimEntryView: View {
                 Text(entry.tachanun)
                     .font(Font.caption)
                 if !entry.daf.isEmpty {
-                    Text(entry.daf)
-                        .font(Font.caption)
-                        .foregroundStyle(.secondary)
+                    Link(destination: WidgetPage.limudim) {
+                        Text(entry.daf)
+                            .font(Font.caption)
+                            .foregroundStyle(Color.secondary)
+                    }
                 }
             }
             .lineLimit(1)
@@ -418,6 +421,7 @@ struct DetailedZmanim: Widget {
         IntentConfiguration(kind: kind, intent: ConfigurationIntent.self, provider: DetailedZmanimProvider()) { entry in
             DetailedZmanimEntryView(entry: entry)
                 .widgetBackground(backgroundView: EmptyView())
+                .widgetURL(WidgetPage.zmanim)
         }
         .supportedFamilies([.systemMedium, .systemLarge, .systemExtraLarge])
         .configurationDisplayName("Detailed Zmanim Widget".localized())

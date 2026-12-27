@@ -33,6 +33,7 @@ struct ZmanEntryInfoView: View {
 
     @State private var currentType: ZmanListEntryType
     @State private var showChoiceAlert = false
+    @State private var showsYearCalendar = false
 
     init(type: ZmanListEntryType,
          alternateType: ZmanListEntryType? = nil,
@@ -111,6 +112,9 @@ struct ZmanEntryInfoView: View {
                 Button("Cancel", role: .cancel) { dismiss() }
             }
         }
+        .sheet(isPresented: $showsYearCalendar) {
+            YearCalendarView()
+        }
         .onAppear {
             if alternateType != nil {
                 showChoiceAlert = true
@@ -159,6 +163,9 @@ struct ZmanEntryInfoView: View {
                 }
                 actionButton("View Horizon", icon: "sun.horizon.fill") {
                     perform(.viewHorizon)
+                }
+                actionButton("Year Calendar", icon: "calendar") {
+                    showsYearCalendar = true
                 }
                 actionButton("Share", icon: "square.and.arrow.up") {
                     perform(.shareLocation)

@@ -19,6 +19,10 @@ class ZmanimSettingsViewModel: ObservableObject {
     
     @Published var zmanimSettings: [String: Bool] = [:]
     @Published var zmanimMinutes: [String: Int] = [:]
+    /// The zmanim whose reminder rings as an alarm, and on which days of the week (none: once)
+    @Published var alarms: [String: Bool] = [:]
+    @Published var alarmDays: [String: Set<Int>] = [:]
+    @Published var alarmsAreDenied = false
     
     let editableZmanim = ["Alot Hashachar",
                            "Talit And Tefilin",
@@ -52,6 +56,44 @@ class ZmanimSettingsViewModel: ObservableObject {
             zmanimSettings[zman] = defaults.bool(forKey: notifyKey)
             zmanimMinutes[zman] = defaults.integer(forKey: minutesKey)
         }
+        loadAlarms()
+    }
+
+    func loadAlarms() {
+        NotificationManager.turnOffPassedAlarms(defaults: defaults, zmanim: editableZmanim)
+        var isAllowed = false
+        if #available(iOS 26.0, *) { isAllowed = !ZmanAlarms.isDenied }
+        for zman in editableZmanim {
+            alarms[zman] = isAllowed && defaults.bool(forKey: NotificationManager.alarmKey(zman))
+            alarmDays[zman] = Set(defaults.array(forKey: NotificationManager.alarmDaysKey(zman)) as? [Int] ?? [])
+        }
+    }
+
+    @available(iOS 26.0, *)
+    @MainActor
+    func setAlarm(_ isOn: Bool, for zman: String) async {
+        if isOn {
+            alarms[zman] = true // the switch moves at once
+            guard await ZmanAlarms.requestAuthorization() else {
+                alarms[zman] = false
+                alarmsAreDenied = true
+                return
+            }
+            if defaults.object(forKey: NotificationManager.alarmDaysKey(zman)) == nil {
+                setAlarmDays(Set(1...7), for: zman)
+            }
+        }
+        alarms[zman] = isOn
+        defaults.set(isOn, forKey: NotificationManager.alarmKey(zman))
+        defaults.removeObject(forKey: NotificationManager.alarmOnceKey(zman))
+        NotificationManager.instance.initializeLocationObjectsAndSetNotifications()
+    }
+
+    func setAlarmDays(_ days: Set<Int>, for zman: String) {
+        alarmDays[zman] = days
+        defaults.set(days.sorted(), forKey: NotificationManager.alarmDaysKey(zman))
+        defaults.removeObject(forKey: NotificationManager.alarmOnceKey(zman))
+        NotificationManager.instance.initializeLocationObjectsAndSetNotifications()
     }
     
     func toggleNotification(for zman: String) {
@@ -73,6 +115,7 @@ class ZmanimSettingsViewModel: ObservableObject {
     
     func updateMinutes(for zman: String, minutes: Int) {
         defaults.set(minutes, forKey: zman)
+        defaults.removeObject(forKey: NotificationManager.alarmOnceKey(zman))
         zmanimMinutes[zman] = minutes
         objectWillChange.send()
         NotificationManager.instance.initializeLocationObjectsAndSetNotifications()
@@ -200,12 +243,30 @@ struct ZmanimNotificationsSettingsView: View {
                             .labelsHidden()
                         }
                     }
+                    if #available(iOS 26.0, *), isNotified {
+                        alarmRows(for: zman)
+                    }
                 }
             } header: {
                 VStack {
                     Text("Editable Zemanim Notifications").textCase(nil)
                 }
+            } footer: {
+                if #available(iOS 26.0, *) {
+                    Text("An alarm rings even when the phone is on silent, until you stop it. On Shabbat and Yom Tov it also rings, and goes silent by itself after a minute if the phone is locked.")
+                }
             }
+        }
+        .onAppear { viewModel.loadAlarms() }
+        .alert("Alarms are not allowed", isPresented: $viewModel.alarmsAreDenied) {
+            Button("Open Settings") {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url)
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("To have a zeman ring as an alarm, allow alarms for this app in Settings.")
         }
         .navigationTitle("Zemanim Notifications")
         .alert("Set Minutes Before Notification", isPresented: Binding(
@@ -223,6 +284,35 @@ struct ZmanimNotificationsSettingsView: View {
             Button("Cancel", role: .cancel) {
                 selectedZman = nil
             }
+        }
+    }
+
+    @available(iOS 26.0, *)
+    @ViewBuilder
+    private func alarmRows(for zman: String) -> some View {
+        let isAlarm = viewModel.alarms[zman] ?? false
+        Toggle(isOn: Binding(
+            get: { isAlarm },
+            set: { isOn in Task { await viewModel.setAlarm(isOn, for: zman) } }
+        )) {
+            Label("Ring as an alarm", systemImage: "alarm")
+        }
+        .padding(.leading)
+        if isAlarm {
+            NavigationLink {
+                ZmanAlarmDaysView(zmanName: viewModel.replaceWithDisplayName(zmanName: zman), days: Binding(
+                    get: { viewModel.alarmDays[zman] ?? [] },
+                    set: { viewModel.setAlarmDays($0, for: zman) }
+                ))
+            } label: {
+                HStack {
+                    Text("Repeat")
+                    Spacer()
+                    Text(verbatim: ZmanAlarmDaysView.summary(viewModel.alarmDays[zman] ?? []))
+                        .foregroundColor(.secondary)
+                }
+            }
+            .padding(.leading)
         }
     }
 }

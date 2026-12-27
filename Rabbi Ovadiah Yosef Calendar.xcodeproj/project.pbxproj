@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		CE5A7E512F9A000100C0FFEE /* OpenIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE5A7E522F9A000100C0FFEE /* OpenIntents.swift */; };
+		CE5A7E532F9A000100C0FFEE /* OpenIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE5A7E522F9A000100C0FFEE /* OpenIntents.swift */; };
+		CE5A7E632F9A000100C0FFEE /* OpenControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE5A7E622F9A000100C0FFEE /* OpenControls.swift */; };
 		0B1B72C3FA52B38A263795D2 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92A553E60A6E36A0D3E14652 /* ShareViewController.swift */; };
 		2A679CE7862C66A009390F68 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = B2D09F4F86AD99C46CD6A502 /* InfoPlist.xcstrings */; };
 		2E8FB59E7203963C379E582B /* Rabbi Ovadiah Yosef Calendar Watch Widget Extension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 75500C03DC53D12A94B6904A /* Rabbi Ovadiah Yosef Calendar Watch Widget Extension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -89,6 +92,7 @@
 		CE5A7E342F9A000100C0FFEE /* ElevationSetting.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE5A7E312F9A000100C0FFEE /* ElevationSetting.swift */; };
 		CE6309552B3BB5040020939B /* SwiftyJSON in Frameworks */ = {isa = PBXBuildFile; productRef = CE6309542B3BB5040020939B /* SwiftyJSON */; };
 		CE67C04F2AC3E7B200C8168A /* SiddurMaker.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE67C04E2AC3E7B200C8168A /* SiddurMaker.swift */; };
+		CE5A7E432F9A000100C0FFEE /* DayWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE5A7E422F9A000100C0FFEE /* DayWidgets.swift */; };
 		CE6C5FC02D5358B400D1A1F5 /* upcomingZmanim.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE6C5FA72D53463900D1A1F5 /* upcomingZmanim.swift */; };
 		CE6F524A2DC9653200D3296A /* Guttman Mantova.ttf in Resources */ = {isa = PBXBuildFile; fileRef = CE6F52492DC9653200D3296A /* Guttman Mantova.ttf */; };
 		CE6F52532DC9A88700D3296A /* FrameUp in Frameworks */ = {isa = PBXBuildFile; productRef = CE6F52522DC9A88700D3296A /* FrameUp */; };
@@ -216,6 +220,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		CE5A7E522F9A000100C0FFEE /* OpenIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenIntents.swift; sourceTree = "<group>"; };
+		CE5A7E622F9A000100C0FFEE /* OpenControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenControls.swift; sourceTree = "<group>"; };
 		034D6D01257986BF967A9655 /* NextZmanComplication.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NextZmanComplication.swift; sourceTree = "<group>"; };
 		26B1A93B2E86D851C1B8EF5B /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/WatchOS.platform/Developer/SDKs/WatchOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		4C77477CC021691755FCE5F4 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -274,6 +280,7 @@
 		CE5A7E212F9A000100C0FFEE /* SyncedZmanim.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncedZmanim.swift; sourceTree = "<group>"; };
 		CE5A7E312F9A000100C0FFEE /* ElevationSetting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ElevationSetting.swift; sourceTree = "<group>"; };
 		CE67C04E2AC3E7B200C8168A /* SiddurMaker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiddurMaker.swift; sourceTree = "<group>"; };
+		CE5A7E422F9A000100C0FFEE /* DayWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayWidgets.swift; sourceTree = "<group>"; };
 		CE6C5FA72D53463900D1A1F5 /* upcomingZmanim.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = upcomingZmanim.swift; sourceTree = "<group>"; };
 		CE6F52492DC9653200D3296A /* Guttman Mantova.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Guttman Mantova.ttf"; sourceTree = "<group>"; };
 		CE6F52542DC9A9E500D3296A /* JustifiedText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JustifiedText.swift; sourceTree = "<group>"; };
@@ -415,6 +422,8 @@
 				5259509A2A9B3AE500872955 /* Rabbi_Ovadiah_Yosef_Calendar_WidgetLiveActivity.swift */,
 				5259509C2A9B3AE500872955 /* Rabbi_Ovadiah_Yosef_Calendar_Widget.swift */,
 				CE6C5FA72D53463900D1A1F5 /* upcomingZmanim.swift */,
+				CE5A7E422F9A000100C0FFEE /* DayWidgets.swift */,
+				CE5A7E622F9A000100C0FFEE /* OpenControls.swift */,
 				CEB8606B2EC57B9A0081A734 /* upcomingShabbatZmanim.swift */,
 				CEB21E3D2B7B37FE0081C142 /* Rabbi_Ovadiah_Yosef_Calendar_Widget.intentdefinition */,
 				5259509F2A9B3AE700872955 /* Assets.xcassets */,
@@ -485,6 +494,7 @@
 				CE67C04E2AC3E7B200C8168A /* SiddurMaker.swift */,
 				CE44BC612B5DF3C60091501E /* WeeklyParashaReadings.swift */,
 				CE32442C2B3BE66F00EEF29C /* Extensions.swift */,
+				CE5A7E522F9A000100C0FFEE /* OpenIntents.swift */,
 				CEB6FCAA2F688914005866CA /* WeeklySephardicHaftarot.swift */,
 				CE3C5B432DA4F6B7003AD67D /* NisanLimudYomi.swift */,
 				CEFCE3FF2C62C97E00609B9D /* NumberToHebrew.swift */,
@@ -849,6 +859,9 @@
 				CEB8606C2EC57B9A0081A734 /* upcomingShabbatZmanim.swift in Sources */,
 				5259509D2A9B3AE500872955 /* Rabbi_Ovadiah_Yosef_Calendar_Widget.swift in Sources */,
 				CE6C5FC02D5358B400D1A1F5 /* upcomingZmanim.swift in Sources */,
+				CE5A7E432F9A000100C0FFEE /* DayWidgets.swift in Sources */,
+				CE5A7E532F9A000100C0FFEE /* OpenIntents.swift in Sources */,
+				CE5A7E632F9A000100C0FFEE /* OpenControls.swift in Sources */,
 				CE1035512B4554AC00193D1E /* ZmanimTimeNames.swift in Sources */,
 				CE97D7C42D4C95FF00C019AA /* ZmanimFactory.swift in Sources */,
 				CE5A7E032F9A000100C0FFEE /* ZmanimDataSettings.swift in Sources */,
@@ -862,6 +875,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				CE5A7E512F9A000100C0FFEE /* OpenIntents.swift in Sources */,
 				CE2B0B752AC54BC700F07CCD /* SiddurViewController.swift in Sources */,
 				5D19D37D29A36DB300F8033D /* Constants.swift in Sources */,
 				5D19D36129A3687900F8033D /* AppDelegate.swift in Sources */,

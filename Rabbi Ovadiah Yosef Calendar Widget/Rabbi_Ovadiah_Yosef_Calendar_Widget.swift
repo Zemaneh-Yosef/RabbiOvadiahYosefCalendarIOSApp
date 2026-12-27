@@ -233,7 +233,10 @@ struct Rabbi_Ovadiah_Yosef_Calendar_WidgetEntryView : View {
                         .replacingOccurrences(of: "There is Tachanun today", with: "Tachanun")
                         .replacingOccurrences(of: "There is only Tachanun in the morning", with: "Tachanun Morning Only"))
                         .padding(.bottom, .leastNormalMagnitude)
-                    Text(entry.daf)
+                    Link(destination: WidgetPage.limudim) {
+                        Text(entry.daf)
+                            .foregroundStyle(Color.primary)
+                    }
                 }
             }
         default:
@@ -254,6 +257,7 @@ struct Rabbi_Ovadiah_Yosef_Calendar_Widget: Widget {
         IntentConfiguration(kind: kind, intent: ConfigurationIntent.self, provider: Provider()) { entry in
             Rabbi_Ovadiah_Yosef_Calendar_WidgetEntryView(entry: entry)
                 .widgetBackground(backgroundView: EmptyView())
+                .widgetURL(WidgetPage.zmanim)
         }
         .configurationDisplayName("Rabbi Ovadiah Yosef Calendar Widget".localized())
         .description("This is a widget that will show relevant zmanim.".localized())
@@ -338,9 +342,8 @@ func getHebrewDate(language: LanguageSetting, timezone: TimeZone = .current, for
             String(jewishCalendar.getJewishYear())]
 }
 
-/// The calendar for the place the app is set to (ROYZmanim's weather-accurate calendar).
-/// - loadData: first load the place's newer weather / terrain / haze data, waiting at most a few seconds (timelines);
-///   false: only what the app stored (snapshots, previews).
+/// The calendar for the place the app is set to, with the times the app prepared (`WidgetZmanimSync`): reading the weather
+/// and terrain here would use more memory than a widget may.
 public func getZmanimCalendarWithLocation(loadData: Bool = true, completion: @escaping (ROYZmanimCalendar) -> Void) {
     let defaults = UserDefaults.getMyUserDefaults()
 

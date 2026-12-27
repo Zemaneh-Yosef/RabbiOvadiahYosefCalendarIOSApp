@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import CoreSpotlight
 import KosherSwift
 
 @main
@@ -15,6 +16,12 @@ struct MainView: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .onOpenURL { url in
+                    if let page = AppPage(widgetURL: url) { TabRouter.shared.open(page) }
+                }
+                .onContinueUserActivity(CSSearchableItemActionType) { activity in // a prayer found in the iPhone's search
+                    if #available(iOS 17.0, *), let page = SiddurSearch.page(of: activity) { TabRouter.shared.open(page) }
+                }
         }
         .onChange(of: scenePhase) { phase in
             // newer weather while the app is open (Android's refreshTick); stopped in the background

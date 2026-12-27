@@ -79,39 +79,7 @@ struct LimudimView: View {
 
     /// The day's limudim; `seeMore` adds the ones under "See more...".
     static func limudim(on jewishCalendar: JewishCalendar, seeMore: Bool) -> [ZmanListEntry] {
-        var limudim: [ZmanListEntry] = []
-        let hebrewDateFormatter = HebrewDateFormatter()
-        hebrewDateFormatter.hebrewFormat = true
-        hebrewDateFormatter.useGershGershayim = false
-        let dafYomi = jewishCalendar.getDafYomiBavli()
-        if dafYomi != nil {
-            limudim.append(ZmanListEntry(title:"Daf Yomi: ".localized() + hebrewDateFormatter.formatDafYomiBavli(daf: dafYomi!)))
-        }
-        let yerushalmiYomi = YerushalmiYomiCalculator.getDafYomiYerushalmi(jewishCalendar: jewishCalendar)
-        if yerushalmiYomi != nil {
-            limudim.append(ZmanListEntry(title:"Yerushalmi Vilna Yomi: ".localized() + hebrewDateFormatter.formatDafYomiYerushalmi(daf: yerushalmiYomi)))
-        } else {
-            limudim.append(ZmanListEntry(title:"No Yerushalmi Vilna Yomi".localized()))
-        }
-        let mishnaYomi = MishnaYomi().getMishnaYomi(jewishCalendar: jewishCalendar, useHebrewText: true)
-        if mishnaYomi != nil {
-            limudim.append(ZmanListEntry(title: "Mishna Yomi: ".localized() + (mishnaYomi ?? "")))
-        }
-        let halachaSegments = HalachaYomi.getDailyLearning(date: jewishCalendar.workingDate)
-        if halachaSegments != nil {
-            var halacha = halachaSegments![0].bookName.appending(" ")
-            for segment in halachaSegments! {
-                halacha = halacha.appending(hebrewDateFormatter.formatHebrewNumber(number: segment.siman)
-                    .appending(" ")
-                    .appending(segment.seifim)
-                    .appending(", "))
-            }
-            let endIndex = halacha.index(before: halacha.endIndex)
-            let endIndex2 = halacha.index(before: endIndex)
-            // remove last two characters
-            limudim.append(ZmanListEntry(title: "Halacha Yomi: ".localized() + String(halacha[..<endIndex2])))
-        }
-        
+        var limudim = jewishCalendar.dailyLimudim()
         if !seeMore {
             return limudim
         }
