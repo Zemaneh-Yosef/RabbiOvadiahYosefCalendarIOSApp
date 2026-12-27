@@ -92,6 +92,10 @@ final class NetzViewModel: ObservableObject {
     private var openedAt = Date()
     private var skyEveryS = NetzViewModel.skyEveryS
     private var pictureKey: String?
+    /// The picture for typical air, and the view it was last asked for.
+    private var terrain: NetzPicture?
+    private var terrainView: PanoramaView?
+    private var hazeTask: Task<Void, Never>?
     private var pixelSize = CGSize.zero
     private var observers: [NSObjectProtocol] = []
     private var idleTimerWasDisabled = false
@@ -153,9 +157,10 @@ final class NetzViewModel: ObservableObject {
         UIApplication.shared.isIdleTimerDisabled = idleTimerWasDisabled
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
         observers = []
-        for task in [clock, daysTask, renderTask, skyAirTask, skyTask] { task?.cancel() }
-        clock = nil; daysTask = nil; renderTask = nil; skyAirTask = nil; skyTask = nil
+        for task in [clock, daysTask, renderTask, hazeTask, skyAirTask, skyTask] { task?.cancel() }
+        clock = nil; daysTask = nil; renderTask = nil; hazeTask = nil; skyAirTask = nil; skyTask = nil
         computingKey = nil; pictureKey = nil; skyAirKey = nil; skyKey = nil; skyTablesAir = nil
+        terrainView = terrain.flatMap { $0.panorama.complete ? $0.panorama.view : nil } // drawn again when opened again only if it isn't done
     }
 
     /// The place's data: the stored data while current, else downloaded (the zmanim screen usually has it already).
@@ -283,48 +288,39 @@ final class NetzViewModel: ObservableObject {
 
     /// The panorama toward the counted sunrise, from the vantage point that sees it. Drawn again only when the counted
     /// sunrise, the data or the screen changes. It doesn't depend on the elevation setting, as the visible sunrise doesn't.
+    /// It is drawn for typical air rather than waiting for the day's, which only changes the haze (see `showTerrain`). The last
+    /// picture, if any, stays up until the next is ready.
     private func updatePicture() {
-        if let context = context, let target = phase?.day.sunrise { updateSkyAir(context: context, target: target) }
-        guard let context = context, let target = phase?.day.sunrise, let skyAir = skyAir,
-              pixelSize.width >= 1, pixelSize.height >= 1 else {
-            if picture != nil || renderTask != nil { picture = nil; renderTask?.cancel(); renderTask = nil; pictureKey = nil }
-            return
-        }
-        let key = "\(target.timeIntervalSince1970)|\(Int(pixelSize.width))x\(Int(pixelSize.height))|\(ObjectIdentifier(context).hashValue)|\(skyAir.hashValue)"
+        guard let context = context, let target = phase?.day.sunrise else { return }
+        updateSkyAir(context: context, target: target)
+        guard pixelSize.width >= 1, pixelSize.height >= 1 else { return }
+        let key = "\(target.timeIntervalSince1970)|\(Int(pixelSize.width))x\(Int(pixelSize.height))|\(ObjectIdentifier(context).hashValue)"
         guard key != pictureKey else { return }
         pictureKey = key
         let geo = geoLocation
         let set = context.horizon
-        let here = NetzScene.sun(at: target, lat: geo.getLatitude(), lon: geo.getLongitude())
-        let vantage = NetzScene.vantage(set, sunriseAzDeg: here.az)
-        let rise = here
+        let rise = NetzScene.sun(at: target, lat: geo.getLatitude(), lon: geo.getLongitude())
+        let vantage = NetzScene.vantage(set, sunriseAzDeg: rise.az)
         let view = NetzScene.view(lat: geo.getLatitude(), lon: geo.getLongitude(), set: set, vantage: vantage, rise: rise,
-                                  screenWidth: Int(pixelSize.width), screenHeight: Int(pixelSize.height), air: skyAir)
-        if picture?.panorama.view == view { return }
-        // only the air changed (its data came in): the same terrain, its haze redrawn, in a few milliseconds
-        var sameButAir = picture?.panorama.view
-        sameButAir?.air = view.air
-        if let old = picture, old.panorama.complete, !old.panorama.preview, sameButAir == view {
-            renderTask?.cancel()
-            renderTask = Task { @MainActor [weak self] in
-                let air = view.air
-                let done = await Task.detached(priority: .utility) { () -> NetzRender? in
-                    guard let p = PanoramaRenderer.retint(old.panorama, air: air), let image = NetzViewModel.image(p) else { return nil }
-                    return NetzRender(panorama: p, image: image)
-                }.value
-                guard let self = self, !Task.isCancelled else { return }
-                if let done = done {
-                    self.picture = NetzPicture(panorama: done.panorama, image: done.image, vantage: old.vantage, rise: old.rise)
-                } else {
-                    self.render(view, vantage: vantage, rise: rise)
-                }
-            }
-            return
-        }
-        if picture.map({ $0.panorama.view.headingDeg != view.headingDeg || $0.panorama.view.lat != view.lat }) ?? false {
-            picture = nil // another direction or place: not the old picture meanwhile
-        }
+                                  screenWidth: Int(pixelSize.width), screenHeight: Int(pixelSize.height))
+        guard view != terrainView else { showTerrain(); return } // drawn, or being drawn; its haze may not be (closed meanwhile)
+        terrainView = view
         render(view, vantage: vantage, rise: rise)
+    }
+
+    /// Shows the terrain with the day's haze, or typical haze until the day's air is known: a few milliseconds.
+    private func showTerrain() {
+        guard let terrain = terrain else { return }
+        hazeTask?.cancel()
+        guard let air = skyAir, air != terrain.panorama.view.air else { picture = terrain; return }
+        hazeTask = Task { @MainActor [weak self] in
+            let done = await Task.detached(priority: .medium) { () -> NetzRender? in
+                guard let p = PanoramaRenderer.retint(terrain.panorama, air: air), let image = NetzViewModel.image(p) else { return nil }
+                return NetzRender(panorama: p, image: image)
+            }.value
+            guard let self = self, !Task.isCancelled else { return }
+            self.picture = done.map { NetzPicture(panorama: $0.panorama, image: $0.image, vantage: terrain.vantage, rise: terrain.rise) } ?? terrain
+        }
     }
 
     /// The air at the counted sunrise: worked out again for another date, place or data (the last one stays meanwhile).
@@ -342,7 +338,7 @@ final class NetzViewModel: ObservableObject {
                                        at: target, environment: environment)
             }.value
             guard let self = self, !Task.isCancelled, self.skyAirKey == key else { return }
-            if air != self.skyAir { self.skyAir = air; self.updatePicture() }
+            if air != self.skyAir { self.skyAir = air; self.showTerrain() }
         }
     }
 
@@ -379,7 +375,7 @@ final class NetzViewModel: ObservableObject {
         let key = "\(second)|\(w)x\(h)|\(heading)|\(centreAlt)|\(air.hashValue)|\(elevation)|\(lightPollution ?? -1)"
         guard key != skyKey else { return }
         skyTask = Task { [weak self] in
-            let image = await Task.detached(priority: .utility) { () -> (NetzSky?, Double) in
+            let image = await Task.detached(priority: .medium) { () -> (NetzSky?, Double) in
                 let t0 = Date()
                 let im = NetzScene.sky(at: Date(timeIntervalSince1970: second), lat: geo.getLatitude(), lon: geo.getLongitude(),
                                        timeZone: geo.getTimeZone(), air: air, elevationM: elevation, lightPollutionBlp: lightPollution,
@@ -402,12 +398,14 @@ final class NetzViewModel: ObservableObject {
         }
     }
 
-    /// Draws the picture: a rough preview when the real one takes more than 1.5 s, the real one, then (drawn partly from AWS
+    /// Draws the picture, below the visible sunrise's priority but not at the background's, with which the screen stayed empty until
+    /// the sunrise was worked out: a rough preview when the real one takes more than 1.5 s, the real one, then (drawn partly from AWS
     /// heights while the server was slow) up to three redraws a minute apart; offline with nothing cached, a try a minute.
     private func render(_ view: PanoramaView, vantage: HorizonSetPoint?, rise: (alt: Double, az: Double)) {
         renderTask?.cancel()
         renderTask = Self.render(view) { [weak self] p, image in
-            self?.picture = NetzPicture(panorama: p, image: image, vantage: vantage, rise: rise)
+            self?.terrain = NetzPicture(panorama: p, image: image, vantage: vantage, rise: rise)
+            self?.showTerrain()
         }
     }
 
@@ -417,7 +415,7 @@ final class NetzViewModel: ObservableObject {
         let shown = NetzFlag()
         return Task { @MainActor in
             func draw(_ preview: Bool) -> Task<NetzRender?, Never> {
-                Task.detached(priority: preview ? .userInitiated : .utility) {
+                Task.detached(priority: preview ? .userInitiated : .medium) {
                     // a fresh fetcher per attempt: it gives up on a host for its lifetime once it looks unreachable
                     let tiles = TerrainTiles(cacheDirectory: cache, terrainKey: view.terrainKey)
                     guard let p = await PanoramaRenderer.render(tiles, view, preview: preview),

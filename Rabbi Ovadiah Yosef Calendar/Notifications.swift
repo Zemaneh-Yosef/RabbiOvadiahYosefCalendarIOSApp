@@ -46,6 +46,10 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
     
     var notificationsAreBeingSet:Bool = false
     var lastOmerNotification:Bool = false
+    /// What was still waiting when this run removed everything.
+    private var removedNotifications = Set<String>()
+    /// The zman reminders that were set and given, shared by the app and the widgets, which both set them (app group).
+    private static let zmanRemindersKey = "zmanReminders"
 
     /// All scheduling work runs here so it never blocks the UI. Everything that touches the calendars and the
     /// location fields of this class happens on this queue.
@@ -147,9 +151,22 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
         notificationCenter.add(UNNotificationRequest(identifier: markerID, content: marker, trigger: markerTrigger)) { _ in added.signal() }
         _ = added.wait(timeout: .now() + 5)
         waitUntil { pendingNotificationIdentifiers().contains(markerID) }
+        removedNotifications = pendingNotificationIdentifiers()
 
         notificationCenter.removeAllPendingNotificationRequests()//always start from scratch...
         waitUntil { !pendingNotificationIdentifiers().contains(markerID) }
+    }
+
+    /// The text of each notification that is showing, by its identifier.
+    private func deliveredNotificationBodies() -> [String: String] {
+        let done = DispatchSemaphore(value: 0)
+        var bodies: [String: String] = [:]
+        notificationCenter.getDeliveredNotifications { notifications in
+            bodies = Dictionary(notifications.map { ($0.request.identifier, $0.request.content.body) }, uniquingKeysWith: { first, _ in first })
+            done.signal()
+        }
+        _ = done.wait(timeout: .now() + 5)
+        return bodies
     }
 
     private func pendingNotificationIdentifiers() -> Set<String> {
@@ -600,6 +617,10 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
     }
 
     func scheduleZmanimNotifications() {
+        var reminders = defaults.data(forKey: Self.zmanRemindersKey).flatMap { try? JSONDecoder().decode(ZmanReminders.self, from: $0) } ?? ZmanReminders()
+        let showing = deliveredNotificationBodies()
+        reminders.beginSetting(pending: removedNotifications, delivered: Set(showing.keys), now: Date())
+        defer { defaults.set(try? JSONEncoder().encode(reminders), forKey: Self.zmanRemindersKey) }
         if !defaults.bool(forKey: "zmanim_notifications") {
             _ = scheduleAlarms(for: [])
             //if zmanim notifications are off, we can use the other local notifications for daily notifications which are the most important in my opinion
@@ -659,7 +680,8 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
             }
             return
         }
-        var daysChecked = 0
+        addDaysToCalendars(-1) // from yesterday: after midnight, its chatzot layla may still be ahead
+        var daysChecked = -1
         // Stop after a year even if we did not fill every slot. Some choices can never (or rarely) produce a notification,
         // e.g. only "Shabbat Ends" with notifications on Shabbat turned off, and this loop would otherwise never end.
         while amountOfNotificationsSet <= amountOfPossibleNotifications && daysChecked < maxDaysToLookAhead {
@@ -671,7 +693,7 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
                 let notifyAt = zman?.addingTimeInterval(TimeInterval(-60 * defaults.integer(forKey: zmanEntry.desc)))
                 // an alarm takes the notification's place (the weather may have moved the zman a little since it was set)
                 let isAlarm = alarms[zmanEntry.desc]?.contains { abs($0.timeIntervalSince(notifyAt ?? .distantPast)) < 300 } ?? false
-                if let notifyAt, notifyAt > Date(), !isAlarm {
+                if let zman, let notifyAt, !isAlarm {
                     let zmanContent = UNMutableNotificationContent()
                     zmanContent.title = zmanEntry.title
                     zmanContent.sound = .default
@@ -689,12 +711,25 @@ class NotificationManager : NSObject, UNUserNotificationCenterDelegate {
                         //no notification
                     } else {//notify
                         if amountOfNotificationsSet <= amountOfPossibleNotifications && editableZmanim.contains(zmanEntry.desc) {
-                            let triggerZman = trigger(at: notifyAt)
-                            let request = UNNotificationRequest(identifier: UUID().uuidString,
-                                                                content: zmanContent,
-                                                                trigger: triggerZman)
-                            notificationCenter.add(request)
-                            amountOfNotificationsSet+=1
+                            let now = Date()
+                            let action = reminders.action(key: zmanEntry.desc, title: zmanEntry.title, zman: zman, notifyAt: notifyAt, now: now)
+                            switch action {
+                            case .schedule, .giveNow:
+                                let isLate = action == .giveNow
+                                let id = UUID().uuidString
+                                notificationCenter.add(UNNotificationRequest(identifier: id, content: zmanContent, trigger: isLate ? nil : trigger(at: notifyAt)))
+                                reminders.add(.init(id: id, key: zmanEntry.desc, title: zmanEntry.title, zman: zman, notifyAt: isLate ? now : notifyAt))
+                                amountOfNotificationsSet+=1
+                            case .correct(let id):
+                                // the time in the one that is showing, without a sound; not if it was dismissed
+                                if let body = showing[id], !body.hasPrefix(zmanContent.body) {
+                                    zmanContent.sound = nil
+                                    zmanContent.interruptionLevel = .passive
+                                    notificationCenter.add(UNNotificationRequest(identifier: id, content: zmanContent, trigger: nil))
+                                }
+                            case .skip:
+                                break
+                            }
                         }
                     }
                 }
