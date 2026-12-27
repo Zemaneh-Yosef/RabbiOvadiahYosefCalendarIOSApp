@@ -2,7 +2,7 @@
 //  SyncedZmanim.swift
 //  Rabbi Ovadiah Yosef Calendar
 //
-//  The weather-dependent times the phone sends the watch.
+//  The weather-dependent times the app prepares for the watch and for its own widgets.
 //  Compiled into the app, the widget and the watch app.
 //
 
@@ -12,12 +12,15 @@ import ROYZmanimKit
 
 /// The times of each day that depend on the weather, terrain and haze data, as the phone computed them for its place and
 /// sent to the watch (the Android app's SyncedZmanim). The watch has none of those data, so where the table covers its
-/// place, its calendar uses these times (`ROYSyncedDay`) and computes every zman from them.
+/// place, its calendar uses these times (`ROYSyncedDay`) and computes every zman from them. The widgets do the same with a
+/// table of their own (`WidgetZmanimSync`).
 ///
 /// Format: JSON, a string under `defaultsKey` in the settings the phone sends:
 /// {"v": 2, "lat", "lon", "tz", "days": {"yyyy-MM-dd": ROYSyncedDay}}.
 struct SyncedZmanim: Codable {
     static let defaultsKey = "syncedZmanim"
+    /// The widgets' table, in the settings they share with the app. Apart from the watch's: the app itself must not use it.
+    static let widgetDefaultsKey = "widgetZmanim"
     static let version = 2
     /// The table counts for the watch's place within this distance (the phone and the watch are with the same person).
     static let maxDistanceMeters = 1000.0
@@ -40,6 +43,31 @@ struct SyncedZmanim: Codable {
         return meters <= SyncedZmanim.maxDistanceMeters
     }
 
+    /// The days' times from the data in memory or stored. `offsets`: days from today.
+    static func days(_ offsets: ClosedRange<Int>, geoLocation: GeoLocation, defaults: UserDefaults, isCancelled: () -> Bool = { false }) -> [String: ROYSyncedDay] {
+        let calendar = ROYZmanim.calendar(geoLocation: geoLocation, defaults: defaults)
+        let today = calendar.localDate
+        var days: [String: ROYSyncedDay] = [:]
+        for offset in offsets where !isCancelled() {
+            let date = today.plusDays(offset)
+            calendar.localDate = ROYZmanimCalendar.equinox(of: date) // the Amudei Horaah zmanim need it too
+            if days[calendar.localDate.description] == nil {
+                days[calendar.localDate.description] = calendar.syncedDay(onlyKnownNetz: true)
+            }
+            calendar.localDate = date
+            days[date.description] = calendar.syncedDay(onlyKnownNetz: offset < 0) // yesterday's visible sunrise has passed
+        }
+        return days
+    }
+
+    init(geoLocation: GeoLocation, days: [String: ROYSyncedDay]) {
+        v = Self.version
+        lat = geoLocation.getLatitude()
+        lon = geoLocation.getLongitude()
+        tz = geoLocation.getTimeZone().identifier
+        self.days = days
+    }
+
     func json() -> String? {
         guard let data = try? Self.encoder.encode(self) else { return nil }
         return String(data: data, encoding: .utf8)
@@ -52,22 +80,75 @@ struct SyncedZmanim: Codable {
         return encoder
     }()
 
+    init?(json: String) {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .millisecondsSince1970
+        guard let table = json.data(using: .utf8).flatMap({ try? decoder.decode(SyncedZmanim.self, from: $0) }), table.v == Self.version else { return nil }
+        self = table
+    }
+
     private static let cacheLock = NSLock()
     private static var cachedJSON: String?
     private static var cachedTable: SyncedZmanim?
 
     /// The table kept in `defaults` (parsed once per new table), or nil. Thread-safe (the watch's notifications use it too).
     static func stored(in defaults: UserDefaults) -> SyncedZmanim? {
-        guard let json = defaults.string(forKey: defaultsKey), !json.isEmpty else { return nil }
+        guard let json = defaults.string(forKey: ROYZmanim.isWidget ? widgetDefaultsKey : defaultsKey), !json.isEmpty else { return nil }
         cacheLock.lock()
         defer { cacheLock.unlock() }
         if json != cachedJSON {
             cachedJSON = json
-            let decoder = JSONDecoder()
-            decoder.dateDecodingStrategy = .millisecondsSince1970
-            let table = json.data(using: .utf8).flatMap { try? decoder.decode(SyncedZmanim.self, from: $0) }
-            cachedTable = table?.v == version ? table : nil
+            cachedTable = SyncedZmanim(json: json)
         }
         return cachedTable
     }
 }
+
+#if os(iOS)
+import WidgetKit
+
+/// Prepares the widgets' times (`SyncedZmanim`). iOS stops a widget that uses more than about 30 MB of memory and then shows
+/// only its grey placeholder; the stored terrain takes far more than that to read. So only the app reads it, and the widgets
+/// compute every zman from this small table. Past its last day, or in another place, they use standard air.
+enum WidgetZmanimSync {
+    static let daysAfter = 14
+
+    private static let queue = DispatchQueue(label: "widget-zmanim", qos: .utility)
+    private static let lock = NSLock()
+    private static var latestRequest = 0
+
+    /// Builds the table for the place in the background from the data in memory or stored, and updates the widgets when it
+    /// changed. The first days are saved at once: each day's visible sunrise can take a second, and the app may be closed.
+    static func refresh(geoLocation: GeoLocation, defaults: UserDefaults) {
+        guard !ROYZmanim.isWidget else { return }
+        let geoLocation = geoLocation.copy()
+        lock.lock()
+        latestRequest += 1
+        let request = latestRequest
+        lock.unlock()
+        let isCancelled = {
+            lock.lock()
+            defer { lock.unlock() }
+            return request != latestRequest
+        }
+        queue.async {
+            for days in [-1...1, -1...daysAfter] {
+                var table = SyncedZmanim(geoLocation: geoLocation, days: SyncedZmanim.days(days, geoLocation: geoLocation, defaults: defaults, isCancelled: isCancelled))
+                guard !isCancelled() else { return } // a newer request does it
+                let stored = defaults.string(forKey: SyncedZmanim.widgetDefaultsKey)
+                if days.upperBound < daysAfter, let old = stored.flatMap({ SyncedZmanim(json: $0) }), old.lat == table.lat, old.lon == table.lon, old.tz == table.tz {
+                    table.days.merge(old.days) { new, _ in new } // the later days until theirs are ready
+                }
+                guard let json = table.json(), json != stored else { continue }
+                defaults.set(json, forKey: SyncedZmanim.widgetDefaultsKey)
+                WidgetCenter.shared.reloadAllTimelines()
+            }
+        }
+    }
+
+    /// Calls back once the tables asked for so far are saved.
+    static func whenSaved(_ completion: @escaping () -> Void) {
+        queue.async(execute: completion)
+    }
+}
+#endif

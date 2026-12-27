@@ -12,8 +12,8 @@ import ROYZmanimKit
 
 /// The one way the app, the widget and the watch get their zmanim calendar: a `ROYZmanimCalendar` (KosherSwift's zmanim
 /// through the day's weather, with the visible sunrise, the base level and the evening's haze) from one
-/// `ROYZmanimProvider` per process, set up from the app's own settings. On the watch, the phone's times are used where it
-/// sent them (see `SyncedZmanim`).
+/// `ROYZmanimProvider` per process, set up from the app's own settings. On the watch and in the widgets, the times the app
+/// prepared are used (see `SyncedZmanim`): neither reads the weather and terrain.
 ///
 /// - `calendar(geoLocation:date:defaults:)` never touches the network: it uses the data in memory, else what an earlier load
 ///   stored in the app group, else standard air. Use it everywhere a calendar used to be made.
@@ -23,7 +23,11 @@ enum ROYZmanim {
     /// The app group the app and the widget share (`UserDefaults.getMyUserDefaults()`); the watch has its own container.
     static let appGroupId = "group.com.elyjacobi.Rabbi-Ovadiah-Yosef-Calendar"
 
-    /// Where the downloaded data is kept: the app group container (the app and the widget read the same files); on the
+    /// This process is the widgets'. iOS allows it about 30 MB of memory, so it never reads or downloads the weather and
+    /// terrain (see `WidgetZmanimSync`).
+    static let isWidget = Bundle.main.bundlePath.hasSuffix(".appex")
+
+    /// Where the downloaded data is kept: the app group container; on the
     /// watch, the watch's own container. Re-downloadable, so under Caches.
     static let cacheDirectory: URL = {
         let fileManager = FileManager.default
@@ -84,7 +88,9 @@ enum ROYZmanim {
         let day = LocalDate(date: date ?? Date(), timeZone: geoLocation.getTimeZone())
         let settings = settings(defaults: defaults)
         let calendar: ROYZmanimCalendar
-        if readsStoredDataInBackground && Thread.isMainThread && !provider.isInMemory(geoLocation, settings: settings) {
+        if isWidget {
+            calendar = provider.standardCalendar(for: geoLocation, date: day, settings: settings)
+        } else if readsStoredDataInBackground && Thread.isMainThread && !provider.isInMemory(geoLocation, settings: settings) {
             readStoredData(geoLocation, settings)
             calendar = provider.standardCalendar(for: geoLocation, date: day, settings: settings)
         } else {
@@ -171,10 +177,12 @@ enum ROYZmanim {
         provider.nextRefresh(for: geoLocation, settings: settings(defaults: defaults))
     }
 
-    /// For a widget timeline: loads the place's data, waiting at most `timeout` seconds, then calls back (on a background
-    /// thread) with a calendar for today: the loaded data, or what is stored when the load takes longer.
+    /// Loads the place's data, waiting at most `timeout` seconds, then calls back (on a background thread) with a calendar
+    /// for today: the loaded data, or what is stored when the load takes longer. In a widget, at once with the times the
+    /// app prepared.
     static func calendarAfterLoading(geoLocation: GeoLocation, defaults: UserDefaults = UserDefaults.getMyUserDefaults(), timeout: TimeInterval,
                                      completion: @escaping (ROYZmanimCalendar) -> Void) {
+        guard !isWidget else { return completion(calendar(geoLocation: geoLocation, defaults: defaults)) }
         let once = RunOnce()
         let finish = {
             once.run { completion(ROYZmanim.calendar(geoLocation: geoLocation, defaults: defaults)) }
