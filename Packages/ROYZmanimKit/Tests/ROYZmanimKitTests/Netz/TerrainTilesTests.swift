@@ -184,6 +184,39 @@ final class TerrainTilesTests: XCTestCase {
         XCTAssertEqual(t.count("amazonaws"), 1)
     }
 
+    /// A damaged or empty height tile of the server's, or one with an impossible height, isn't believed: AWS's is used, and its own
+    /// empty pixels aren't taken for the sea (the website's ground-height.test.mjs).
+    func testAPixelWithNoHeightIsNotTheGround() async throws {
+        let isServer: @Sendable (String) -> Bool = { $0.contains("/v1/terrain-tiles/") }
+        let bad: [(String, Data)] = [("broken", Data("broken".utf8)), ("too small", Self.pixelPNG([128, 42, 0, 255], side: 1)),
+                                     ("not opaque", Self.pixelPNG([128, 0, 0, 0])), ("empty", Self.pixelPNG([0, 0, 0, 255])),
+                                     ("too high", Self.pixelPNG([255, 255, 255, 255]))]
+        for (n, (what, body)) in bad.enumerated() {
+            let lat = 31.0 + Double(n) // another tile each time (decoded tiles are kept in memory)
+            let t = FakeTransport { isServer($0) ? HTTPResponse(status: 200, body: body) : Self.ok(42.5) }
+            let g = await tiles(t).ground(lat: lat, lon: 35.235)
+            XCTAssertEqual(g, TerrainTiles.Ground(metres: 42.5, fromServer: false), what)
+            let env = DataEnvironment(transport: t)
+            let h = try await GroundHeight.fetch(env, lat: lat, lon: 35.235)
+            XCTAssertEqual(h, 42.5, what)
+
+            let neither = FakeTransport { _ in HTTPResponse(status: 200, body: body) }
+            let none = await tiles(neither, key: "other").ground(lat: lat + 10, lon: 35.235)
+            XCTAssertNil(none, what)
+        }
+        // land below sea level is kept
+        let low = FakeTransport { isServer($0) ? Self.ok(-430.5) : Self.ok(1) }
+        let deadSea = await tiles(low).ground(lat: 31.2, lon: 35.36)
+        XCTAssertEqual(deadSea, TerrainTiles.Ground(metres: -430.5, fromServer: true))
+    }
+
+    /// A tile of one RGBA pixel.
+    static func pixelPNG(_ rgba: [UInt8], side: Int = 256) -> Data {
+        var raw: [UInt8] = []
+        for _ in 0..<side { raw.append(0); for _ in 0..<side { raw += rgba } }
+        return png(width: side, height: side, colourType: 6, raw: raw)
+    }
+
     func testGroundWithTheServerUnreachableIsAwsWithoutAnEstimate() async throws {
         let t = FakeTransport { url in
             if url.contains("/v1/terrain-tiles/") { throw DataError.offline }

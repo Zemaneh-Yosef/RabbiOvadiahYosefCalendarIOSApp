@@ -48,15 +48,28 @@ public enum TileMath {
     public static func packHeight(_ m: Double) -> UInt16 { UInt16(max(0, min(65535, ((m + 500) * 4).rounded()))) }
     @inline(__always) public static func unpackHeight(_ v: UInt16) -> Float { Float(v) * 0.25 - 500 }
 
-    /// Terrarium heights (h = R*256 + G + B/256 - 32768) of decoded RGB(A) pixels, packed. `clampSea` lays AWS's sea bed
-    /// (bathymetry) at sea level, as the server's tiles have it. nil unless 256 x 256.
+    /// A packed pixel that holds no height (it unpacks to -500 m, lower than any ground).
+    static let noHeight: UInt16 = 0
+    /// The Terrarium height of an empty pixel (R, G and B all 0), m.
+    static let terrariumOffsetM = -32768.0
+
+    /// The height (m) of the i-th pixel of a Terrarium tile (h = R*256 + G + B/256 - 32768), or nil where it can't be one: not
+    /// opaque, empty, or outside the guard's limits for ground. `aws`: its sea bed (bathymetry), however deep, is sea level, as the
+    /// server's tiles have it. The website's ground-height.js.
+    static func terrariumHeight(_ img: PNG.Image, _ i: Int, aws: Bool) -> Double? {
+        let (r, g, b) = img.rgb(i)
+        let h = Double(r) * 256 + Double(g) + Double(b) / 256 + terrariumOffsetM
+        let (low, high) = AtmosphereGuard.Limits.groundM
+        guard img.isOpaque(i), h != terrariumOffsetM, h <= high, aws || h >= low else { return nil }
+        return aws ? max(0, h) : h
+    }
+
+    /// The heights of a decoded Terrarium tile, packed (`terrariumHeight`; `noHeight` where there is none). nil unless 256 x 256.
     static func terrarium(_ img: PNG.Image, clampSea: Bool) -> [UInt16]? {
         guard img.width == tile, img.height == tile else { return nil }
         var out = [UInt16](repeating: 0, count: tile * tile)
         for i in 0..<out.count {
-            let (r, g, b) = img.rgb(i)
-            let h = Double(r) * 256 + Double(g) + Double(b) / 256 - 32768
-            out[i] = packHeight(clampSea && h < 0 ? 0 : h)
+            out[i] = terrariumHeight(img, i, aws: clampSea).map(packHeight) ?? noHeight
         }
         return out
     }

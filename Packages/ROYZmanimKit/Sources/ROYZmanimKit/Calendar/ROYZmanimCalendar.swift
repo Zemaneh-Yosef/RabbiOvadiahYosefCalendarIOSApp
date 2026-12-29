@@ -57,6 +57,8 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
     public private(set) var context: ROYZmanimContext
     /// The phone's times for the current place, by date (the watch); nil = compute them here.
     public var syncedDays: ((LocalDate) -> ROYSyncedDay?)?
+    /// The phone's reference days of the degree-based times (`syncedEquinox()`), by date; nil = that day's in `syncedDays`.
+    public var syncedEquinoxes: ((LocalDate) -> ROYSyncedDay?)?
 
     /// The day's sunrise and sunset pairs, recomputed when the date or the place changes.
     private struct Day {
@@ -106,6 +108,7 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
         let c = super.copy()
         c.context = context
         c.syncedDays = syncedDays
+        c.syncedEquinoxes = syncedEquinoxes
         c.configure()
         return c
     }
@@ -196,14 +199,37 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
     /// The day of `date`'s year that the Amudei Horaah zmanim are measured from (KosherSwift's equinox).
     public static func equinox(of date: LocalDate) -> LocalDate { LocalDate(year: date.year, month: 3, day: 17) }
 
-    /// With synced times, from that day's own: KosherSwift asks a plain calendar, which doesn't know them.
+    /// On a plain calendar in the place's monthly average air: that day's own weather doesn't move the rest of the year. With synced
+    /// times, from those.
     override open func getEquinoxPercentOfShaahZmanis(degrees: Double, sunset: Bool) -> Double? {
         let equinox = Self.equinox(of: localDate)
-        guard syncedDays?(equinox) != nil else { return super.getEquinoxPercentOfShaahZmanis(degrees: degrees, sunset: sunset) }
-        let calendar = copy()
+        let calendar: ComprehensiveZmanimCalendar
+        if let day = syncedEquinoxes?(equinox) ?? syncedDays?(equinox) {
+            let c = copy()
+            c.syncedDays = { _ in day }
+            calendar = c
+        } else {
+            calendar = equinoxCalendar()
+        }
         calendar.localDate = equinox
         let percentage = calendar.getPercentOfShaahZmanisFromDegrees(degrees: degrees, sunset: sunset)
         return percentage == Double.leastNonzeroMagnitude ? nil : percentage
+    }
+
+    private func equinoxCalendar() -> ComprehensiveZmanimCalendar {
+        let calendar = ComprehensiveZmanimCalendar(geoLocation: geoLocation.copy())
+        calendar.astronomicalCalculator = context.equinoxCalculator(for: geoLocation)
+        return calendar
+    }
+
+    /// The reference day of the current date's degree-based times (`equinox(of:)`), for the watch and the widgets: its sea-level
+    /// times in the place's monthly average air, the only ones they are measured from.
+    public func syncedEquinox() -> ROYSyncedDay {
+        let calendar = equinoxCalendar()
+        calendar.localDate = Self.equinox(of: localDate)
+        return ROYSyncedDay(seaLevelSunrise: calendar.getSeaLevelSunrise(), seaLevelSunset: calendar.getSeaLevelSunset(), sunrise: nil, sunset: nil,
+                            listedSunrise: nil, listedSunset: nil, hoursSunrise: nil, hoursSunset: nil, haNetz: nil, haNetzWeatherBased: false,
+                            tzeit7165WithHaze: nil)
     }
 
     // MARK: Visible sunrise
@@ -288,7 +314,7 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
         return entry.ms.rounded() / 1000
     }
 
-    /// Tzeit when the Sun is `degree` below the horizon, moved by the haze delay. Where the Sun doesn't get that low before
+    /// Tzeit when the Sun is `degree` below the horizon, moved by the haze delay, never past solar midnight. Where the Sun doesn't get that low before
     /// solar midnight: 5.2 degrees (from a higher degree), else solar midnight.
     open func getDegreeTzetWithHaze(degree: Double) -> Date? {
         if degree == 7.165, let s = synced { return s.tzeit7165WithHaze }
@@ -297,8 +323,9 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
         if tzeit == nil || (midnight != nil && tzeit! > midnight!) {
             return degree > 5.2 ? getDegreeTzetWithHaze(degree: 5.2) : midnight
         }
-        guard let delay = getHazeDelay(degree: degree) else { return tzeit }
-        return tzeit?.addingTimeInterval(delay)
+        guard let tzeit, let delay = getHazeDelay(degree: degree) else { return tzeit }
+        let moved = tzeit.addingTimeInterval(delay)
+        return midnight.map { min(moved, $0) } ?? moved
     }
 
     /// The times the watch needs for the current date (see ``ROYSyncedDay``). onlyKnownNetz: the visible sunrise only if it is already

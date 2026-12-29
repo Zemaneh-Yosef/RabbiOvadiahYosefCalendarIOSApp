@@ -204,11 +204,14 @@ public final class TerrainTiles: PanoramaTileSource, @unchecked Sendable {
     /// The ground height at a point from the refraction server's terrain tiles (the heights its horizons, and so the sunrise
     /// and sunset base levels, are computed from), the zoom-14 tile under it. When the server has no tile or can't be reached,
     /// the AWS Terrain Tiles stand in (`fromServer` false, the sea at 0): a value a few metres off beats none (sea level), but
-    /// it should be asked of the server again later. nil when neither answers (Android c0a05ef).
+    /// it should be asked of the server again later. A pixel that holds no height counts as no tile. nil when neither has one
+    /// (Android c0a05ef).
     public func ground(lat: Double, lon: Double) async -> Ground? {
         let p = TileMath.pixel(lat: lat, lon: lon, zoom: 14)
-        if let t = await heights(p.key, serverOnly: true) { return Ground(metres: Double(TileMath.unpackHeight(t[p.index])), fromServer: true) }
-        guard let t = await awsHeights(p.key) else { return nil }
+        if let t = await heights(p.key, serverOnly: true), t[p.index] != TileMath.noHeight {
+            return Ground(metres: Double(TileMath.unpackHeight(t[p.index])), fromServer: true)
+        }
+        guard let t = await awsHeights(p.key), t[p.index] != TileMath.noHeight else { return nil }
         let (eta, retry) = locked { (serverEtaS, serverRetryAfterS) }
         return Ground(metres: Double(TileMath.unpackHeight(t[p.index])), fromServer: false, serverEtaS: eta, retryAfterS: retry)
     }
