@@ -67,7 +67,7 @@ public enum HorizonScene {
                 if w[0] <= w[1] ? azDeg >= w[0] && azDeg <= w[1] : azDeg >= w[0] || azDeg <= w[1] { return p }
             }
         }
-        return set.points.first { $0.horizon(event) != nil } ?? set.points[0]
+        return set.points.first { !($0.horizon(event) ?? []).isEmpty } ?? set.points[0]
     }
 
     /// The calendar's air (getRefractionFor) and, with `thresholds`, its thresholds for a vantage point's horizon toward an
@@ -81,7 +81,7 @@ public enum HorizonScene {
         let eyeM = vantage.map { $0.height + eyeExtraM }
         let geo = GeoLocation(locationName: "", latitude: vantage?.lat ?? place.getLatitude(), longitude: vantage?.lon ?? place.getLongitude(),
                               elevation: max(0, eyeM ?? 0), timeZone: place.getTimeZone())
-        let observer = ObserverHeight(heightM: eyeM, groundM: vantage?.ground)
+        let observer = ObserverHeight(heightM: eyeM, groundM: vantage?.ground, lowest: vantage?.lowest?[event.rawValue], ofSet: vantage != nil)
         let air = calc.getRefractionFor(date, geo, event, observer)
         var th: HorizonThresholds?
         if thresholds, let profile = vantage?.horizon(event), profile.count >= 2 {
@@ -97,7 +97,7 @@ public enum HorizonScene {
         let geo = GeoLocation(locationName: "", latitude: place.getLatitude(), longitude: place.getLongitude(), elevation: 0,
                               timeZone: place.getTimeZone())
         let az = calc.sunTrue(julianDay(instant), geo).1
-        guard let v = vantage(context.horizon, event, azDeg: az), v.horizon(event) != nil else { return nil }
+        guard let v = vantage(context.horizon, event, azDeg: az), !(v.horizon(event) ?? []).isEmpty else { return nil }
         return v
     }
 
@@ -105,7 +105,7 @@ public enum HorizonScene {
     /// show one stored by an earlier run: if the two differ, the stored one is stale). nil without a horizon or a sunrise. A
     /// ray trace: call it off the main thread.
     public static func freshSunrise(context: ROYZmanimContext, geoLocation: GeoLocation, date: LocalDate, kind: SunriseKind) -> Date? {
-        guard let set = context.horizon, !set.points.isEmpty else { return nil }
+        guard let set = context.horizon, !set.points.isEmpty, set.covers(PlainDate(date)) else { return nil }
         let options = kind == .fullReveal
             ? VisibleOptions(stepSeconds: 10, inversionCorrection: false, limb: "full")
             : ROYZmanimCalendar.firstGlimpse

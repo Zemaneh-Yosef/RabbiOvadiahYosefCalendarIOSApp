@@ -29,34 +29,48 @@ final class Replay: @unchecked Sendable {
         }
     }
 
-    /// The clock of the recordings' answers (`fromToday`).
-    var now: () -> Double = { 0 }
+    // ── requests for many points ──
+    // Which of the place's and the visible sunrise's air asks for a point both need depends on which gets there first, so a request for
+    // many points is answered, and compared, point by point.
 
-    /// Answer a request for other points with the recording of the same request: the paths turn a little every day with the Sun.
-    var anyPoints = false
+    private var byPoint: [String: (response: Recording, answer: Any)]?
 
-    private static func withoutPoints(_ url: String) -> String {
-        url.replacingOccurrences(of: "latitude=[^&]*&longitude=[^&]*", with: "", options: .regularExpression)
+    /// "url without points @ lat,lon[,elevation]" of each point asked; the URL itself when it isn't a request for points.
+    static func points(_ url: String) -> [String] {
+        guard url.contains("/v1/elevation?") || url.contains("/v1/forecast?"), var c = URLComponents(string: url), let items = c.queryItems,
+              let lat = items.first(where: { $0.name == "latitude" })?.value?.components(separatedBy: ","),
+              let lon = items.first(where: { $0.name == "longitude" })?.value?.components(separatedBy: ","), lat.count == lon.count else { return [url] }
+        let height = items.first { $0.name == "elevation" }?.value?.components(separatedBy: ",")
+        c.queryItems = items.filter { !["latitude", "longitude", "elevation"].contains($0.name) }
+        return lat.indices.map { i in
+            "\(c.string ?? "") @ \(lat[i]),\(lon[i])\(height.map { "," + ($0.count == lat.count ? $0[i] : $0.joined(separator: ",")) } ?? "")"
+        }
     }
 
-    /// The website's URL for one of the app's: its path requests begin a day earlier.
-    static func websiteURL(_ url: String) -> String { url.replacingOccurrences(of: "&past_days=0&", with: "&past_days=1&") }
-
-    /// The website asks Open-Meteo's paths for yesterday too, the app only from today on: the website's recording without the hours
-    /// before the UTC day it is now, as Open-Meteo would answer.
-    private func fromToday(_ url: String) -> Recording? {
-        let site = Self.websiteURL(url)
-        guard let r = byURL[site] ?? (anyPoints ? byURL.first { Self.withoutPoints($0.key) == Self.withoutPoints(site) }?.value : nil), let body = r.body, let json = try? JSONSerialization.jsonObject(with: body) else { return nil }
-        let from = (now() / 86_400_000).rounded(.down) * 86_400
-        let places = (json as? [[String: Any]] ?? [json as? [String: Any] ?? [:]]).map { p -> [String: Any] in
-            var p = p
-            guard let hourly = p["hourly"] as? [String: [Any]], let times = hourly["time"] as? [NSNumber] else { return p }
-            let drop = times.filter { $0.doubleValue < from }.count
-            p["hourly"] = hourly.mapValues { Array($0.dropFirst(drop)) }
-            return p
+    private func pointByPoint(_ url: String) -> Recording? {
+        let asked = Self.points(url)
+        guard asked != [url] else { return nil }
+        if byPoint == nil {
+            var all: [String: (response: Recording, answer: Any)] = [:]
+            for (u, r) in byURL where r.status == 200 && r.error == nil {
+                let ps = Self.points(u)
+                guard ps != [u], let b = r.body, let j = try? JSONSerialization.jsonObject(with: b) else { continue }
+                let answers = (j as? [String: Any])?["elevation"] as? [Any] ?? j as? [Any] ?? [j]
+                guard answers.count == ps.count else { continue }
+                for (p, a) in zip(ps, answers) { all[p] = (r, a) }
+            }
+            byPoint = all
         }
-        guard let trimmed = try? JSONSerialization.data(withJSONObject: json is [Any] ? places as Any : places[0] as Any) else { return nil }
-        return Recording(status: r.status, headers: r.headers, body: trimmed, error: r.error)
+        let found = asked.compactMap { byPoint?[$0] }
+        guard found.count == asked.count, let first = found.first else { return nil }
+        let answers = found.map { $0.answer }
+        let body: Any = url.contains("/v1/elevation?") ? ["elevation": answers] : answers.count == 1 ? answers[0] : answers
+        return (try? JSONSerialization.data(withJSONObject: body)).map { Recording(status: 200, headers: first.response.headers, body: $0, error: nil) }
+    }
+
+    /// A base level asked with the terrain's version named, from the same request without it.
+    private func anyBase(_ url: String) -> Recording? {
+        url.contains("/v1/base?") ? url.range(of: "&v=").flatMap { byURL[String(url[..<$0.lowerBound])] } : nil
     }
 
     func reset() { lock.lock(); asked = []; unknown = []; headers = [:]; lock.unlock() }
@@ -69,7 +83,7 @@ final class Replay: @unchecked Sendable {
         if failing.contains(where: { $0.firstMatch(in: url, range: NSRange(location: 0, length: ns.length)) != nil }) {
             return .failure(URLError(.notConnectedToInternet))
         }
-        guard let r = byURL[url] ?? fromToday(url) else { unknown.append(url); return .failure(URLError(.resourceUnavailable)) }
+        guard let r = byURL[url] ?? pointByPoint(url) ?? anyBase(url) else { unknown.append(url); return .failure(URLError(.resourceUnavailable)) }
         if r.error != nil { return .failure(URLError(.cannotConnectToHost)) }
         return .success((r.status, r.headers, r.body ?? Data()))
     }
@@ -121,7 +135,7 @@ enum RefractionFixtures {
     static var golden: URL { root.appendingPathComponent("golden") }
 
     struct Place: Decodable {
-        let slug: String, name: String, lat: Double, lon: Double, clock: Double
+        let slug: String, name: String, lat: Double, lon: Double, clock: Double, elevation: Double, tz: String
         let scenarios: [String: JSONValue]?
     }
 

@@ -15,6 +15,16 @@ public enum HorizonClient {
         public var moon = false
         public var outline = false
         public var version: String? = nil
+        /// False: without the base level's candidates, for a caller that has the person's own (`fetchBase`): the set then says
+        /// `baseLeftOut`. A server without this sends them all the same.
+        public var base = true
+        /// With `base` false: a spot's profile only for the event it is kept for (`HorizonSet.eventSpots`), the other empty.
+        public var needed = false
+        /// Where the server is computing this place again after a change of its method: the horizon from before it, at once, which
+        /// then says `outdated`.
+        public var stale = false
+        /// Only the directions the Sun passes on these dates (inclusive), for a place's first visit; the set's `window` repeats them.
+        public var days: HorizonWindow? = nil
         public init(area: Bool = false, moon: Bool = false, outline: Bool = false, version: String? = nil) {
             self.area = area; self.moon = moon; self.outline = outline; self.version = version
         }
@@ -26,11 +36,14 @@ public enum HorizonClient {
         public var layers: String?
         public var algo: Double?
         public var base: String?
-        public init(fine: String?, layers: String?, algo: Double?, base: String?) {
-            self.fine = fine; self.layers = layers; self.algo = algo; self.base = base
+        /// Which outline an official area's spots were looked for inside.
+        public var boundary: String?
+        public init(fine: String?, layers: String?, algo: Double?, base: String?, boundary: String? = nil) {
+            self.fine = fine; self.layers = layers; self.algo = algo; self.base = base; self.boundary = boundary
         }
         init(json j: JSONValue) {
             fine = j["fine"]?.string; layers = j["layers"]?.string; algo = j["algo"]?.number; base = j["base"]?.string
+            boundary = j["boundary"]?.string
         }
     }
 
@@ -55,7 +68,7 @@ public enum HorizonClient {
 
     static func horizonQuery(_ lat: Double?, _ lon: Double?, _ o: Options) throws -> [(String, String)] {
         var q: [(String, String)] = []
-        if let lat = lat, let lon = lon { q.append(("lat", String(format: "%.6f", lat))); q.append(("lon", String(format: "%.6f", lon))) }
+        if let lat = lat, let lon = lon { q.append(("lat", jsFixed(lat, 6))); q.append(("lon", jsFixed(lon, 6))) }
         if o.area {
             guard lat != nil, lon != nil else { throw DataError.message("fetchHorizon with area needs lat/lon") }
             q.append(("area", "auto"))
@@ -75,7 +88,13 @@ public enum HorizonClient {
 
     /// A horizon set (`fetchHorizon`); askers of one URL at the same time share a request.
     public static func fetchHorizon(_ env: DataEnvironment, lat: Double?, lon: Double?, options: Options = Options()) async throws -> Data {
-        let url = "\(env.serverURL)/v1/horizon?\(query(try horizonQuery(lat, lon, options)))"
+        var q = try horizonQuery(lat, lon, options)
+        q.append(("packed", "1"))
+        if !options.base { q.append(("base", "0")) }
+        if options.needed { q.append(("needed", "1")) }
+        if options.stale { q.append(("stale", "1")) }
+        if let d = options.days { q.append(("from", d.from)); q.append(("to", d.to)) }
+        let url = "\(env.serverURL)/v1/horizon?\(query(q))"
         return try await env.memo.value(url) { try await get(env, url, what: "horizon").body }
     }
 
@@ -112,11 +131,11 @@ public enum HorizonClient {
         let fine = t?["fine"]
         let fineV: String? = (fine?.truthy ?? false) ? (fine?["version"]?.string ?? fine?["signature"]?.string) : nil
         return TerrainVersion(fine: fineV, layers: t?["layers"]?.string,
-                              algo: t?["algo"]?.number ?? 1, base: t?["base"]?.string)
+                              algo: t?["algo"]?.number ?? 1, base: t?["base"]?.string, boundary: t?["boundary"]?.string)
     }
 
     public static func sameTerrain(_ a: TerrainVersion, _ b: TerrainVersion) -> Bool {
-        a.fine == b.fine && a.layers == b.layers && (a.algo ?? 1) == (b.algo ?? 1) && a.base == b.base
+        a.fine == b.fine && a.layers == b.layers && (a.algo ?? 1) == (b.algo ?? 1) && a.base == b.base && a.boundary == b.boundary
     }
 
     /// Whether a point lies in an area: inside its outline where it has one (even-odd over each polygon's rings),

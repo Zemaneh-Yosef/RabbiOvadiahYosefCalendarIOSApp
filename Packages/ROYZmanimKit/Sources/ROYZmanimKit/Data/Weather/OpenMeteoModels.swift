@@ -90,10 +90,14 @@ public enum OpenMeteoModels {
         return (asin(sin(23.439 * deg) * sin(L)) / deg, ahead)
     }
 
-    /// Azimuth of sunrise / sunset (deg east of north), to ~0.5 deg.
+    /// The Sun's centre at sunrise and sunset over a flat horizon: 34' of refraction and 16' of its radius, rounded.
+    private static let eventAltitudeRad = -0.833 * deg
+
+    /// Azimuth of sunrise / sunset (deg east of north), to ~0.5 deg; where the Sun doesn't rise or set, due north or south.
     public static func eventAzimuth(_ lat: Double, _ ms: Double, _ event: SolarEvent) -> Double {
-        let c = max(-1, min(1, sin(sunAt(ms).dec * deg) / cos(lat * deg)))
-        let a = acos(c) / deg
+        let phi = lat * deg
+        let cosA = (sin(sunAt(ms).dec * deg) - sin(phi) * sin(eventAltitudeRad)) / (cos(phi) * cos(eventAltitudeRad))
+        let a = acos(max(-1, min(1, cosA))) / deg
         return event == .sunrise ? a : 360 - a
     }
 
@@ -104,7 +108,7 @@ public enum OpenMeteoModels {
         var t = noon
         for _ in 0..<EVENT_PASSES {
             let (dec, ahead) = sunAt(t), d = dec * deg
-            let cosH = (sin(-0.833 * deg) - sin(lat * deg) * sin(d)) / (cos(lat * deg) * cos(d))
+            let cosH = (sin(eventAltitudeRad) - sin(lat * deg) * sin(d)) / (cos(lat * deg) * cos(d))
             if cosH < -1 || cosH > 1 { return .nan }
             let H = acos(cosH) / deg
             t = noon + ((event == .sunrise ? -H : H) - ahead) / 15 * 3_600_000
@@ -112,19 +116,32 @@ public enum OpenMeteoModels {
         return t
     }
 
-    /// How many whole UTC days before now's (0 or 1) a request needs, for its days to begin with the place's own today: today's
-    /// sunrise is on the UTC day before in the east (Australia's mornings), and in the west once UTC's midnight has passed (America's
-    /// evenings). Yesterday is not asked for: every point of the paths counts against Open-Meteo's limit, more so past two weeks of
-    /// days. Today is the earlier of the day by the Sun at the place and by the phone's clock, which part around midnight.
-    static func pastDays(_ lat: Double, _ lon: Double, nowMs: Double, phone: TimeZone = .current) -> Int {
-        let dayMs = 86_400_000.0
-        func day(_ offsetMs: Double) -> Int { Int(((nowMs + offsetMs) / dayMs).rounded(.down)) }
-        let sunMs = lon / 15 * 3_600_000
-        let today = min(day(sunMs), day(Double(phone.secondsFromGMT(for: Date(timeIntervalSince1970: nowMs / 1000))) * 1000))
-        let sunrise = eventTime(PlainDate(epochDay: today), lat, lon, .sunrise)
-        // no sunrise that day: from the day's start by the Sun
-        let from = sunrise.isFinite ? sunrise : Double(today) * dayMs - sunMs
-        return (from / dayMs).rounded(.down) < (nowMs / dayMs).rounded(.down) ? 1 : 0
+    // ── the days and the cells asked for ──
+
+    static let kmPerDeg = rEarth * deg / 1000
+
+    /// Days of forecast to download, the day itself included: through this week's Saturday, and from Wednesday on through next week's,
+    /// so that whole weeks (Sunday to Saturday) can be seen. `dayOfWeek`: ISO, 1 = Monday ... 7 = Sunday.
+    public static func forecastDays(_ dayOfWeek: Int) -> Int {
+        let sinceSunday = dayOfWeek % 7
+        return 7 - sinceSunday + (sinceSunday >= 3 ? 7 : 0)
+    }
+
+    /// Today at a longitude, by the mean Sun (as eventTime counts its days).
+    public static func dayAt(_ lon: Double, nowMs: Double) -> PlainDate {
+        PlainDate(epochDay: Int(((nowMs + lon / 15 * 3_600_000) / 86_400_000).rounded(.down)))
+    }
+
+    /// The ISO day of the week (7 = Sunday).
+    static func dayOfWeek(_ d: PlainDate) -> Int { ((d.epochDay + 3) % 7 + 7) % 7 + 1 } // 1970-01-01 was a Thursday
+
+    /// The size of a model's finest cells at a place, degrees of latitude: GEM's HRDPS 2.5 km; ICON-D2 0.02 degrees in central
+    /// Europe, ICON-EU 0.0625 elsewhere; HRRR 3 km in the contiguous US, GFS 0.11 degrees elsewhere, and everywhere as the fallback
+    /// (which begins after HRRR's hours).
+    static func modelCellDeg(_ model: String, _ lat: Double, _ lon: Double, asFallback: Bool = false) -> Double {
+        if model == "gem_seamless" { return 2.5 / kmPerDeg }
+        if model == "icon_seamless" { return lat >= 43.18 && lat <= 58.08 && lon >= -3.94 && lon <= 20.34 ? 0.02 : 0.0625 }
+        return !asFallback && lat >= 24 && lat <= 50 && lon >= -125 && lon <= -66 ? 3 / kmPerDeg : 0.11
     }
 }
 

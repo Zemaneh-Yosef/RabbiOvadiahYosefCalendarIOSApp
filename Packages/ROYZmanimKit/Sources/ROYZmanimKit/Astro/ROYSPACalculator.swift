@@ -43,8 +43,12 @@ public struct ObserverHeight: Hashable, Sendable {
     public var groundM: Double?
     /// The distance (m) from which the profile's floorM hold (the server's min_km; 1 km, its default, when not given).
     public var nearM: Double?
-    public init(heightM: Double? = nil, groundM: Double? = nil, nearM: Double? = nil) {
-        self.heightM = heightM; self.groundM = groundM; self.nearM = nearM
+    /// Of a profile cut to some directions: the whole one's lowest floor (nil: it has none) and lowest terrain (HorizonSetPoint.lowest).
+    public var lowest: [Double?]?
+    /// The observer is a horizon set's vantage point, whose visible sunrise and sunset have air of their own (AtmosphereProvider.visibleAir).
+    public var ofSet: Bool
+    public init(heightM: Double? = nil, groundM: Double? = nil, nearM: Double? = nil, lowest: [Double?]? = nil, ofSet: Bool = false) {
+        self.heightM = heightM; self.groundM = groundM; self.nearM = nearM; self.lowest = lowest; self.ofSet = ofSet
     }
 }
 
@@ -913,15 +917,18 @@ open class ROYSPACalculator: SPACalculator {
     // MARK: Atmosphere and horizon depression
 
     /// The medium for an event, or nil when the default (34.48' + Sweer) model applies.
-    func atmosphereFor(_ d: LocalDate?, _ ev: SolarEvent?, _ g: GeoLocation?, _ heightM: Double) -> Medium? {
-        checkedAir(d, ev, g).map { atmosphereFromSpec(heightM, $0, surfaceLayer: seaSurfaceLayer, humidity: humidity, latitudeDeg: g?.getLatitude() ?? .nan) }
+    func atmosphereFor(_ d: LocalDate?, _ ev: SolarEvent?, _ g: GeoLocation?, _ heightM: Double, ofSet: Bool = false) -> Medium? {
+        checkedAir(d, ev, g, ofSet: ofSet).map { atmosphereFromSpec(heightM, $0, surfaceLayer: seaSurfaceLayer, humidity: humidity, latitudeDeg: g?.getLatitude() ?? .nan) }
     }
 
-    /// The provider's air for the event, if it passes the checks; nil: the default model.
-    private func checkedAir(_ d: LocalDate?, _ ev: SolarEvent?, _ g: GeoLocation?) -> AtmosphereSpec? {
+    /// The provider's air for the event, if it passes the checks; nil: the default model. `ofSet`: for a horizon set's visible sunrise
+    /// or sunset, whose own air is used where the provider has it.
+    private func checkedAir(_ d: LocalDate?, _ ev: SolarEvent?, _ g: GeoLocation?, ofSet: Bool) -> AtmosphereSpec? {
         guard let provider = atmosphereProvider, let d = d, let ev = ev else { return nil }
         let place = g.map(ProviderPlace.init)
         let pd = PlainDate(d)
+        if ofSet, let own = provider.visibleAir(on: pd, event: ev), AtmosphereGuard.specProblem(own) == nil,
+           AtmosphereGuard.anomalyProblem(own, month: pd.month, place: place) == nil { return own }
         let spec = provider.atmosphere(on: pd, event: ev, at: place)
         let problem = AtmosphereGuard.specProblem(spec) ?? spec.flatMap { AtmosphereGuard.anomalyProblem($0, month: pd.month, place: place) }
         if let problem = problem { AtmosphereGuard.report("\(pd) \(ev.rawValue): \(problem)"); return nil }
@@ -1079,7 +1086,9 @@ open class ROYSPACalculator: SPACalculator {
     private func sunrise(_ date: LocalDate, _ g: GeoLocation, _ horizon: Horizon, _ options: VisibleOptions) throws -> Double {
         try locked {
             let averages = options.averageIfHeld != false
-            if averages, let air = checkedAir(date, .sunrise, g), airIsPath(date, .sunrise, g) {
+            let ofSet: Bool
+            if case .set = horizon { ofSet = true } else { ofSet = false }
+            if averages, let air = checkedAir(date, .sunrise, g, ofSet: ofSet), Self.isForecastPath(air) {
                 let high: Bool
                 switch horizon {
                 case .set(let set): high = set.points.contains { $0.height - $0.ground > SUNRISE_GROUND_LIMIT }
@@ -1131,14 +1140,23 @@ open class ROYSPACalculator: SPACalculator {
         return ranOut ? [] : found.events
     }
 
+    /// The vantage point of a set the date's visible sunrise (sunset) is seen from, or nil when it isn't seen.
+    func getVisiblePoint(_ date: LocalDate, _ g: GeoLocation, _ set: HorizonSet, _ ev: SolarEvent, _ options: VisibleOptions = VisibleOptions()) -> HorizonSetPoint? {
+        guard let best = getVisibleEvents(date, g, set, ev, options).first else { return nil }
+        return set.points.first { $0.lat == best.lat && $0.lon == best.lon && $0.height == best.height }
+    }
+
     private func fromSet(_ date: LocalDate, _ g: GeoLocation, _ set: HorizonSet, _ ev: SolarEvent, _ options: VisibleOptions) -> (events: [VisibleEvent], reading: SunriseRule.Reading) {
         precondition(!set.points.isEmpty, "Not a horizon profile or HorizonSet")
+        let spots = set.eventSpots(ev)
+        // a part of the horizon has only its days' directions
+        if spots.isEmpty || !set.covers(PlainDate(date)) { return ([], SunriseRule.Reading(held: false)) }
         func pointGeo(_ p: HorizonSetPoint) -> GeoLocation {
             GeoLocation(locationName: g.getLocationName(), latitude: p.lat, longitude: p.lon, elevation: max(0, p.height), timeZone: g.getTimeZone())
         }
         var opts = options
         opts.maxGapDeg = options.maxGapDeg ?? 0.5
-        var pts = set.points.filter { !($0.horizon(ev) ?? []).isEmpty }
+        var pts = spots
         let full = set.fullHorizons == true, sunrise = ev == .sunrise
         /// the sunrise / sunset over a level horizon in standard air
         func usual() -> Double {
@@ -1187,7 +1205,8 @@ open class ROYSPACalculator: SPACalculator {
         // the thresholds of both events in two days' air stay cached for the whole set
         thresholdCache.limit = max(thresholdCache.limit, 4 * set.points.count)
         var searches = pts.map { p in
-            eventSearch(date, pointGeo(p), p.horizon(ev)!, ev, opts, ObserverHeight(heightM: p.height, groundM: p.ground, nearM: minKm * 1000))
+            eventSearch(date, pointGeo(p), p.horizon(ev)!, ev, opts, ObserverHeight(heightM: p.height, groundM: p.ground, nearM: minKm * 1000,
+                                                                                               lowest: p.lowest?[ev.rawValue], ofSet: true))
         }
         /// the found moments (JD), and the times (epoch ms)
         var jds = [Double](repeating: .nan, count: pts.count)
@@ -1303,7 +1322,7 @@ open class ROYSPACalculator: SPACalculator {
         let ho = (observer.heightM?.isFinite ?? false) ? observer.heightM! : max(0, g.getElevation())
         let floorM = ho < 0 ? min((observer.groundM?.isFinite ?? false) ? observer.groundM! : ho, ho) : 0
         let R = getEarthRadius() * 1000
-        let provided = atmosphereFor(date, ev, g, ho)
+        let provided = atmosphereFor(date, ev, g, ho, ofSet: observer.ofSet)
         let atm = provided ?? atmosphereFromSpec(ho, nil)
         let scale = provided != nil ? 1 : getRefraction() / isa0Refraction(atm, R)
         let seaAlt = atm.seaHorizon(ho, R, floorM)
@@ -1407,9 +1426,11 @@ open class ROYSPACalculator: SPACalculator {
     /// getBaseLevel for a horizon set from the server, for the person's own place and height (geoLocation's elevation is
     /// the eye). With the server's candidates for this very place and height (`own`), the base is found from that place and
     /// eye, at the entry nearest the Sun's azimuth (they lie every 0.5 deg, so at most 0.25 off), and fromKm is 0. Without
-    /// them: the candidates of the set's point nearest the place with an entry within 1 deg of the Sun's azimuth.
+    /// them: the candidates of the set's point nearest the place with an entry within 1 deg of the Sun's azimuth, or of `standIn`, those
+    /// for another height or a place nearby, where it is nearer.
     /// nil when no point has candidates there (the caller counts as before).
-    public func getBaseLevelFromSet(_ date: LocalDate, _ g: GeoLocation, _ set: HorizonSet, _ ev: SolarEvent, azimuthDeg: Double, own: OwnBase? = nil) -> SetBaseLevel? {
+    public func getBaseLevelFromSet(_ date: LocalDate, _ g: GeoLocation, _ set: HorizonSet, _ ev: SolarEvent, azimuthDeg: Double, own: OwnBase? = nil,
+                                    standIn: OwnBase? = nil) -> SetBaseLevel? {
         lock.lock(); defer { lock.unlock() }
         if let own = own {
             func gap(_ q: HorizonPoint) -> Double {
@@ -1428,7 +1449,7 @@ open class ROYSPACalculator: SPACalculator {
         let kx = cos(lat * Double.pi / 180)
         var entry: HorizonPoint? = nil, point: HorizonSetPoint? = nil
         var nearest = Double.infinity
-        for p in set.points {
+        for p in ((own ?? standIn).map { [$0.point] } ?? []) + set.points {
             var e: HorizonPoint? = nil
             var gap = 1.0
             for q in p.horizon(ev) ?? [] {
@@ -1455,13 +1476,18 @@ open class ROYSPACalculator: SPACalculator {
         if ho < 0 {
             floorM = min((observer.groundM?.isFinite ?? false) ? observer.groundM! : ho, ho)
             for p in profile { if let h = p.heightM, h.isFinite { floorM = min(floorM, h) } }
+            if let l = observer.lowest, l.count > 1, let land = l[1] { floorM = min(floorM, land) }
         }
         let floors = profile.compactMap { $0.floorM }.filter { $0.isFinite }
         let base = floorM
-        if floors.count == profile.count { floorM = min(ho < 0 ? floorM : .infinity, floors.min() ?? .infinity) }
+        // (of a cut profile: the whole one's floors too, unless it has directions without one)
+        let wholeFloor = observer.lowest?.first
+        if floors.count == profile.count, wholeFloor == nil || wholeFloor! != nil {
+            floorM = min(ho < 0 ? floorM : .infinity, (wholeFloor ?? nil) ?? .infinity, floors.min() ?? .infinity)
+        }
         let nearM = floors.isEmpty ? 0 : ((observer.nearM?.isFinite ?? false) ? observer.nearM! : 1000)
         let R = getEarthRadius() * 1000
-        let spec = checkedAir(date, ev, g)
+        let spec = checkedAir(date, ev, g, ofSet: observer.ofSet)
         // built again from the same air (the same answers) by the cached thresholds if it was dropped
         let surfaceLayer = seaSurfaceLayer, humidity = self.humidity, lat = g.getLatitude()
         let remake: () -> Medium = { spec.map { atmosphereFromSpec(ho, $0, surfaceLayer: surfaceLayer, humidity: humidity, latitudeDeg: lat) } ?? atmosphereFromSpec(ho, nil) }
@@ -1856,7 +1882,7 @@ open class ROYSPACalculator: SPACalculator {
         let nh = getUTCNoon(localDate: sDate, geoLocation: g) / 24
         var jdNoon = jd0 + nh
         for k in [-1.0, 1.0] where abs(jd0 + nh + k - approx) < abs(jdNoon - approx) { jdNoon = jd0 + nh + k }
-        let corrects = options.inversionCorrection == true && ev == .sunrise && !airIsPath(date, ev, g)
+        let corrects = options.inversionCorrection == true && ev == .sunrise && !(checkedAir(date, ev, g, ofSet: observer.ofSet).map(Self.isForecastPath) ?? false)
         return EventSearch(date: date, geo: g, event: ev, options: options, th: horizonThresholds(date, g, profile, ev, observer),
                            sd: getApparentSolarRadius(localDate: date), limb: limb, jdNoon: jdNoon, deltaT: deltaTSettings,
                            corrects: corrects, lead: corrects ? INVERSION_SECONDS : 0,
@@ -2116,15 +2142,12 @@ open class ROYSPACalculator: SPACalculator {
         }
     }
 
-    /// Whether the air for this event is a forecast path profile the guardrails accept. A server climatology path
+    /// Whether air the guardrails accept (`checkedAir`) is a forecast's path profiles. A server climatology path
     /// (source "climatology-…", or a key "srv|climatology…" from data stored before specs carried their source) is not:
     /// a climatology lacks the shallow dawn inversion, so the correction applies to it (the website's _airIsPath).
-    private func airIsPath(_ date: LocalDate, _ ev: SolarEvent, _ g: GeoLocation) -> Bool {
-        guard let provider = atmosphereProvider else { return false }
-        let pd = PlainDate(date), place = ProviderPlace(g)
-        guard let spec = provider.atmosphere(on: pd, event: ev, at: place) else { return false }
+    private static func isForecastPath(_ spec: AtmosphereSpec) -> Bool {
         if spec.source?.hasPrefix("climatology") == true || spec.key?.hasPrefix("srv|climatology") == true { return false }
-        return spec.isPath && AtmosphereGuard.specProblem(spec) == nil && AtmosphereGuard.anomalyProblem(spec, month: pd.month, place: place) == nil
+        return spec.isPath
     }
 
     private func inversionLikely(_ date: LocalDate, _ g: GeoLocation, _ th: HorizonThresholds, _ jd: Double) -> Bool {

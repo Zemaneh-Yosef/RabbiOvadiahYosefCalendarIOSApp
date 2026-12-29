@@ -32,21 +32,11 @@ const OUT = join(FIXTURES, 'golden', 'calendar');
 const WEBSITE = process.env.WEBSITE ?? join(homedir(), 'projects/royzmanimwebsite');
 const PLACES = JSON.parse(readFileSync(join(FIXTURES, 'refraction-places.json'), 'utf8'));
 
-/** What the refraction fixtures don't carry: the person's height above sea level (KosherJava takes none below 0) and zone */
-const EXTRA = {
-	'jerusalem-jaffa-rd': { elevation: 780, tz: 'Asia/Jerusalem' },
-	'bnei-brak': { elevation: 30, tz: 'Asia/Jerusalem' },
-	'dead-sea-ein-bokek': { elevation: 0, tz: 'Asia/Jerusalem' },
-	'lakewood-nj': { elevation: 20, tz: 'America/New_York' },
-	'london-stamford-hill': { elevation: 40, tz: 'Europe/London' },
-	'moscow': { elevation: 150, tz: 'Europe/Moscow' },
-};
-
-/** Forecast days (the recordings were made 2026-12-02), the server's climatology (late December) and the normals (seasons;
- * 2027-04-21 is Erev Pesach) */
-const DAYS = ['2026-12-02', '2026-12-03', '2026-12-05', '2026-12-08', '2026-12-11', '2026-12-15',
-	'2026-12-24', '2026-12-30', '2027-03-20', '2027-04-21', '2027-06-21', '2027-09-22'];
-const NODATA_DAYS = ['2026-12-02', '2027-03-20', '2027-04-21', '2027-06-21', '2027-09-22'];
+/** Forecast days (the recordings were made 2026-12-29; the forecast runs from the day before through the Saturday, 2027-01-02),
+ * the server's climatology (to late January) and the normals (seasons; 2027-04-21 is Erev Pesach) */
+const DAYS = ['2026-12-28', '2026-12-29', '2026-12-30', '2027-01-01', '2027-01-02', '2027-01-03',
+	'2027-01-10', '2027-01-24', '2027-03-20', '2027-04-21', '2027-06-21', '2027-09-22'];
+const NODATA_DAYS = ['2026-12-29', '2027-03-20', '2027-04-21', '2027-06-21', '2027-09-22'];
 
 const GETTERS = ['getAlotHashahar', 'getMisheyakir', 'getEarlyMisheyakir', 'getNetz', 'getSofZemanShemaMGA', 'getSofZemanShemaGRA',
 	'getSofZemanBerakhothShema', 'getSofZemanAhilathHametz', 'getSofZemanBiurHametz', 'getHatzoth', 'getMinhaGedolah',
@@ -72,7 +62,6 @@ if (!child) {
 
 // ── child: one place ──
 const place = PLACES.find(p => p.slug === child);
-const extra = EXTRA[place.slug];
 const keyOf = (/** @type {string} */ url) => createHash('sha1').update(url).digest('hex');
 
 // the clock of the refraction goldens' "first" scenario
@@ -106,13 +95,13 @@ const { loadRefraction } = await site('assets/js/astro/refraction-data.js');
 const { ZemanFunctions, zDTFromFunc } = await site('assets/js/core/ROYZmanim.js');
 const { buildZemanimConfig, zemanimSettings, settingSourceFrom } = await site('assets/js/core/zmanimCore.js');
 
-const geo = new KosherZmanim.GeoLocation(place.name, place.lat, place.lon, extra.elevation, extra.tz);
-const data = await loadRefraction(place.lat, place.lon, {});
+const geo = new KosherZmanim.GeoLocation(place.name, place.lat, place.lon, place.elevation, place.tz);
+const data = await loadRefraction(place.lat, place.lon, { heightM: place.elevation });
 const refraction = { atmosphereProvider: data.provider, horizon: data.horizon, haze: data.haze };
 const NONE = { atmosphereProvider: null, horizon: null, haze: null };
 
-/** the horizon set carries base candidates somewhere (the place has a base level) */
-const hasBaseCandidates = (/** @type {any} */ h) => !!h?.points?.some((/** @type {any} */ p) =>
+/** the place has a base level: the horizon says so (its own candidates are left out where the place's are at hand) */
+const hasBaseCandidates = (/** @type {any} */ h) => h?.hasBase ?? !!h?.points?.some((/** @type {any} */ p) =>
 	['sunrise', 'sunset'].some(ev => (p[ev] ?? []).some((/** @type {any} */ q) => Array.isArray(q.baseCandidates))));
 
 /**
@@ -179,7 +168,7 @@ else variants.push({ name: 'ah-on', fixedMil: false, rtKulah: true, elevationCho
 
 const out = {
 	website: execSync('git rev-parse --short HEAD', { cwd: WEBSITE }).toString().trim(),
-	place: place.slug, name: place.name, lat: place.lat, lon: place.lon, elevation: extra.elevation, tz: extra.tz,
+	place: place.slug, name: place.name, lat: place.lat, lon: place.lon, elevation: place.elevation, tz: place.tz,
 	clock: frozen, inIsrael: inIsraelHere, notes: data.notes, hasHorizon: !!data.horizon, hasHaze: !!data.haze,
 	variants: /** @type {any[]} */ ([]),
 };

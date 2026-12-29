@@ -21,7 +21,7 @@ final class ServerPathAtmosphere: @unchecked Sendable {
         self.env = env
         latitude = lat
         longitude = lon
-        root = "\(env.serverURL)/v1/path-profiles?lat=\(String(format: "%.4f", lat))&lon=\(String(format: "%.4f", lon))" + (typical ? "&typical=1" : "")
+        root = "\(env.serverURL)/v1/path-profiles?airVersion=\(airVersion)&lat=\(jsFixed(lat, 4))&lon=\(jsFixed(lon, 4))" + (typical ? "&typical=1" : "")
         self.sunsetAirCorrection = sunsetAirCorrection
         self.timeout = timeout
     }
@@ -43,11 +43,13 @@ final class ServerPathAtmosphere: @unchecked Sendable {
         return String(UInt32(bitPattern: h), radix: 36)
     }
 
-    private func load(_ from: String, _ days: Int) async {
+    /// Why it failed, or nil.
+    private func load(_ from: String, _ days: Int) async -> Error? {
         do {
             let r = try await env.get("\(root)&from=\(from)&days=\(days)", timeout: timeout)
             if !r.ok { throw DataError.message("refraction server: HTTP \(r.status)") }
             let json = try r.json()
+            if json["airVersion"]?.number != Double(airVersion) { throw DataError.message("incompatible terrain air version") }
             let jcycle = json["cycle"]?.string
             // the events again with their keys in order, for the hash of their profiles
             var ordered: [JSONText.Node] = []
@@ -66,31 +68,41 @@ final class ServerPathAtmosphere: @unchecked Sendable {
                 guard let profiles = try? profilesV.decode([PathProfile].self) else { continue }
                 let path = m.map { DataSunsetAir.correctPath(profiles, $0) } ?? profiles
                 if DataGuard.pathProblem(path) != nil { byKey["\(date)|\(event)"] = nil; continue }
-                byKey["\(date)|\(event)"] = Entry(path: path, key: "srv|\(tag)|\(latitude.compactString),\(longitude.compactString)|\(date)|\(event)\(m.map { "|air-\($0)1" } ?? "")", source: source)
+                byKey["\(date)|\(event)"] = Entry(path: path, key: "srv|\(tag)|v\(airVersion)|\(latitude.compactString),\(longitude.compactString)|\(date)|\(event)\(m.map { "|air-\($0)1" } ?? "")", source: source)
             }
             if let c = jcycle, !c.isEmpty { cycle = c }
-            lastError = nil
             }
+            return nil
         } catch {
-            locked { lastError = error }
+            return error
         }
     }
 
     private func locked(_ f: () -> Void) { lock.lock(); defer { lock.unlock() }; f() }
 
-    private func loadRange(_ from: String, _ days: Int) async {
-        guard let start = PlainDate(string: from) else { return }
-        var k = 0
-        while k < days {
-            await load(start.adding(days: k).description, min(120, days - k))
-            k += 120
+    /// Loads a range in parts; those that failed are asked for once more, after the others. `lastError` is then what still failed.
+    /// Returns whether every part was answered.
+    @discardableResult
+    private func loadRange(_ from: String, _ days: Int) async -> Bool {
+        guard let start = PlainDate(string: from) else { return false }
+        var failed: [(String, Int)] = []
+        for k in stride(from: 0, to: days, by: 120) {
+            let part = (start.adding(days: k).description, min(120, days - k))
+            if await load(part.0, part.1) != nil { failed.append(part) }
         }
+        var problem: Error?
+        for part in failed { problem = await load(part.0, part.1) ?? problem }
+        let last = problem
+        locked { lastError = last }
+        return last == nil
     }
 
     /// Load a date range (e.g. a whole year before printing), in requests of up to 120 days.
-    func prefetch(_ from: PlainDate, _ days: Int) async {
+    /// Returns whether all of it was answered.
+    @discardableResult
+    func prefetch(_ from: PlainDate, _ days: Int) async -> Bool {
         ranges.append((from.description, days))
-        await loadRange(from.description, days)
+        return await loadRange(from.description, days)
     }
 
     func refresh() async { for r in ranges { await loadRange(r.from, r.days) } }
@@ -110,6 +122,11 @@ final class ServerPathAtmosphere: @unchecked Sendable {
     var eventCount: Int { lock.lock(); defer { lock.unlock() }; return byKey.count }
 
     var provider: AtmosphereProvider { ClosureAtmosphereProvider { [self] d, e, _ in spec(d, e) } }
+
+    /// The events the server has a forecast for (not its climatology).
+    var forecastProvider: AtmosphereProvider {
+        ClosureAtmosphereProvider { [self] d, e, _ in spec(d, e).flatMap { $0.source == "forecast" ? $0 : nil } }
+    }
 }
 
 /// `JSON.stringify(JSON.parse(text))` for parts of an answer: keys in their original order, numbers as JS prints them,

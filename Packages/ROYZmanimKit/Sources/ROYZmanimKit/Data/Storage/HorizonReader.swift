@@ -5,6 +5,9 @@ import Foundation
 ///
 /// Only the profiles are read here, as they are met; the rest (a few KB) is copied out as JSON and decoded as any other. A profile
 /// written in a way this doesn't expect is decoded by JSONDecoder, so what is accepted, and every number, is the same.
+///
+/// The server's packed form (`packed: 1`, its horizon_pack.py) has the profiles as `columns` instead: each holds one field as whole
+/// numbers, each the difference from the one before in its profile. It is read into the same set.
 struct HorizonReader {
     /// The answer without the profiles, as JSON.
     private var header = Data()
@@ -12,13 +15,24 @@ struct HorizonReader {
     private var profiles: [(sunrise: [HorizonPoint]?, sunset: [HorizonPoint]?)] = []
     /// Equal lists of candidates, which neighbouring directions often share, are kept once (as `PackedHorizon`).
     private var lists: [[Double]: [[Double]]] = [:]
+    /// The packed form's columns, by name; nil: the answer isn't packed.
+    private var columns: [String: [Int]]?
+    private var isPacked = false
 
     private struct Unexpected: Error {}
 
     /// The horizon in `json`: the server's answer, or with `member` the value of that member of an object. nil when it isn't one.
     static func read(_ json: Data, member: String? = nil) -> StoredHorizonSet? {
-        guard let r = parse(json, member: member, keepsProfiles: true), let header = try? JSONValue.parse(r.header),
+        guard var r = parse(json, member: member, keepsProfiles: true), var header = try? JSONValue.parse(r.header),
               var set = try? header.decode(HorizonSet.self), set.points.count == r.profiles.count else { return nil }
+        if r.isPacked {
+            guard r.unpackColumns() else { return nil }
+            if set.hasBase == true, r.columns?["sunrise.baseCandidates.count"] == nil, var o = header.object {
+                set.baseLeftOut = true
+                o["baseLeftOut"] = .bool(true)
+                header = .object(o)
+            }
+        }
         for i in set.points.indices {
             set.points[i].sunrise = r.profiles[i].sunrise
             set.points[i].sunset = r.profiles[i].sunset
@@ -57,6 +71,15 @@ struct HorizonReader {
 
     private mutating func readAnswer(_ s: inout Scanner, _ keepsProfiles: Bool) throws {
         try copyObject(&s) { r, s, key in
+            if key == "packed" {
+                guard try s.number() == 1 else { throw Unexpected() } // another form
+                r.isPacked = true
+                return true
+            }
+            if key == "columns" {
+                if keepsProfiles { r.columns = try Self.columns(&s) } else { _ = try s.skip() }
+                return true
+            }
             guard key == "points", s.next == UInt8(ascii: "[") else { return false }
             r.header.append(contentsOf: Data("\"points\":[".utf8))
             var first = true
@@ -96,6 +119,82 @@ struct HorizonReader {
             written = true
         }
         header.append(UInt8(ascii: "}"))
+    }
+
+    // ── the packed form ──
+
+    private static func columns(_ s: inout Scanner) throws -> [String: [Int]] {
+        var out: [String: [Int]] = [:]
+        try s.object { s, key in
+            guard let name = s.plain(key) else { throw Unexpected() }
+            var list: [Int] = []
+            try s.array { s in
+                let v = try s.number()
+                guard let n = Int(exactly: v) else { throw Unexpected() }
+                list.append(n)
+            }
+            out[name] = list
+        }
+        return out
+    }
+
+    /// The points' profiles from the columns: all the points' sunrises, then all their sunsets. False when they don't fit together.
+    private mutating func unpackColumns() -> Bool {
+        guard let columns, let counts = columns["count"], counts.count == 2 * profiles.count else { return false }
+        var profile = 0
+        for event in SolarEvent.allCases {
+            func column(_ name: String) -> [Int]? { columns["\(event.rawValue).\(name)"] }
+            guard let az = column("azimuth"), let km = column("distance"), let m = column("height"), let has = column("hasFloor"), let floors = column("floor"),
+                  km.count == az.count, m.count == az.count, has.count == az.count else { return false }
+            struct Pairs { let count: [Int], km: [Int], m: [Int]; var at = 0 }
+            func pairs(_ key: String) -> Pairs? {
+                guard let count = column("\(key).count"), let km = column("\(key).distance"), let m = column("\(key).height") else { return nil }
+                return Pairs(count: count, km: km, m: m)
+            }
+            var alternates = pairs("alternates"), base = pairs("baseCandidates")
+            if let a = alternates, a.count.count != az.count { return false }
+            if let b = base, b.count.count != az.count { return false }
+            var i = 0, f = 0
+            /// The list of the direction `i` (0: it has none; else the number of pairs + 1); false when the columns end early.
+            func list(_ c: inout Pairs?, _ to: inout [[Double]]?) -> Bool {
+                guard var p = c, p.count[i] > 0 else { return (c?.count[i] ?? 0) >= 0 }
+                let n = p.count[i] - 1
+                guard p.at + n <= p.km.count, p.at + n <= p.m.count else { return false }
+                var numbers: [Double] = [], x = 0, y = 0
+                numbers.reserveCapacity(2 * n)
+                for g in p.at..<(p.at + n) {
+                    x += p.km[g]; y += p.m[g]
+                    numbers.append(Double(x) / 1000); numbers.append(Double(y) / 10)
+                }
+                p.at += n
+                c = p
+                to = shared(numbers)
+                return true
+            }
+            for k in profiles.indices {
+                let n = counts[profile]
+                profile += 1
+                guard n >= 0, i + n <= az.count else { return false }
+                var entries: [HorizonPoint] = []
+                entries.reserveCapacity(n)
+                var a = 0, d = 0, h = 0, floor = 0
+                for _ in 0..<n {
+                    a += az[i]; d += km[i]; h += m[i]
+                    var e = HorizonPoint(azimuthDeg: Double(a) / 100, distanceKm: Double(d) / 1000, heightM: Double(h) / 10)
+                    if has[i] != 0 {
+                        guard f < floors.count else { return false }
+                        floor += floors[f]; f += 1
+                        e.floorM = Double(floor) / 10
+                    }
+                    guard list(&alternates, &e.alternates), list(&base, &e.baseCandidates) else { return false }
+                    entries.append(e)
+                    i += 1
+                }
+                if event == .sunrise { profiles[k].sunrise = entries } else { profiles[k].sunset = entries }
+            }
+            if i != az.count { return false }
+        }
+        return true
     }
 
     // ── a profile ──
@@ -141,6 +240,11 @@ struct HorizonReader {
             try s.array { numbers.append(try $0.number()) }
             guard numbers.count == before + 2 else { throw Unexpected() }
         }
+        return shared(numbers)
+    }
+
+    /// The pairs of these numbers, one list for all that are equal.
+    private mutating func shared(_ numbers: [Double]) -> [[Double]] {
         // -0.0 == 0.0: a list with one is not looked up, or it could come back with the other
         let isShared = !numbers.contains { $0 == 0 && $0.sign == .minus }
         if isShared, let list = lists[numbers] { return list }

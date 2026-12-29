@@ -68,6 +68,55 @@ final class OwnBaseTests: XCTestCase {
         XCTAssertNil(later.find(lat + 0.001, lon, heightM: eye, set: set))
     }
 
+    /// The own base level can't be had: a horizon that came without its points' candidates is asked for again with them; one kept for
+    /// another height stands in, and saves that.
+    func testWithoutItTheHorizonIsAskedForWithBaseLevels() async throws {
+        final class Server: HTTPTransport, @unchecked Sendable {
+            let lock = NSLock(), full: Data, bare: Data, base: @Sendable (String) -> Data?
+            private var urls: [String] = []
+            init(full: Data, bare: Data, base: @escaping @Sendable (String) -> Data?) { self.full = full; self.bare = bare; self.base = base }
+            var asked: [String] { lock.lock(); defer { lock.unlock() }; return urls }
+            private func answer(_ url: String) -> HTTPResponse {
+                lock.lock(); defer { lock.unlock() }
+                if url.contains("/v1/horizon?") { urls.append(url); return HTTPResponse(status: 200, body: url.contains("&base=0") ? bare : full) }
+                if url.contains("/v1/base?"), let b = base(url) { return HTTPResponse(status: 200, body: b) }
+                return HTTPResponse(status: 500, body: Data("{}".utf8))
+            }
+            func get(_ url: String, headers: [String: String], timeout: TimeInterval) async throws -> HTTPResponse { answer(url) }
+        }
+        var o = try XCTUnwrap(try JSONValue.encode(set).object)
+        o["hasBase"] = .bool(true)
+        o["area"] = try JSONValue.parse(Data(#"{"id":"jerusalem","name":"Jerusalem","bbox":[31.6,35.0,32.0,35.4]}"#.utf8))
+        let full = try JSONEncoder().encode(JSONValue.object(o))
+        o["baseLeftOut"] = .bool(true)
+        o["points"] = .array((o["points"]?.array ?? []).map { p in
+            var p = p.object!
+            for ev in ["sunrise", "sunset"] { if let es = p[ev]?.array { p[ev] = .array(es.map { e in var e = e.object!; e["baseCandidates"] = nil; return .object(e) }) } }
+            return .object(p)
+        })
+        let bare = try JSONEncoder().encode(JSONValue.object(o))
+        var options = RefractionLoader.Options(weather: false, haze: false)
+        options.heightM = eye
+        let clock = self.clock, answer = self.answer
+        func loader(_ s: Server) -> RefractionLoader {
+            RefractionLoader(environment: DataEnvironment(transport: s, now: { clock.now }, sleep: { _ in }), cache: MemoryRefractionCache(), status: RefractionStatus())
+        }
+        let down = Server(full: full, bare: bare) { _ in nil }
+        let got = await loader(down).load(lat, lon, options: options)
+        XCTAssertEqual(down.asked.map { $0.contains("&base=0") }, [true, false])
+        XCTAssert(got.notes.contains { $0.hasPrefix("base level") }, "\(got.notes)")
+        XCTAssertNotEqual(got.horizon?.baseLeftOut, true)
+        XCTAssert(got.horizon?.points.contains { ($0.sunrise ?? []).contains { !($0.baseCandidates ?? []).isEmpty } } ?? false)
+
+        let onlyThis = Server(full: full, bare: bare) { $0.contains("height=754") ? answer : nil }
+        let l = loader(onlyThis)
+        _ = await l.load(lat, lon, options: options)
+        options.heightM = eye + 3
+        let other = await l.load(lat, lon, options: options)
+        XCTAssertEqual(onlyThis.asked.count, 1)
+        XCTAssertNotNil(l.ownBases.standIn(lat, lon, set: try XCTUnwrap(other.horizon)))
+    }
+
     func testAFailureIsNotRepeatedAtOnce() async {
         let net = OneAnswer(status: 500, body: Data("{}".utf8)), own = bases(net, MemoryRefractionCache())
         let problem = await own.load(lat, lon, heightM: eye, set: set, announce: false)

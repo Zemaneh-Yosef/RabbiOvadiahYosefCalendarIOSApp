@@ -70,6 +70,34 @@ public struct ChainedAtmosphereProvider: AtmosphereProvider {
         }
         return nil
     }
+
+    /// The first provider's that has its own.
+    public func visibleAir(on date: PlainDate, event: SolarEvent) -> AtmosphereSpec? {
+        providers.lazy.compactMap { $0?.visibleAir(on: date, event: event) }.first
+    }
+}
+
+/// A place's air with the visible sunrise's and sunset's own beside it (netz-air.js withNetzAir): `tables` by "YYYY-MM-DD|netz" and
+/// "YYYY-MM-DD|shkiya"; the first that has the date is used.
+public struct VisibleAirProvider: AtmosphereProvider {
+    let place: AtmosphereProvider
+    let tables: [ProviderSnapshot]
+
+    /// The names of an event's own air in the tables.
+    static func name(_ event: SolarEvent) -> String { event == .sunrise ? "netz" : "shkiya" }
+    static func key(_ date: PlainDate, _ event: SolarEvent) -> String { "\(date)|\(name(event))" }
+
+    /// `place` itself when there are no tables.
+    static func with(_ place: AtmosphereProvider, _ tables: [ProviderSnapshot]) -> AtmosphereProvider {
+        tables.isEmpty ? place : VisibleAirProvider(place: place, tables: tables)
+    }
+
+    public var monthly: AtmosphereProvider? { place.monthly }
+    public func atmosphere(on date: PlainDate, event: SolarEvent, at at: ProviderPlace?) -> AtmosphereSpec? { place.atmosphere(on: date, event: event, at: at) }
+    public func visibleAir(on date: PlainDate, event: SolarEvent) -> AtmosphereSpec? {
+        let key = Self.key(date, event)
+        return tables.lazy.compactMap { $0[key] }.first
+    }
 }
 
 // MARK: - The medium for a spec

@@ -20,18 +20,22 @@ final class GoldenDataTests: XCTestCase {
         let replay = try Replay(directory: RefractionFixtures.recorded.appendingPathComponent(place.slug))
         ReplayURLProtocol.replay = replay
         let clock = TestClock(place.clock)
-        replay.now = { clock.now }
         let env = DataEnvironment(transport: URLSessionTransport(session: ReplayURLProtocol.session()),
                                   userAgent: "ROYZmanimKit-tests", now: { clock.now }, sleep: { _ in })
         return Run(loader: RefractionLoader(environment: env, cache: cache, status: RefractionStatus()), replay: replay, clock: clock, cache: cache)
     }
 
-    static func options(_ j: JSONValue?) -> RefractionLoader.Options {
+    /// As the website's run asked: quick, with the place's own base level, and the visible sunset's air too.
+    static func options(_ place: RefractionFixtures.Place, _ j: JSONValue? = nil) -> RefractionLoader.Options {
         var o = RefractionLoader.Options()
+        o.quick = true
+        o.heightM = place.elevation
+        o.visibleSunsetAir = true
         if let j = j {
             o.humidity = j["humidity"]?.bool ?? false
             o.seaSurface = j["seaSurface"]?.bool ?? false
             o.haze = j["haze"]?.bool ?? true
+            o.force = j["force"]?.bool ?? false
         }
         return o
     }
@@ -83,44 +87,77 @@ final class GoldenDataTests: XCTestCase {
                         "nonNull": .number(Double(n)), "sum": .number(Double(String(format: "%.6f", sum))!), "sample": .object(sample)])
     }
 
-    /// Without the hours the forecast begins with, in a path's key: the app's request begins a day later than the website's.
-    static func dropForecastStart(_ spec: JSONValue?) -> JSONValue? {
-        guard case .object(var o)? = spec, let k = o["key"]?.string else { return spec }
-        o["key"] = .string(k.replacingOccurrences(of: "^om\\|([^|]+)\\|[0-9.]+\\|", with: "om|$1|", options: .regularExpression))
-        return .object(o)
+    /// The generator's profileSummary.
+    static func summary(_ e: [HorizonPoint]?) -> JSONValue {
+        guard let e = e, !e.isEmpty else { return .null }
+        func sum(_ f: (HorizonPoint) -> Double) -> JSONValue { .number(Double(String(format: "%.6f", e.reduce(0) { $0 + f($1) }))!) }
+        func pairs(_ f: @escaping (HorizonPoint) -> [[Double]]?) -> JSONValue { sum { (f($0) ?? []).reduce(0) { $0 + 1000 + $1[0] + $1[1] } } }
+        return .array([.number(Double(e.count)), sum { $0.azimuthDeg }, sum { $0.distanceKm ?? 0 }, sum { $0.heightM ?? 0 }, sum { $0.floorM ?? 1e5 },
+                       pairs { $0.alternates }, pairs { $0.baseCandidates }])
+    }
+
+    static func checkHorizon(_ gh: JSONValue?, _ h: HorizonSet?, _ what: String, into d: inout [String]) {
+        guard let gh = gh, gh != .null else { if h != nil { d.append("\(what): swift has one, js none") }; return }
+        guard let h = h else { d.append("\(what): js has one, swift none"); return }
+        diff(gh["mode"], .string(h.mode), "\(what).mode", into: &d)
+        diff(gh["points"], .number(Double(h.points.count)), "\(what).points", into: &d)
+        diff(gh["id"], h.id.map { .string($0) }, "\(what).id", into: &d)
+        diff(gh["window"]?["from"], h.window.map { .string($0.from) }, "\(what).window.from", into: &d)
+        diff(gh["window"]?["to"], h.window.map { .string($0.to) }, "\(what).window.to", into: &d)
+        for (k, v) in [("needed", h.needed), ("hasBase", h.hasBase), ("baseLeftOut", h.baseLeftOut)] where gh[k]?.bool != (v ?? false) {
+            d.append("\(what).\(k): js \(String(describing: gh[k])) swift \(String(describing: v))")
+        }
+        if gh["area"]?["id"]?.string != h.area?.id { d.append("\(what).area") }
+        if (gh["area"]?["polygons"]?.number ?? 0) != Double(h.area?.polygons?.count ?? 0) { d.append("\(what).area.polygons") }
+        diff(gh["terrain"], h.terrain, "\(what).terrain", into: &d)
+        diff(gh["first"]?["ground"], .number(h.points[0].ground), "\(what).first.ground", into: &d)
+        diff(gh["first"]?["height"], .number(h.points[0].height), "\(what).first.height", into: &d)
+        if let g = gh["profiles"] { diff(g, .array(h.points.map { .array([summary($0.sunrise), summary($0.sunset)]) }), "\(what).profiles", into: &d) }
+        if let g = gh["lowest"] { diff(g, .array(h.points.map { json($0.lowest) }), "\(what).lowest", into: &d) }
+        if let g = gh["wins"] { diff(g, .array(h.points.map { json($0.wins) }), "\(what).wins", into: &d) }
+    }
+
+    /// Every sunrise / sunset of the 33 days, and the visible ones' own air.
+    static func table(_ p: AtmosphereProvider?, from: PlainDate) -> ProviderSnapshot {
+        guard let p = p else { return [:] }
+        var t = RefractionLoader.snapshot(p, from: from, days: 33)
+        for i in 0..<33 {
+            let date = from.adding(days: i)
+            for ev in [SolarEvent.sunrise, .sunset] { if let s = p.visibleAir(on: date, event: ev) { t[VisibleAirProvider.key(date, ev)] = s } }
+        }
+        return t
     }
 
     static func noteKey(_ n: String) -> String { String(n.split(separator: ":", maxSplits: 1).first ?? "") }
 
-    func check(_ place: RefractionFixtures.Place, _ scenario: String, _ run: Run, _ data: RefractionData, file: StaticString = #filePath, line: UInt = #line) throws {
+    func check(_ place: RefractionFixtures.Place, _ scenario: String, _ run: Run, _ data: RefractionData, whole: HorizonSet?, file: StaticString = #filePath, line: UInt = #line) throws {
         let g = try RefractionFixtures.golden(place.slug, scenario)
         var d: [String] = []
         let tag = "\(place.slug).\(scenario)"
 
         // the requests: the same URLs, and none outside the recordings
         XCTAssertEqual(run.replay.unknown, [], "\(tag): URLs not in the recordings", file: file, line: line)
-        let asked = Set(run.replay.asked.map(Replay.websiteURL)), want = Set((g["urls"]?.array ?? []).compactMap { $0.string })
-        for u in want.subtracting(asked) { d.append("not asked: \(u.prefix(160))") }
-        for u in asked.subtracting(want) { d.append("asked beyond the site: \(u.prefix(160))") }
+        let asked = Set(run.replay.asked.flatMap(Replay.points)), want = Set((g["urls"]?.array ?? []).compactMap { $0.string }.flatMap(Replay.points))
+        for u in want.subtracting(asked) { d.append("not asked: \(u.prefix(400))") }
+        for u in asked.subtracting(want) { d.append("asked beyond the site: \(u.prefix(400))") }
 
         // the provider: every sunrise / sunset of the 33 days
         let from = PlainDate(string: g["from"]!.string!)!
         XCTAssertEqual(run.loader.yesterday(at: place.lon), from, "\(tag): yesterday", file: file, line: line)
-        let table = data.provider.map { RefractionLoader.snapshot($0, from: from, days: 33) } ?? [:]
+        let table = Self.table(data.provider, from: from)
         let gs = g["specs"]?.object ?? [:]
         XCTAssertFalse(gs.isEmpty && data.provider != nil, "\(tag): golden has no specs", file: file, line: line)
         XCTAssertEqual(table.count, gs.count, "\(tag): specs", file: file, line: line)
         XCTAssertFalse(asked.isEmpty, "\(tag): nothing asked", file: file, line: line)
         for k in Set(gs.keys).union(table.keys).sorted() {
-            // the website asks for yesterday's forecast, the app doesn't: the server's profiles or the normals, when it has none stored
-            if k.hasPrefix("\(from)|"), let s = table[k], !(s.key ?? "").hasPrefix("om|") { continue }
-            Self.diff(Self.dropForecastStart(gs[k]), Self.dropForecastStart(table[k].map(Self.json)), "specs[\(k)]", ignore: ["lat", "lon"], into: &d)
+            Self.diff(gs[k], table[k].map(Self.json), "specs[\(k)]", ignore: ["lat", "lon"], into: &d)
             let src = Self.sourceOf(table[k])
             if let want = g["sources"]?[k]?.string, want != src { d.append("source \(k): js \(want) swift \(src)") }
         }
 
         // the rest of the result
         Self.diff(g["normals"], data.normals.map(Self.json), "normals", into: &d)
+        Self.diff(g["netzFetchedAt"], data.netzFetchedAt.map { .number($0) }, "netzFetchedAt", into: &d)
         Self.diff(g["forecastFetchedAt"], data.forecastFetchedAt.map { .number($0) }, "forecastFetchedAt", into: &d)
         if g["fromCache"]?.bool != data.fromCache { d.append("fromCache: js \(String(describing: g["fromCache"])) swift \(data.fromCache)") }
         Self.diff(g["nextCheckAt"], data.nextCheckAt.map { .number($0) }, "nextCheckAt", into: &d)
@@ -132,16 +169,16 @@ final class GoldenDataTests: XCTestCase {
         if jsNotes != swNotes { d.append("notes: js \(jsNotes) swift \(swNotes) (\(data.notes))") }
 
         // horizon
-        if let gh = g["horizon"], gh != .null {
-            guard let h = data.horizon, let hj = data.horizonJSON else { d.append("horizon: js has one, swift none"); return report(d, tag, file, line) }
-            if gh["mode"]?.string != h.mode { d.append("horizon.mode") }
-            if gh["points"]?.number != Double(h.points.count) { d.append("horizon.points: js \(String(describing: gh["points"])) swift \(h.points.count)") }
-            if gh["area"]?["id"]?.string != h.area?.id { d.append("horizon.area") }
-            if (gh["area"]?["polygons"]?.number ?? 0) != Double(h.area?.polygons?.count ?? 0) { d.append("horizon.area.polygons") }
-            Self.diff(gh["terrain"], hj["terrain"], "horizon.terrain", into: &d)
-            Self.diff(gh["first"]?["ground"], .number(h.points[0].ground), "horizon.first.ground", into: &d)
-            Self.diff(gh["first"]?["height"], .number(h.points[0].height), "horizon.first.height", into: &d)
-        } else if data.horizon != nil { d.append("horizon: swift has one, js none") }
+        Self.checkHorizon(g["part"], data.loadRest == nil ? nil : data.horizon, "part", into: &d)
+        Self.checkHorizon(g["horizon"], whole, "horizon", into: &d)
+        let own = whole.flatMap { run.loader.ownBases.find(place.lat, place.lon, heightM: place.elevation, set: $0) }
+        if let go = g["own"], go != .null {
+            guard let o = own else { d.append("own: js has one, swift none"); return report(d, tag, file, line) }
+            for (k, v) in [("lat", o.point.lat), ("lon", o.point.lon), ("height", o.point.height), ("ground", o.point.ground)] { Self.diff(go[k], .number(v), "own.\(k)", into: &d) }
+            Self.diff(go["base"], o.base.map { .string($0) }, "own.base", into: &d)
+            Self.diff(go["sunrise"], Self.summary(o.point.sunrise), "own.sunrise", into: &d)
+            Self.diff(go["sunset"], Self.summary(o.point.sunset), "own.sunset", into: &d)
+        } else if own != nil { d.append("own: swift has one, js none") }
 
         // haze
         if let gz = g["haze"], gz != .null {
@@ -166,59 +203,107 @@ final class GoldenDataTests: XCTestCase {
 
     func runPlace(_ slugPrefix: String) async throws {
         let place = try XCTUnwrap(try RefractionFixtures.places().first { $0.slug.hasPrefix(slugPrefix) })
+        func load(_ run: Run, _ scenario: String?, _ options: RefractionLoader.Options) async throws {
+            let data = await run.loader.load(place.lat, place.lon, options: options)
+            let whole = data.loadRest == nil ? data.horizon : await data.loadRest!()
+            if let s = scenario { try check(place, s, run, data, whole: whole) }
+        }
         // first: empty storage; second: what the first stored, 30 minutes later (the stored forecast is current)
         let run = try makeRun(place)
-        let first = await run.loader.load(place.lat, place.lon)
-        try check(place, "first", run, first)
+        try await load(run, "first", Self.options(place))
         run.replay.reset()
         run.clock.set(place.clock + 30 * 60 * 1000)
-        let second = await run.loader.load(place.lat, place.lon)
-        try check(place, "second", run, second)
-        // the other scenarios, each from empty storage
+        try await load(run, "second", Self.options(place))
+        // the other scenarios, each from empty storage, or half an hour after an ordinary load
         for (name, spec) in (place.scenarios ?? [:]).sorted(by: { $0.key < $1.key }) {
             let r = try makeRun(place)
+            if spec["after"] != nil {
+                try await load(r, nil, Self.options(place))
+                r.replay.reset()
+                r.clock.set(place.clock + 30 * 60 * 1000)
+            }
             r.replay.failing = (spec["fail"]?.array ?? []).compactMap { $0.string }.compactMap { try? NSRegularExpression(pattern: $0) }
-            let data = await r.loader.load(place.lat, place.lon, options: Self.options(spec))
-            try check(place, name, r, data)
+            try await load(r, name, Self.options(place, spec))
         }
     }
 
-    /// The next day's forecast begins with that day: the day before keeps the air of the forecast stored before.
-    func testYesterdayKeepsItsForecast() async throws {
+    /// Open-Meteo's 429 in the middle of a load: the stored forecast is used and kept, and nothing more is asked until the wait is over.
+    func testARateLimitKeepsTheStoredForecast() async throws {
+        final class Limited: HTTPTransport, @unchecked Sendable {
+            static let api = "https://api.open-meteo.com/v1/"
+            let replay: HTTPTransport, lock = NSLock()
+            private var n = 0
+            init(_ replay: HTTPTransport) { self.replay = replay }
+            var count: Int { lock.lock(); defer { lock.unlock() }; return n }
+            private func add() { lock.lock(); n += 1; lock.unlock() }
+            func get(_ url: String, headers: [String: String], timeout: TimeInterval) async throws -> HTTPResponse {
+                if url.hasPrefix(Self.api) { add(); return HTTPResponse(status: 429, headers: ["Retry-After": "3600"], body: Data(#"{"error":true}"#.utf8)) }
+                if url.contains("/open-meteo/") { return HTTPResponse(status: 503, body: Data()) }
+                return try await replay.get(url, headers: headers, timeout: timeout)
+            }
+        }
         let place = try XCTUnwrap(try RefractionFixtures.places().first { $0.slug.hasPrefix("lakewood") })
         let run = try makeRun(place)
-        let first = await run.loader.load(place.lat, place.lon)
-        let day = run.loader.yesterday(at: place.lon).adding(days: 1), events = [SolarEvent.sunrise, .sunset]
-        let before = events.map { first.provider?.atmosphere(on: day, event: $0, at: nil) }
-        run.replay.reset()
-        run.replay.anyPoints = true
-        run.clock.set(place.clock + 86_400_000)
-        var o = RefractionLoader.Options()
+        var o = Self.options(place)
+        o.quick = false
+        o.visibleSunsetAir = false
+        let before = await run.loader.load(place.lat, place.lon, options: o)
+        let net = Limited(URLSessionTransport(session: ReplayURLProtocol.session())), now = place.clock + 30 * 60 * 1000
+        let later = RefractionLoader(environment: DataEnvironment(transport: net, now: { now }, sleep: { _ in }), cache: run.cache, status: RefractionStatus())
         o.force = true
-        let after = await run.loader.load(place.lat, place.lon, options: o)
-        XCTAssert(run.replay.asked.contains { $0.contains("&past_days=0&forecast_days=16&") })
-        for (e, was) in zip(events, before) {
-            XCTAssert((was?.key ?? "").hasPrefix("om|"))
-            XCTAssertEqual(after.provider?.atmosphere(on: day, event: e, at: nil), was)
-            XCTAssert((after.provider?.atmosphere(on: day.adding(days: 1), event: e, at: nil)?.key ?? "").hasPrefix("om|"))
-        }
-        // and once more from storage
-        let stored = await run.loader.load(place.lat, place.lon)
-        for (e, was) in zip(events, before) { XCTAssertEqual(stored.provider?.atmosphere(on: day, event: e, at: nil), was) }
+        let after = await later.load(place.lat, place.lon, options: o)
+        XCTAssert(after.notes.contains { $0.hasPrefix("path forecast download failed; using the stored one") }, "\(after.notes)")
+        XCTAssertEqual(after.forecastFetchedAt, place.clock)
+        XCTAssertTrue(after.fromCache)
+        XCTAssertEqual(later.readStored(place.lat, place.lon, ownAir: [.sunrise]).cached?.forecast?.fetchedAt, place.clock, "not overwritten")
+        let from = run.loader.yesterday(at: place.lon)
+        func paths(_ d: RefractionData) -> [String: String] { Self.table(d.provider, from: from).compactMapValues { $0.key }.filter { $0.value.hasPrefix("om|") } }
+        XCTAssertGreaterThanOrEqual(paths(before).count, 12)
+        XCTAssertEqual(paths(before), paths(after))
+        let asked = net.count
+        o.force = false
+        _ = await later.load(place.lat, place.lon, options: o)
+        XCTAssertEqual(net.count, asked, "the wait isn't over")
     }
 
-    /// A request goes a UTC day back only where the place's own day began in it.
-    func testRequestsBeginWithThePlacesToday() {
-        func check(_ want: Int, _ zone: String, _ lat: Double, _ lon: Double, _ at: String, line: UInt = #line) {
-            XCTAssertEqual(OpenMeteoModels.pastDays(lat, lon, nowMs: UTCCalendar.parseInstant(at)!, phone: TimeZone(identifier: zone)!), want, "\(zone) at \(at)", line: line)
+    /// A download with something missing (the lakes' ground): used with the stored forecast, which is kept.
+    func testAPartialDownloadDoesNotReplaceTheStoredForecast() async throws {
+        let place = try XCTUnwrap(try RefractionFixtures.places().first { $0.slug.hasPrefix("dead-sea") })
+        let run = try makeRun(place)
+        var o = Self.options(place)
+        o.quick = false
+        _ = await run.loader.load(place.lat, place.lon, options: o)
+        let next = try makeRun(place, cache: run.cache)
+        next.clock.set(place.clock + 30 * 60 * 1000)
+        next.replay.failing = try ["open-meteo/v1/air", "/v1/elevation\\?.*31\\.1152"].map { try NSRegularExpression(pattern: $0) }
+        o.force = true
+        let after = await next.loader.load(place.lat, place.lon, options: o)
+        XCTAssert(after.notes.contains { $0.hasPrefix("path forecast incomplete; the stored one (30 min old) fills in and is kept") }, "\(after.notes)")
+        XCTAssertEqual(after.forecastFetchedAt, next.clock.now, "the new one is in use")
+        XCTAssertEqual(next.loader.readStored(place.lat, place.lon, ownAir: [.sunrise]).cached?.forecast?.fetchedAt, place.clock, "the stored one is kept")
+    }
+
+    /// The visible sunset's own air is off in the app: nothing is asked or stored for it, and the rest is the same.
+    func testVisibleSunsetAirIsOff() async throws {
+        XCTAssertFalse(RefractionLoader.visibleSunsetAir)
+        let place = try XCTUnwrap(try RefractionFixtures.places().first { $0.slug.hasPrefix("jerusalem") })
+        for scenario in ["first", "hosted"] {
+            let run = try makeRun(place), g = try RefractionFixtures.golden(place.slug, scenario)
+            run.replay.failing = (place.scenarios?[scenario]?["fail"]?.array ?? []).compactMap { $0.string }.compactMap { try? NSRegularExpression(pattern: $0) }
+            var o = Self.options(place)
+            o.visibleSunsetAir = RefractionLoader.visibleSunsetAir
+            let data = await run.loader.load(place.lat, place.lon, options: o)
+            let from = PlainDate(string: g["from"]!.string!)!, got = Self.table(data.provider, from: from)
+            let want = (g["specs"]?.object ?? [:]).filter { !$0.key.hasSuffix("|shkiya") }
+            XCTAssertEqual(Set(got.keys), Set(want.keys), scenario)
+            XCTAssert(got.keys.contains { $0.hasSuffix("|netz") }, scenario)
+            var d: [String] = []
+            for (k, v) in want { Self.diff(v, got[k].map(Self.json), "specs[\(k)]", ignore: ["lat", "lon"], into: &d) }
+            report(d, "sunset air off, \(scenario)", #filePath, #line)
+            let stored = run.loader.readStored(place.lat, place.lon, ownAir: [.sunrise]).cached?.netz
+            XCTAssertNotNil(stored, scenario)
+            XCTAssertFalse((stored?.table.keys.map { $0 } ?? []).contains { $0.hasSuffix("|shkiya") }, scenario)
         }
-        check(0, "America/New_York", 40.80, -73.73, "2026-12-23T17:00:00Z")
-        check(1, "America/New_York", 40.80, -73.73, "2026-12-24T01:00:00Z") // the evening: UTC's next day
-        check(1, "America/New_York", 40.80, -73.73, "2026-12-24T04:58:00Z") // 11:58 PM, past midnight by the Sun: today is still the 23rd
-        check(0, "America/New_York", 40.80, -73.73, "2026-12-24T05:30:00Z")
-        check(0, "Asia/Jerusalem", 31.78, 35.22, "2026-12-23T10:00:00Z")
-        check(0, "Australia/Sydney", -33.87, 151.21, "2026-12-23T22:00:00Z") // the morning: its sunrise is on this UTC day
-        check(1, "Australia/Sydney", -33.87, 151.21, "2026-12-24T03:00:00Z") // the afternoon: on the UTC day before
     }
 
     func testJerusalem() async throws { try await runPlace("jerusalem") }

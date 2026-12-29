@@ -92,7 +92,8 @@ public enum NetzScene {
         let aod = context.haze.flatMap {
             StarNightfall.hazeOn($0, day, HazeMoment(depressionDeg: sunAtHorizonDepressionDeg, rising: event == .sunrise))?.aod
         }
-        let spec = context.atmosphereProvider?.atmosphere(on: day, event: event, at: ProviderPlace(latitude: lat, longitude: lon))
+        let provider = context.atmosphereProvider
+        let spec = provider?.visibleAir(on: day, event: event) ?? provider?.atmosphere(on: day, event: event, at: ProviderPlace(latitude: lat, longitude: lon))
         var haze: SkyAirClient.Haze?
         if context.haze != nil, let instant = instant {
             haze = await SkyAirClient.at(environment, lat: lat, lon: lon, instant: instant)

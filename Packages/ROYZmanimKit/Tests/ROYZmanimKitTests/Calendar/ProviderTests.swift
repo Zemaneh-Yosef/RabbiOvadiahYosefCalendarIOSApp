@@ -33,12 +33,11 @@ final class ProviderTests: XCTestCase {
         let (p, replay) = try provider(place, cache: cache)
         let v = variant(g, "ohr")
         let settings = CalendarParityTests.settings(v)
-        let day = v["days"]["2026-12-03"]
-        let date = PlainDate(string: "2026-12-03")!.localDate
+        let day = v["days"]["2026-12-30"]
+        let date = PlainDate(string: "2026-12-30")!.localDate
 
         let cal = await p.calendar(for: geo, date: date, settings: settings)
-        // the place's own base level is newer than the recordings (OwnBaseTests): without it, the nearest vantage point's
-        XCTAssertEqual(replay.unknown.filter { !$0.contains("/v1/base?") }, [])
+        XCTAssertEqual(replay.unknown, [])
         XCTAssertTrue(cal.baseLevelAvailable)
         XCTAssertTrue(cal.resolvedUseElevation)
         XCTAssertNotNil(p.nextRefresh(for: geo, settings: settings))
@@ -68,19 +67,44 @@ final class ProviderTests: XCTestCase {
         XCTAssertEqual(bare.getAlos72Zmanis()!.timeIntervalSince1970 * 1000, nodata["getAlotHashahar"].d, accuracy: 1)
     }
 
+    /// A first visit: the forecast days' visible sunrise from the first part of the horizon, the later days' when the rest is in, and
+    /// the same time for the days both have.
+    func testFirstVisitShowsTheNextDaysThenTheRest() async throws {
+        let (place, g, geo) = try jerusalem()
+        let (p, replay) = try provider(place, cache: MemoryRefractionCache())
+        let v = variant(g, "ohr"), settings = CalendarParityTests.settings(v)
+        let near = PlainDate(string: "2026-12-30")!.localDate, far = PlainDate(string: "2027-03-20")!.localDate
+        let complete = expectation(forNotification: ROYZmanimProvider.horizonDidComplete, object: nil)
+        let quick = await p.context(for: geo, settings: settings, quick: true)
+        XCTAssertNotNil(quick.horizon?.window)
+        let first = ROYZmanimCalendar(geoLocation: geo, context: quick, localDate: near)
+        let netz = try XCTUnwrap(first.getHaNetz())
+        XCTAssertEqual(netz.timeIntervalSince1970 * 1000, v["days"]["2026-12-30"]["getNetz"].d, accuracy: 1)
+        first.localDate = far
+        XCTAssertNil(first.getHaNetz())
+        await fulfillment(of: [complete], timeout: 30)
+        let cal = p.cachedCalendar(for: geo, date: far, settings: settings)
+        XCTAssertNil(cal.context.horizon?.window)
+        XCTAssertEqual(try XCTUnwrap(cal.getHaNetz()).timeIntervalSince1970 * 1000, v["days"]["2027-03-20"]["getNetz"].d, accuracy: 1)
+        cal.localDate = near
+        XCTAssertTrue(cal.hasVisibleSunrise, "worked out already, from the part")
+        XCTAssertEqual(cal.getHaNetz(), netz)
+        XCTAssertEqual(replay.unknown, [])
+    }
+
     /// The user's explicit "off" wins in Israel, even where the place has a base level: sea-level times.
     func testExplicitOffInIsraelIsSeaLevel() async throws {
         let (place, g, geo) = try jerusalem()
         let (p, replay) = try provider(place, cache: MemoryRefractionCache())
         let off = ROYZmanimSettings(elevationChoice: .userOff, inIsrael: true)
-        let cal = await p.calendar(for: geo, date: PlainDate(string: "2026-12-05")!.localDate, settings: off)
+        let cal = await p.calendar(for: geo, date: PlainDate(string: "2027-01-01")!.localDate, settings: off)
         let askedBefore = replay.asked.count
         XCTAssertTrue(cal.baseLevelAvailable)
         XCTAssertFalse(cal.resolvedUseElevation)
         XCTAssertNil(cal.baseLevelDayInfo)
         XCTAssertEqual(cal.getSunsetBasedOnElevationSetting(), cal.getSeaLevelSunset())
         XCTAssertEqual(cal.getListedSunset(), cal.getSeaLevelSunset())
-        let web = variant(g, "ohr-off")["days"]["2026-12-05"]
+        let web = variant(g, "ohr-off")["days"]["2027-01-01"]
         XCTAssertEqual(cal.getListedSunset()!.timeIntervalSince1970 * 1000, web["getShkiya"].d, accuracy: 1)
         XCTAssertEqual(cal.getTzais13Point5MinutesZmanis()!.timeIntervalSince1970 * 1000, web["getTzet"].d, accuracy: 1)
 
@@ -88,13 +112,13 @@ final class ProviderTests: XCTestCase {
         let unset = ROYZmanimSettings(elevationChoice: .unset, inIsrael: true)
         let on = ROYZmanimSettings(elevationChoice: .userOn, inIsrael: true)
         for s in [unset, on] {
-            let c = await p.calendar(for: geo, date: PlainDate(string: "2026-12-05")!.localDate, settings: s)
+            let c = await p.calendar(for: geo, date: PlainDate(string: "2027-01-01")!.localDate, settings: s)
             XCTAssertTrue(c.resolvedUseElevation)
             XCTAssertNotNil(c.baseLevelDayInfo)
         }
         // the switch loads nothing again, and the visible sunrise is the same either way
         XCTAssertEqual(replay.asked.filter { !$0.contains("/v1/base?") }.count, askedBefore)
-        let onCal = p.cachedCalendar(for: geo, date: PlainDate(string: "2026-12-05")!.localDate, settings: on)
+        let onCal = p.cachedCalendar(for: geo, date: PlainDate(string: "2027-01-01")!.localDate, settings: on)
         XCTAssertNotNil(cal.getHaNetz())
         XCTAssertTrue(onCal.hasVisibleSunrise)
         XCTAssertEqual(onCal.getHaNetz(), cal.getHaNetz())
@@ -116,7 +140,7 @@ final class ProviderTests: XCTestCase {
     func testCopyKeepsTheData() async throws {
         let (place, _, geo) = try jerusalem()
         let (p, _) = try provider(place, cache: MemoryRefractionCache())
-        let cal = await p.calendar(for: geo, date: PlainDate(string: "2026-12-03")!.localDate, settings: ROYZmanimSettings(inIsrael: true))
+        let cal = await p.calendar(for: geo, date: PlainDate(string: "2026-12-30")!.localDate, settings: ROYZmanimSettings(inIsrael: true))
         cal.candleLightingOffset = 40
         let copy = cal.copy()
         XCTAssertTrue(copy.context === cal.context)
@@ -136,7 +160,7 @@ final class ProviderTests: XCTestCase {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("vs-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir); VisibleSunriseStore.shared = nil }
         VisibleSunriseStore.shared = VisibleSunriseStore(directory: dir, now: { place.clock })
-        let date = PlainDate(string: "2026-12-03")!.localDate
+        let date = PlainDate(string: "2026-12-30")!.localDate
         let settings = ROYZmanimSettings(inIsrael: true)
         let cal = await p.calendar(for: geo, date: date, settings: settings)
         XCTAssertFalse(cal.hasVisibleSunrise)
@@ -169,11 +193,11 @@ final class ProviderTests: XCTestCase {
         }
         let store = VisibleSunriseStore(directory: dir, now: { place.clock })
         VisibleSunriseStore.shared = store
-        let date = PlainDate(string: "2026-12-03")!.localDate
+        let date = PlainDate(string: "2026-12-30")!.localDate
         let settings = ROYZmanimSettings(inIsrael: true)
         let cal = await p.calendar(for: geo, date: date, settings: settings)
         let netz = try XCTUnwrap(cal.getHaNetz())
-        let key = "\(geo.getLatitude())|\(geo.getLongitude())|\(geo.getTimeZone().identifier)|2026-12-03"
+        let key = "\(geo.getLatitude())|\(geo.getLongitude())|\(geo.getTimeZone().identifier)|2026-12-30"
         XCTAssertNotNil(store.getOlder(key))
         store.put(key, fingerprint: "older", ms: netz.timeIntervalSince1970 * 1000 - 7000) // what an older forecast gave
 

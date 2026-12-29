@@ -254,7 +254,8 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
     /// data meanwhile (nil without one); `hasVisibleSunrise` tells whether it is final.
     open func getHaNetz() -> Date? {
         if let s = synced { return s.haNetz }
-        guard let horizon = context.horizon else { return nil }
+        // (of a horizon still loading, only the forecast's days are here)
+        guard let horizon = context.horizon, horizon.covers(PlainDate(localDate)) else { return nil }
         let date = localDate, geo = geoLocation, tracer = self.tracer
         if context.defersTraces && !context.hasVisibleSunrise(visibleKey) {
             let calendar = ROYZmanimCalendar(geoLocation: geo, context: context, localDate: date)
@@ -275,7 +276,7 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
     /// The moment the whole disk of the Sun is seen above the terrain (Halacha Berura); without a terrain horizon, the
     /// visible (or fallback) sunrise moved by the time the Sun takes to rise by its own diameter at sea level.
     open func getSunriseFullDisk() -> Date? {
-        if synced == nil, let horizon = context.horizon {
+        if synced == nil, let horizon = context.horizon, horizon.covers(PlainDate(localDate)) {
             let options = VisibleOptions(stepSeconds: 10, inversionCorrection: false, limb: "full")
             let date = localDate, geo = visiblePlace, tracer = self.tracer
             let ms = context.visibleSunrise("full|\(visibleKey)") { try tracer.visibleSunrise(date, geo, horizon, options) }
@@ -298,7 +299,9 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
     }
 
     /// Whether the current date's visible sunrise is already computed (getHaNetz is then cheap).
-    public var hasVisibleSunrise: Bool { synced != nil || context.horizon == nil || context.hasVisibleSunrise(visibleKey) }
+    public var hasVisibleSunrise: Bool {
+        synced != nil || !(context.horizon?.covers(PlainDate(localDate)) ?? false) || context.hasVisibleSunrise(visibleKey)
+    }
 
     // MARK: Haze
 
@@ -373,11 +376,11 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
     private func baseLevelDay() -> (listed: (Date?, Date?), hours: (Date?, Date?), base: ROYBaseLevelDay)? {
         guard context.usesBaseLevel, let horizon = context.horizon else { return nil }
         let geo = geoLocation, calc = self.calc, date = localDate
-        let own = self.own
+        let own = self.own, standIn = own == nil ? self.standIn : nil
         func levelOf(_ ev: ROYZmanimKit.SolarEvent) -> SetBaseLevel? {
-            context.baseLevel(baseLevelKey(ev, own)) {
+            context.baseLevel(baseLevelKey(ev, own ?? standIn)) {
                 guard let t = ev == .sunrise ? super.getSeaLevelSunrise() : super.getSeaLevelSunset() else { return nil }
-                return tracer.baseLevel(on: date, geoLocation: geo, horizon: horizon, event: ev, seaLevelEpochMs: t.timeIntervalSince1970 * 1000, own: own)
+                return tracer.baseLevel(on: date, geoLocation: geo, horizon: horizon, event: ev, seaLevelEpochMs: t.timeIntervalSince1970 * 1000, own: own, standIn: standIn)
             }
         }
         let levels = (levelOf(.sunrise), levelOf(.sunset))
@@ -408,6 +411,12 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
         return context.ownBases?.find(geoLocation.getLatitude(), geoLocation.getLongitude(), heightM: geoLocation.getElevation(), set: horizon)
     }
 
+    /// Those of another height or a place nearby, until this one's are here.
+    private var standIn: OwnBase? {
+        guard let horizon = context.horizon else { return nil }
+        return context.ownBases?.standIn(geoLocation.getLatitude(), geoLocation.getLongitude(), set: horizon)
+    }
+
     private func baseLevelKey(_ ev: ROYZmanimKit.SolarEvent, _ own: OwnBase?) -> String {
         let geo = geoLocation
         return "\(PlainDate(localDate).description)|\(ev.rawValue)|\(geo.getLatitude())|\(geo.getLongitude())|\(geo.getElevation())|\(own.map { "\($0.lat),\($0.lon),\($0.askedHeightM),\($0.base ?? "")" } ?? "")"
@@ -415,7 +424,7 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
 
     private var hasBaseLevels: Bool {
         guard context.usesBaseLevel, context.horizon != nil else { return true }
-        let own = self.own
+        let own = self.own ?? self.standIn
         return context.hasBaseLevel(baseLevelKey(.sunrise, own)) && context.hasBaseLevel(baseLevelKey(.sunset, own))
     }
 

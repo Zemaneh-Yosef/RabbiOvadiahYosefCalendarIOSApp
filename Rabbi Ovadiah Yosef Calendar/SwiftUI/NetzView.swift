@@ -168,7 +168,7 @@ final class NetzViewModel: ObservableObject {
         reloadDays()
         let geoLocation = self.geoLocation, defaults = self.defaults
         Task { [weak self] in
-            await ROYZmanim.load(geoLocation: geoLocation, defaults: defaults)
+            await ROYZmanim.load(geoLocation: geoLocation, defaults: defaults, quick: true)
             self?.reloadDays()
             self?.refreshStatus()
         }
