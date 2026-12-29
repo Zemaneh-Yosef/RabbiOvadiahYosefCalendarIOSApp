@@ -89,8 +89,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
     }
     
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        // Display the notification when the app is in the foreground
-        completionHandler([.banner, .sound, .badge, .list])
+        // Display the notification when the app is in the foreground; one whose time was only corrected stays in the list
+        completionHandler(notification.request.content.interruptionLevel == .passive ? [.list] : [.banner, .sound, .badge, .list])
     }
     
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
