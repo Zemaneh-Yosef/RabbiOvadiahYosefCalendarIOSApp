@@ -263,7 +263,7 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
             return VisibleSunriseStore.shared?.getOlder(visibleKey).map { Date(timeIntervalSince1970: $0.rounded() / 1000) }
         }
         let place = visiblePlace
-        let ms = context.visibleSunrise(visibleKey) { tracer.getVisibleSunrise(date, place, horizon, Self.firstGlimpse) }
+        let ms = context.visibleSunrise(visibleKey) { try tracer.visibleSunrise(date, place, horizon, Self.firstGlimpse) }
         return ms.isFinite ? Date(timeIntervalSince1970: ms.rounded() / 1000) : nil
     }
 
@@ -278,7 +278,7 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
         if synced == nil, let horizon = context.horizon {
             let options = VisibleOptions(stepSeconds: 10, inversionCorrection: false, limb: "full")
             let date = localDate, geo = visiblePlace, tracer = self.tracer
-            let ms = context.visibleSunrise("full|\(visibleKey)") { tracer.getVisibleSunrise(date, geo, horizon, options) }
+            let ms = context.visibleSunrise("full|\(visibleKey)") { try tracer.visibleSunrise(date, geo, horizon, options) }
             if ms.isFinite { return Date(timeIntervalSince1970: ms.rounded() / 1000) }
         }
         let zenith = AstronomicalCalendar.GEOMETRIC_ZENITH - calc.getSolarRadius() + calc.getRefraction()

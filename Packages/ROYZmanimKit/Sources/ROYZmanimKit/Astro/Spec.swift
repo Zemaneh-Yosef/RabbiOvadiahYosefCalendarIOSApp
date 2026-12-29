@@ -191,10 +191,14 @@ public struct ProviderPlace: Codable, Sendable, Hashable {
 public protocol AtmosphereProvider: Sendable {
     func atmosphere(on date: PlainDate, event: SolarEvent, at place: ProviderPlace?) -> AtmosphereSpec?
     var isClimatology: Bool { get }
+    /// The place's average air (its monthly averages), which stands in for a forecast that gives no visible sunrise; nil: none, and
+    /// standard air does.
+    var monthly: AtmosphereProvider? { get }
 }
 
 public extension AtmosphereProvider {
     var isClimatology: Bool { false }
+    var monthly: AtmosphereProvider? { nil }
 }
 
 /// A provider from a closure.
@@ -409,17 +413,24 @@ public struct HorizonSet: Codable, Sendable, Hashable {
 
 /// Options for the visible sunrise / sunset (JS VisibleOptions). limb: 'any' (default) | 'top' | 'bottom' | 'full'.
 /// observerHeightM: the eye's height above sea level when it differs from the GeoLocation's (below sea level).
+/// eyeAboveGroundM: the eye's height above its ground for a plain profile's forecast sunrise (SunriseRule); left out, on the ground.
+/// averageIfHeld (default true): a sunrise in a forecast's air by the three-second rule, or in average air where that air gives none.
+/// False: the one time the air gives as it is.
 public struct VisibleOptions: Codable, Sendable, Hashable {
     public var stepSeconds: Double?
     public var maxGapDeg: Double?
     public var inversionCorrection: Bool?
     public var limb: String?
     public var observerHeightM: Double?
+    public var eyeAboveGroundM: Double?
+    public var averageIfHeld: Bool?
 
     public init(stepSeconds: Double? = nil, maxGapDeg: Double? = nil,
-                inversionCorrection: Bool? = nil, limb: String? = nil, observerHeightM: Double? = nil) {
+                inversionCorrection: Bool? = nil, limb: String? = nil, observerHeightM: Double? = nil,
+                eyeAboveGroundM: Double? = nil, averageIfHeld: Bool? = nil) {
         self.stepSeconds = stepSeconds; self.maxGapDeg = maxGapDeg
         self.inversionCorrection = inversionCorrection; self.limb = limb; self.observerHeightM = observerHeightM
+        self.eyeAboveGroundM = eyeAboveGroundM; self.averageIfHeld = averageIfHeld
     }
 }
 

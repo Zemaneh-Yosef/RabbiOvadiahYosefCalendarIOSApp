@@ -235,5 +235,7 @@ struct BoundedCache<K: Hashable, V> {
         return v
     }
 
+    mutating func set(_ k: K, _ v: V) { map[k] = nil; order.removeAll { $0 == k }; _ = get(k) { v } }
+
     mutating func removeAll() { map.removeAll(); order.removeAll() }
 }

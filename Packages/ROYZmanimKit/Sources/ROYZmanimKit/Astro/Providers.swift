@@ -44,6 +44,11 @@ public struct ChainedAtmosphereProvider: AtmosphereProvider {
     public init(_ providers: [AtmosphereProvider?]) { self.providers = providers }
     public init(_ providers: AtmosphereProvider?...) { self.providers = providers }
 
+    /// The chain's monthly averages, or a chain's in it.
+    public var monthly: AtmosphereProvider? {
+        providers.first { $0?.isClimatology == true } ?? providers.lazy.compactMap { $0?.monthly }.first
+    }
+
     public func atmosphere(on date: PlainDate, event: SolarEvent, at place: ProviderPlace?) -> AtmosphereSpec? {
         let climateIndex = providers.firstIndex { $0?.isClimatology == true }
         for (i, p) in providers.enumerated() {
