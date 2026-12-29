@@ -105,8 +105,9 @@ public final class ROYZmanimContext: @unchecked Sendable {
         // before either are traced again); "floor1": a floor's level horizon only where its surface is known to be there;
         // "edge1": the Sun's whole edge against the terrain, not 24 points of it; "hour1": the forecast read at the event's hour by
         // the true Sun, not the mean one (OpenMeteoModels.eventTime); "air1": the air's bends at the forecast's own heights exact,
-        // not smeared over 2 m (ColumnTable); "ray1": rays traced with steps that end at every height the forecast gives (RayTracer)
-        return "\(weather)#\(String(h, radix: 16))|\(settings.humidity)|\(settings.seaSurfaceLayer)|inv1|spots1|floor1|edge1|hour1|air1|ray1"
+        // not smeared over 2 m (ColumnTable); "ray1": rays traced with steps that end at every height the forecast gives (RayTracer);
+        // "held1": a sunrise whose horizon ray the forecast's air holds worked out in average air; "w3": the three-second rule (SunriseRule)
+        return "\(weather)#\(String(h, radix: 16))|\(settings.humidity)|\(settings.seaSurfaceLayer)|inv1|spots1|floor1|edge1|hour1|air1|ray1|held1|w3"
     }
 
     /// No data at all: standard air.
@@ -198,14 +199,25 @@ public final class ROYZmanimContext: @unchecked Sendable {
     }
 
     /// A visible sunrise (epoch ms) from memory, else the store (computed in an earlier launch from the same data), else made
-    /// and stored.
-    func visibleSunrise(_ key: String, _ make: () -> Double) -> Double {
+    /// and stored. One that fails is made once more. Failing again it isn't stored, so that a later launch tries again; the NaN kept in
+    /// memory meanwhile keeps the screens from trying over and over.
+    func visibleSunrise(_ key: String, _ make: () throws -> Double) -> Double {
         Self.cachedOnce(traces, "visible|\(key)", { traces.visible[key] ?? stored(key) }, { traces.visible[key] = $0 }) {
-            let ms = make()
-            if let f = fingerprint { VisibleSunriseStore.shared?.put(key, fingerprint: f, ms: ms) }
-            return ms
+            for attempt in 1...Self.visibleAttempts {
+                do {
+                    let ms = try make()
+                    if let f = fingerprint { VisibleSunriseStore.shared?.put(key, fingerprint: f, ms: ms) }
+                    return ms
+                } catch {
+                    AtmosphereGuard.report("visible sunrise failed (attempt \(attempt)): \(error)")
+                }
+            }
+            return .nan
         }
     }
+
+    /// How many times a visible sunrise whose calculation fails is tried.
+    private static let visibleAttempts = 2
 
     private func stored(_ key: String) -> Double? {
         guard let f = fingerprint else { return nil }

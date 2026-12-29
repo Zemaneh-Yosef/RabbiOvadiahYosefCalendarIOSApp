@@ -107,36 +107,58 @@ final class ColumnTable {
     }
 }
 
-/// A column between its levels: heights z, temperature T and ln P (lp) there, and their slopes in the piece above each (dT, dlp), with
-/// ln e (le, dle; else empty) where the air is moist; the air below the lowest level and above the highest.
-final class ColumnPieces {
-    let z: [Double], T: [Double], lp: [Double], dT: [Double], dlp: [Double], le: [Double], dle: [Double]
-    let below: Atmosphere, above: Atmosphere
-    private let moist: Bool
+/// The air of one piece of a column: temperature, ln P and (in moist air) ln e at its lower level z and their slopes above it; or the
+/// air below the lowest level or above the highest (`outside`).
+final class ColumnPiece {
+    private let z: Double, T: Double, lp: Double, dT: Double, dlp: Double, le: Double, dle: Double, moist: Bool
+    private let outside: Atmosphere?
 
-    init(z: [Double], T: [Double], lp: [Double], le: [Double]?, below: Atmosphere, above: Atmosphere) {
-        func slope(_ v: [Double]) -> [Double] { v.indices.dropLast().map { (v[$0 + 1] - v[$0]) / (z[$0 + 1] - z[$0]) } }
-        self.z = z; self.T = T; self.lp = lp
-        dT = slope(T); dlp = slope(lp)
-        // moist: ln e linear in height between levels
-        self.le = le ?? []; dle = slope(le ?? [])
-        moist = le != nil
-        self.below = below; self.above = above
+    init(z: Double, T: Double, lp: Double, dT: Double, dlp: Double, le: Double?, dle: Double) {
+        self.z = z; self.T = T; self.lp = lp; self.dT = dT; self.dlp = dlp; self.le = le ?? 0; self.dle = dle
+        moist = le != nil; outside = nil
     }
 
-    /// N and dN/dz at height h by the k-th piece's formula (-1: below the lowest level; the last: above the highest). A height
-    /// outside the piece gets what the formula gives there: the ray tracer's trial steps reach past a border.
-    @inline(__always) func at(_ k: Int, _ height: Double) -> (Double, Double) {
-        if k < 0 { return below.both(height) }
-        if k >= dT.count { return above.both(height) }
-        let h = height - z[k], sT = dT[k], sP = dlp[k], t = T[k] + sT * h, P = exp(lp[k] + sP * h)
+    init(outside: Atmosphere) {
+        z = 0; T = 0; lp = 0; dT = 0; dlp = 0; le = 0; dle = 0; moist = false
+        self.outside = outside
+    }
+
+    /// N and dN/dz at a height by this piece's formula. A height outside the piece gets what the formula gives there: the ray
+    /// tracer's trial steps reach past a border.
+    @inline(__always) func at(_ height: Double) -> (Double, Double) {
+        if let outside { return outside.both(height) }
+        let h = height - z, t = T + dT * h, P = exp(lp + dlp * h)
         if !moist {
             let N = REFR_K * P / t
-            return (N, N * (sP - sT / t))
+            return (N, N * (dlp - dT / t))
         }
-        let sE = dle[k], e = exp(le[k] + sE * h), N = REFR_K * (P - VAPOUR_BETA * e) / t
-        return (N, REFR_K * (P * sP - VAPOUR_BETA * e * sE) / t - N * sT / t)
+        let e = exp(le + dle * h), N = REFR_K * (P - VAPOUR_BETA * e) / t
+        return (N, REFR_K * (P * dlp - VAPOUR_BETA * e * dle) / t - N * dT / t)
     }
+}
+
+/// A column's levels (heights z) and the pieces between them; the air below the lowest level and above the highest.
+final class ColumnPieces {
+    let z: [Double]
+    let above: Atmosphere
+    private let layers: [ColumnPiece], under: ColumnPiece, over: ColumnPiece
+    /// what sets the air above the highest level, exactly (its key is rounded)
+    let aboveKey: [UInt64]
+
+    init(z: [Double], T: [Double], lp: [Double], le: [Double]?, below: Atmosphere, above: Atmosphere, aboveKey: [Double]) {
+        self.z = z; self.above = above
+        self.aboveKey = aboveKey.map { $0.bitPattern }
+        // moist: ln e linear in height between levels
+        layers = z.indices.dropLast().map { i in
+            let dz = z[i + 1] - z[i]
+            return ColumnPiece(z: z[i], T: T[i], lp: lp[i], dT: (T[i + 1] - T[i]) / dz, dlp: (lp[i + 1] - lp[i]) / dz,
+                               le: le?[i], dle: le.map { ($0[i + 1] - $0[i]) / dz } ?? 0)
+        }
+        under = ColumnPiece(outside: below); over = ColumnPiece(outside: above)
+    }
+
+    /// The k-th piece (-1: below the lowest level; the last: above the highest).
+    @inline(__always) func piece(_ k: Int) -> ColumnPiece { k < 0 ? under : k >= layers.count ? over : layers[k] }
 }
 
 /// buildColumn: the column model for one profile.
@@ -169,7 +191,8 @@ func buildColumn(_ prof: PathProfile, _ surfaceLayer: Bool, _ humidity: Bool, _ 
     let bottom = pts[0]
     let below = Atmosphere(temperatureC: bottom.T - 273.15, pressureMb: exp(bottom.lp), heightM: bottom.z, vapourMb: eOf(bottom), latitudeDeg: latitudeDeg)
     let zs = pts.map { $0.z }
-    let pieces = ColumnPieces(z: zs, T: pts.map { $0.T }, lp: pts.map { $0.lp }, le: vap != nil ? pts.map { $0.le! } : nil, below: below, above: above)
+    let pieces = ColumnPieces(z: zs, T: pts.map { $0.T }, lp: pts.map { $0.lp }, le: vap != nil ? pts.map { $0.le! } : nil, below: below, above: above,
+                              aboveKey: [top.T, top.lp, top.z, eOf(top), latitudeDeg])
     /// the piece the last height was in (the next is mostly in the same); used under the medium's lock, as the table
     var layer = 0
     let exact: (Double) -> (Double, Double) = { z in
@@ -178,7 +201,7 @@ func buildColumn(_ prof: PathProfile, _ surfaceLayer: Bool, _ humidity: Bool, _ 
             while hi - lo > 1 { let m = (lo + hi) >> 1; if zs[m] <= z { lo = m } else { hi = m } }
             layer = lo
         }
-        return pieces.at(layer, z)
+        return pieces.piece(layer).at(z)
     }
     return ColumnTable(pieces: pieces, exact: exact)
 }
@@ -188,8 +211,54 @@ func buildColumn(_ prof: PathProfile, _ surfaceLayer: Bool, _ humidity: Bool, _ 
 /// a strong inversion where it skims along a layer (there 1e-10 left 0.3 s, 1e-11 0.03 s). Of 645 times in strong inversions and other
 /// hard air, 1e-12 gave each the same as 1e-13 (measured on the website).
 let RAY_TOLERANCE = 1e-12
+/// RAY_TOLERANCE for the rays that only bound what a vantage point can see (thrFloor), let down past the surface: under half the steps.
+/// They led up to 1.1e-3 deg from where RAY_TOLERANCE's did (measured on the website), a ninth of the THRESHOLD_SLACK_DEG those bounds
+/// are lowered by. Not for rays that come near the surface.
+let BOUND_RAY_TOLERANCE = 1e-9
 /// How far (m) a ray held in a duct is followed: about 40 % of the way round the Earth (a choice)
 let RAY_REACH_M = 1.6e7
+/// How near level (rad) a ray that meets a forecast level counts as running along it, where the air on both sides turns it back to the
+/// level: a seventh of the 7e-7 rad that 0.01 s of sunrise is. Stepped across the level instead, it takes the more steps the nearer it
+/// is, without end at the level itself.
+let ALONG_LEVEL_RAD = 1e-7
+/// The least stretch (m) a ray is carried along a level at once; a shorter one is stepped (a choice: it only has to get on)
+let ALONG_LEVEL_MIN_M = 1.0
+/// The most steps tried for one ray: five times the most any took on the website, a few seconds (a choice)
+let RAY_MOST_STEPS = 3_000_000
+/// The rest of a ray's way, once it climbs past the last column and above the forecast (skyBend), is looked up between rays this far
+/// apart in elevation (deg), by the polynomial through SKY_POINTS of them.
+let SKY_STEP_DEG = 0.1, SKY_POINTS = 8
+
+/// A ray took more than RAY_MOST_STEPS. That says nothing about where it leads, unlike NaN: it leads nowhere.
+public struct RayWorkError: Error, CustomStringConvertible {
+    public init() {}
+    public var description: String { "a ray took more than \(RAY_MOST_STEPS) steps" }
+}
+
+/// What the rays of one calculation have in common, on whichever cores they are traced: once one runs out of steps the rest are not
+/// traced, as the calculation fails whole (ROYSPACalculator.traced).
+final class RayWork: @unchecked Sendable {
+    @TaskLocal static var current: RayWork?
+    let mostSteps: Int
+    private let lock = NSLock()
+    private var gaveUp = false
+    init(mostSteps: Int = RAY_MOST_STEPS) { self.mostSteps = mostSteps }
+    var ranOut: Bool { lock.lock(); defer { lock.unlock() }; return gaveUp }
+    func giveUp() { lock.lock(); gaveUp = true; lock.unlock() }
+}
+
+/// skyBend's rays by the air above the forecast, radius and height, then by their place in steps of SKY_STEP_DEG. The sunrise rule asks
+/// for a dozen airs that mostly differ below their top level only, on every core. 64: a choice; each holds some tens of numbers.
+final class SkyRays: @unchecked Sendable {
+    static let shared = SkyRays()
+    private let lock = NSLock()
+    private var cache = BoundedCache<[UInt64], [Int: Double]>(limit: 64)
+    func known(_ key: [UInt64]) -> [Int: Double] { lock.lock(); defer { lock.unlock() }; return cache.get(key) { [:] } }
+    func add(_ key: [UInt64], _ rays: [Int: Double]) {
+        lock.lock(); defer { lock.unlock() }
+        cache.set(key, cache.get(key) { [:] }.merging(rays) { a, _ in a })
+    }
+}
 
 // Dormand and Prince's 5(4) pair: the stages' weights (A71...A76 the 5th-order step), and that step less the 4th-order one (E). The
 // signs are in the formulas.
@@ -214,18 +283,18 @@ final class RayTracer {
     /// The air between two columns, a and b (one: a alone): the borders of their pieces in height, merged, and which piece of each lies
     /// below border i (the last: above them all). from, width: where b's share starts and is whole (m); end: where the cell ends.
     private final class Cell {
-        let a: ColumnPieces, b: ColumnPieces, one: Bool, zs: [Double], ia: [Int], ib: [Int], from: Double, width: Double, end: Double
+        let a: [ColumnPiece], b: [ColumnPiece], one: Bool, zs: [Double], from: Double, width: Double, end: Double
         init(_ a: ColumnPieces, _ b: ColumnPieces, one: Bool, from: Double, width: Double, end: Double) {
             func borders(_ c: ColumnPieces) -> [Double] { c.z + c.above.kinks.filter { $0 > c.z[c.z.count - 1] && $0 < PATH_TOP_M } }
             let zs = Set(borders(a) + borders(b) + [PATH_TOP_M]).sorted()
-            func pieces(_ c: ColumnPieces) -> [Int] {
-                ([-Double.infinity] + zs).map { z in
-                    var k = -1
+            func pieces(_ c: ColumnPieces) -> [ColumnPiece] {
+                var k = -1
+                return ([-Double.infinity] + zs).map { z in
                     while k + 1 < c.z.count && c.z[k + 1] <= z { k += 1 }
-                    return k
+                    return c.piece(k)
                 }
             }
-            self.a = a; self.b = b; self.one = one; self.zs = zs; ia = pieces(a); ib = pieces(b)
+            self.a = pieces(a); self.b = one ? self.a : pieces(b); self.one = one; self.zs = zs
             self.from = from; self.width = width; self.end = end
         }
     }
@@ -242,12 +311,17 @@ final class RayTracer {
     private(set) var height = 0.0, angle = 0.0, distanceM = 0.0
     /// the least height in that step, and the middle of the step (m): the surface under it is the same all along
     private(set) var low = 0.0, lowM = 0.0
+    /// whether that step ended on a border of the air's pieces
+    private(set) var atBorder = false
 
     /// the cell the ray is in, the column before it, and the piece of the cell
     private var cell: Cell! = nil, j = 0, piece = 0
     private var R = 0.0, eye = 0.0, th = 0.0, z = 0.0, b = 0.0
     /// the next step's length, and whether the slopes at its start are yet to be worked out
     private var h = 0.0, fresh = true
+    private var tolerance = RAY_TOLERANCE
+    /// the steps tried since aim, the most that may be, and what is told when they run out
+    private var tried = 0, most = RAY_MOST_STEPS, work: RayWork? = nil
     /// the ray's end (rad), and the distances (rad) on the way where a step ends, with the next one's place
     private var end = 0.0, stops: [Double] = [], at = 0
     /// the slopes at the start of the next step
@@ -267,11 +341,11 @@ final class RayTracer {
         return made
     }
 
-    @inline(__always) private func slopes(_ c: Cell, _ ka: Int, _ kb: Int, _ R: Double, _ t: Double, _ y: Double, _ e: Double) -> Slopes {
-        let A = c.a.at(ka, y)
+    @inline(__always) private func slopes(_ c: Cell, _ ka: ColumnPiece, _ kb: ColumnPiece, _ R: Double, _ t: Double, _ y: Double, _ e: Double) -> Slopes {
+        let A = ka.at(y)
         var N = A.0, g = A.1, dd = 0.0
         if !c.one {
-            let B = c.b.at(kb, y), w = (R * t - c.from) / c.width
+            let B = kb.at(y), w = (R * t - c.from) / c.width
             dd = (B.0 - A.0) / c.width
             N += (B.0 - A.0) * w; g += (B.1 - A.1) * w
         }
@@ -313,7 +387,8 @@ final class RayTracer {
     }
 
     /// A ray from height ho at aDeg above level, over an Earth of radius earthM, as far as distM.
-    func aim(_ ho: Double, _ aDeg: Double, _ earthM: Double, _ distM: Double, _ near: NearFloor?) {
+    func aim(_ ho: Double, _ aDeg: Double, _ earthM: Double, _ distM: Double, _ near: NearFloor?, _ tol: Double = RAY_TOLERANCE) {
+        tolerance = tol; tried = 0; work = RayWork.current; most = work?.mostSteps ?? RAY_MOST_STEPS
         R = earthM; th = 0; z = ho; eye = ho; b = aDeg * DEG; at = 0
         end = min(distM, RAY_REACH_M) / R
         stops = (near.map { (marks + [$0.m]).sorted() } ?? marks).map { $0 / earthM }
@@ -321,19 +396,44 @@ final class RayTracer {
         h = 1                                                      // (a radian: the error estimate brings it down)
     }
 
-    /// One step, as far as the first border it meets. False once the ray is at its end.
+    /// How far (rad) a level ray at the border above piece `lower` is held to it, up to `limit`: while it climbs in the air below and
+    /// falls in the air above. Between columns both slopes change evenly with the distance. th: not at all.
+    private func heldUntil(_ c: Cell, _ lower: Int, _ limit: Double) -> Double {
+        /// the slope of a level ray's elevation in a piece
+        func slope(_ p: Int, _ t: Double) -> Double { slopes(c, c.a[p], c.b[p], R, t, z, 0).b }
+        let below = slope(lower, th), above = slope(lower + 1, th)
+        if !(below > 0 && above < 0) { return th }
+        let belowEnd = slope(lower, limit), aboveEnd = slope(lower + 1, limit)
+        let share = min(1, belowEnd > 0 ? 1 : below / (below - belowEnd), aboveEnd < 0 ? 1 : above / (above - aboveEnd))
+        return share == 1 ? limit : th + (limit - th) * share
+    }
+
+    /// One step, as far as the first border it meets, or along the border that holds it. False once the ray is at its end, or out of
+    /// steps (`height` is then NaN, and the calculation told: RayWork).
     func step() -> Bool {
+        atBorder = false
         while at < stops.count && stops[at] <= th { at += 1 }
         while cell.end / R <= th { enter(j + 1) }
         let c = cell!, R = self.R, th = self.th, z = self.z, b = self.b
         let cellEnd = c.end / R, limit = min(end, cellEnd, at < stops.count ? stops[at] : .infinity)
         let floor = piece > 0 ? c.zs[piece - 1] : -.infinity, roof = piece < c.zs.count ? c.zs[piece] : .infinity
-        let ka = c.ia[piece], kb = c.ib[piece]
+        if abs(b) <= ALONG_LEVEL_RAD && (z == roof || z == floor) {
+            let to = heldUntil(c, z == roof ? piece : piece - 1, limit)
+            if R * (to - th) > ALONG_LEVEL_MIN_M {
+                low = z; height = z; lowM = R * (th + to) / 2
+                self.th = to; self.b = 0; angle = 0; fresh = true
+                distanceM = to == cellEnd ? c.end : R * to
+                return to < end
+            }
+        }
+        let ka = c.a[piece], kb = c.b[piece]
         if fresh { first = slopes(c, ka, kb, R, th, z, b); fresh = false }
         let (p1, q1) = first
         var h = self.h, H = 0.0, z1 = 0.0, b1 = 0.0, next = 0.0, whole = false
         var p3 = 0.0, p4 = 0.0, p5 = 0.0, p6 = 0.0, p7 = 0.0, q3 = 0.0, q4 = 0.0, q5 = 0.0, q6 = 0.0, q7 = 0.0
         while true {
+            tried += 1
+            if tried > most { work?.giveUp(); low = .nan; height = .nan; return false }
             whole = th + h >= limit; H = whole ? limit - th : h
             let (p2, q2) = slopes(c, ka, kb, R, th + H / 5, z + H / 5 * p1, b + H / 5 * q1)
             let y3 = A31 * p1 + A32 * p2, e3 = A31 * q1 + A32 * q2
@@ -353,7 +453,7 @@ final class RayTracer {
             // (an error in height moves the ray sideways by its cosine's share, seen from as far as the ray has come)
             let sideways = abs(offZ * cos(b)) / hypot(R * (th + H), z1 - eye)
             // (no number: far too long a step; max would drop one)
-            let err: Double = sideways.isNaN || offB.isNaN ? .nan : max(sideways, abs(offB)) / RAY_TOLERANCE
+            let err: Double = sideways.isNaN || offB.isNaN ? .nan : max(sideways, abs(offB)) / tolerance
             next = err >= 0 ? H * min(5, max(0.2, 0.9 * pow(err, -0.2))) : H * 0.2
             if err <= 1 { break }
             if th + next == th { low = .nan; height = .nan; return false }
@@ -372,7 +472,7 @@ final class RayTracer {
             if !to.isNaN {
                 lowM = R * (th + H * x / 2)
                 self.b = value(pb, x); self.th = th + H * x; self.z = to; piece += to == roof ? 1 : -1; self.h = next; fresh = true
-                low = min(low, to); height = to; angle = self.b; distanceM = R * self.th
+                low = min(low, to); height = to; angle = self.b; distanceM = R * self.th; atBorder = true
                 return true
             }
         }
@@ -397,6 +497,8 @@ public final class PathMedium: Medium {
     private let warmWater: Bool
     private let dLast: Double
     private let rays: RayTracer
+    /// the air past the last column alone: made when a ray first needs it
+    private lazy var sky = RayTracer([tabs[tabs.count - 1].pieces], [0], marks: [])
     private var climbSafeFrom: [Double: Double] = [:]
     private var grids: [Double: (z: [Double], m: [[Double]])] = [:]
     private let lock = NSRecursiveLock()
@@ -477,33 +579,83 @@ public final class PathMedium: Medium {
         return fl < 0 ? fl : fl + (anyWater ? clearance(d) : 0)
     }
 
+    /// How much (rad) the direction of a ray still turns, against the ground's own turning, from height z up out of the air, where it
+    /// climbs at elevation b (rad). Past the last column and above its levels the air changes only with height, so this depends on z and b
+    /// alone, and smoothly on b: rays are traced at a few elevations, and the others lie between them. NaN: too near level or straight up
+    /// for that (trace it).
+    private func skyBend(_ z: Double, _ b: Double, _ R: Double) -> Double {
+        let x = b / DEG / SKY_STEP_DEG, first = Int(floor(x)) - SKY_POINTS / 2 + 1
+        if first < 1 || Double(first + SKY_POINTS - 1) * SKY_STEP_DEG >= 90 { return .nan }
+        let key = tabs[tabs.count - 1].pieces.aboveKey + [R.bitPattern, z.bitPattern]
+        let known = SkyRays.shared.known(key)
+        var made: [Int: Double] = [:], sum = 0.0
+        for i in first..<(first + SKY_POINTS) {
+            var v: Double
+            if let old = known[i] { v = old } else {
+                let from = Double(i) * SKY_STEP_DEG
+                sky.aim(z, from, R, .infinity, nil)
+                while sky.step() && sky.height < PATH_TOP_M {}
+                v = sky.height >= PATH_TOP_M ? sky.angle - sky.distanceM / R - from * DEG : .nan
+                made[i] = v
+            }
+            // Lagrange's polynomial
+            for j in first..<(first + SKY_POINTS) where j != i { v *= (x - Double(j)) / Double(i - j) }
+            sum += v
+        }
+        // (nothing is kept of rays that ran out of steps)
+        if !made.isEmpty && RayWork.current?.ranOut != true { SkyRays.shared.add(key, made) }
+        return sum
+    }
+
     /// With `clear`, a probe that measures as well: it returns the ray's least clearance above the surface (m), as far as the
     /// probe would trace it, negative for a ray that comes down to it (traced on past it until it turns up again or is
     /// CLEAR_DEPTH_M below it). Negative exactly where the probe gives NaN, and it changes smoothly with aDeg, so the sea horizon
     /// is found in a few rays (seaHorizon). `near`: the surface near the eye, where it differs (see NearFloor).
-    private func run(_ ho: Double, _ aDeg: Double, _ R: Double, _ floorM: Double, _ probe: Bool, _ near: NearFloor? = nil, _ clear: Bool = false) -> Double {
+    /// A ray that turns down where the air no longer changes along the way never leaves it (it is symmetric about its highest point), so
+    /// it is not followed further; with `clear`, until it has passed its lowest point after that.
+    private func run(_ ho: Double, _ aDeg: Double, _ R: Double, _ floorM: Double, _ probe: Bool, _ near: NearFloor? = nil, _ clear: Bool = false,
+                     _ tolerance: Double = RAY_TOLERANCE) -> Double {
         // straight up: across every layer squarely, so not bent (and tan b has no value there)
         if aDeg >= 90 { return clear ? .infinity : 0 }
+        if RayWork.current?.ranOut == true { return .nan }
         let zSafe = probe || clear ? safeHeight(R) : .infinity
+        let last = tabs[tabs.count - 1].pieces, lastTop = last.z[last.z.count - 1]
+        /// from here on (m) the air and the surface stay the same
+        let evenFrom = max(dLast, near?.m ?? 0)
         var least = Double.infinity
-        rays.aim(ho, aDeg, R, .infinity, near)
+        /// the ray's last elevation that wasn't level, and where the last step ended (m)
+        var leaning = aDeg, from = 0.0, turnedDown = false
+        rays.aim(ho, aDeg, R, .infinity, near, tolerance)
         while true {
             let going = rays.step(), c = rays.low - surfaceAt(rays.lowM, floorM, near)
             let z = rays.height, b = rays.angle
+            if z.isNaN { return .nan }                               // lost, or out of steps
             if clear {
                 if c < least { least = c }
                 if least < 0 && (b > 0 || c < -CLEAR_DEPTH_M) { return least }
             } else if c < 0 { return .nan }
             if b > 0 && b < 1 && z >= zSafe && rays.distanceM >= dLast { return clear ? least : 0 }
             if z >= PATH_TOP_M { return clear ? least : aDeg - (b - rays.distanceM / R) / DEG }
-            // held by a duct all the way round (or lost): it never leaves the air
-            if !going { return clear && !z.isNaN ? least : .nan }
+            // at a border of the air above the forecast (its top, or a layer's of the standard atmosphere)
+            if !clear && b > 0 && z >= lastTop && rays.atBorder && rays.distanceM >= dLast {
+                let bend = skyBend(z, b, R)
+                if !bend.isNaN { return aDeg - (b + bend - rays.distanceM / R) / DEG }
+            }
+            if from >= evenFrom {
+                if leaning > 0 && b < 0 { turnedDown = true }
+                if turnedDown && (!clear || (leaning < 0 && b > 0)) { return clear ? least : .nan }
+            }
+            if b != 0 { leaning = b }
+            from = rays.distanceM
+            // held by a duct all the way round: it never leaves the air
+            if !going { return clear ? least : .nan }
         }
     }
 
     /// Height (m) at ground distance distM of the ray leaving ho at aDeg; -infinity if it comes down below the floor first.
     /// `near`: the surface near the eye, where it differs (see NearFloor).
     private func rayHeightAt(_ ho: Double, _ aDeg: Double, _ R: Double, _ distM: Double, _ floorM: Double, _ near: NearFloor?) -> Double {
+        if RayWork.current?.ranOut == true { return -.infinity }
         rays.aim(ho, aDeg, R, distM, near)
         while true {
             if !rays.step() { return distM <= RAY_REACH_M && !rays.height.isNaN ? rays.height : -.infinity }
@@ -533,6 +685,11 @@ public final class PathMedium: Medium {
     public func refraction(_ ho: Double, _ aDeg: Double, _ R: Double, _ floorM: Double, _ near: NearFloor?) -> Double {
         lock.lock(); defer { lock.unlock() }
         return run(ho, aDeg, R, floorM, false, near)
+    }
+
+    public func boundRefraction(_ ho: Double, _ aDeg: Double, _ R: Double, _ floorM: Double) -> Double {
+        lock.lock(); defer { lock.unlock() }
+        return run(ho, aDeg, R, floorM, false, nil, false, BOUND_RAY_TOLERANCE)
     }
 
     public var supportsHeightAt: Bool { true }
