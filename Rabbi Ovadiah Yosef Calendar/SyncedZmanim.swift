@@ -16,7 +16,9 @@ import ROYZmanimKit
 /// table of their own (`WidgetZmanimSync`).
 ///
 /// Format: JSON, a string under `defaultsKey` in the settings the phone sends:
-/// {"v": 2, "lat", "lon", "tz", "days": {"yyyy-MM-dd": ROYSyncedDay}}.
+/// {"v": 2, "lat", "lon", "tz", "days": {"yyyy-MM-dd": ROYSyncedDay}, "equinox": {"yyyy-MM-dd": ROYSyncedDay}}.
+/// equinox: the reference days of the degree-based times, in average air. A table from before it has none, and an app from before it
+/// takes those days from "days", so both are sent.
 struct SyncedZmanim: Codable {
     static let defaultsKey = "syncedZmanim"
     /// The widgets' table, in the settings they share with the app. Apart from the watch's: the app itself must not use it.
@@ -30,6 +32,7 @@ struct SyncedZmanim: Codable {
     var lon: Double
     var tz: String
     var days: [String: ROYSyncedDay]
+    var equinox: [String: ROYSyncedDay]?
 
     /// Whether the table was computed for this place: the same time zone, within `maxDistanceMeters`.
     func matches(_ geoLocation: GeoLocation) -> Bool {
@@ -60,12 +63,24 @@ struct SyncedZmanim: Codable {
         return days
     }
 
-    init(geoLocation: GeoLocation, days: [String: ROYSyncedDay]) {
+    /// The reference days (17 March) of the prepared days' degree-based times, from the data in memory or stored.
+    static func equinoxes(of days: [String: ROYSyncedDay], geoLocation: GeoLocation, defaults: UserDefaults) -> [String: ROYSyncedDay] {
+        let calendar = ROYZmanim.calendar(geoLocation: geoLocation, defaults: defaults)
+        var equinoxes: [String: ROYSyncedDay] = [:]
+        for year in Set(days.keys.compactMap { Int($0.prefix(4)) }) {
+            calendar.localDate = LocalDate(year: year, month: 3, day: 17)
+            equinoxes[calendar.localDate.description] = calendar.syncedEquinox()
+        }
+        return equinoxes
+    }
+
+    init(geoLocation: GeoLocation, days: [String: ROYSyncedDay], equinox: [String: ROYSyncedDay]) {
         v = Self.version
         lat = geoLocation.getLatitude()
         lon = geoLocation.getLongitude()
         tz = geoLocation.getTimeZone().identifier
         self.days = days
+        self.equinox = equinox
     }
 
     func json() -> String? {
@@ -133,11 +148,13 @@ enum WidgetZmanimSync {
         }
         queue.async {
             for days in [-1...1, -1...daysAfter] {
-                var table = SyncedZmanim(geoLocation: geoLocation, days: SyncedZmanim.days(days, geoLocation: geoLocation, defaults: defaults, isCancelled: isCancelled))
+                let times = SyncedZmanim.days(days, geoLocation: geoLocation, defaults: defaults, isCancelled: isCancelled)
+                var table = SyncedZmanim(geoLocation: geoLocation, days: times, equinox: SyncedZmanim.equinoxes(of: times, geoLocation: geoLocation, defaults: defaults))
                 guard !isCancelled() else { return } // a newer request does it
                 let stored = defaults.string(forKey: SyncedZmanim.widgetDefaultsKey)
                 if days.upperBound < daysAfter, let old = stored.flatMap({ SyncedZmanim(json: $0) }), old.lat == table.lat, old.lon == table.lon, old.tz == table.tz {
                     table.days.merge(old.days) { new, _ in new } // the later days until theirs are ready
+                    table.equinox?.merge(old.equinox ?? [:]) { new, _ in new }
                 }
                 guard let json = table.json(), json != stored else { continue }
                 defaults.set(json, forKey: SyncedZmanim.widgetDefaultsKey)

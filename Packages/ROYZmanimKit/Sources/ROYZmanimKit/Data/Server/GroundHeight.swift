@@ -3,11 +3,13 @@ import Foundation
 /// The ground height at a point, from the refraction server's terrain tiles (/v1/terrain-tiles: the heights its
 /// horizons are computed from), else the AWS Terrain Tiles (the same Terrarium format, worldwide) (ground-height.js).
 /// One 256 x 256 PNG at zoom 14. The server makes a tile the first time it is asked for; after 2.5 s the AWS tile is
-/// used instead.
+/// used instead, and so it is where the server's is damaged or holds no height there.
 public enum GroundHeight {
     static let awsTerrarium = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium"
     static let zoom = 14
     static let serverWaitS = 2.5
+    /// Time for a large tile (107 KiB) on slow 3G with a new connection (the website's load-invariants.md).
+    static let awsWaitS = 4.0
 
     /// Metres above sea level (the sea, and AWS's sea bed, at 0).
     public static func fetch(_ env: DataEnvironment, lat: Double, lon: Double) async throws -> Double {
@@ -16,20 +18,17 @@ public enum GroundHeight {
         let px = (lon + 180) / 360 * n * 256, py = (1 - asinh(tan(l)) / .pi) / 2 * n * 256
         let x = Int(((px / 256).rounded(.down)).truncatingRemainder(dividingBy: n)), y = Int((py / 256).rounded(.down))
         let i = min(255, Int((py - Double(y) * 256).rounded(.down))) * 256 + min(255, Int((px - (px / 256).rounded(.down) * 256).rounded(.down)))
-        var png: Data? = nil
-        var fromAws = false
-        if let r = try? await env.get("\(env.serverURL)/v1/terrain-tiles/\(zoom)/\(x)/\(y).png", timeout: serverWaitS), r.ok { png = r.body }
-        if png == nil {
-            let r = try await env.get("\(awsTerrarium)/\(zoom)/\(x)/\(y).png", timeout: 60)
+        func sample(_ url: String, _ timeout: TimeInterval, aws: Bool) async throws -> Double {
+            let r = try await env.get(url, timeout: timeout)
             if !r.ok { throw DataError.message("terrain tile: HTTP \(r.status)") }
-            png = r.body
-            fromAws = true
+            let img = try PNG.decode(r.body)
+            guard img.width == 256, img.height == 256 else { throw DataError.message("terrain tile: \(img.width) x \(img.height)") }
+            guard let h = TileMath.terrariumHeight(img, i, aws: aws) else { throw DataError.message("terrain tile: invalid ground pixel") }
+            return h
         }
-        let img = try PNG.decode(png!)
-        guard img.width == 256, img.height == 256 else { throw DataError.message("terrain tile: \(img.width) x \(img.height)") }
-        let p = img.rgb(i)
-        let h = Double(p.0) * 256 + Double(p.1) + Double(p.2) / 256 - 32768
-        return fromAws && h < 0 ? 0 : h
+        let tile = "\(zoom)/\(x)/\(y).png"
+        do { return try await sample("\(env.serverURL)/v1/terrain-tiles/\(tile)", serverWaitS, aws: false) }
+        catch { return try await sample("\(awsTerrarium)/\(tile)", awsWaitS, aws: true) }
     }
 }
 
@@ -48,6 +47,8 @@ enum PNG {
             default: return (pixels[o], pixels[o + 1], pixels[o + 2])
             }
         }
+        /// Whether the i-th pixel is fully opaque (always, without an alpha channel).
+        func isOpaque(_ i: Int) -> Bool { channels % 2 == 1 || pixels[i * channels + channels - 1] == 255 }
     }
 
     static func decode(_ data: Data) throws -> Image {

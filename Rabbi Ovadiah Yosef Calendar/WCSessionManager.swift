@@ -153,6 +153,7 @@ enum WatchZmanimSync {
 
     /// The table for a place from the data in memory or stored (SyncedZmanim's format).
     static func buildTable(geoLocation: GeoLocation, defaults: UserDefaults) -> String? {
-        SyncedZmanim(geoLocation: geoLocation, days: SyncedZmanim.days(-daysBefore...daysAfter, geoLocation: geoLocation, defaults: defaults)).json()
+        let days = SyncedZmanim.days(-daysBefore...daysAfter, geoLocation: geoLocation, defaults: defaults)
+        return SyncedZmanim(geoLocation: geoLocation, days: days, equinox: SyncedZmanim.equinoxes(of: days, geoLocation: geoLocation, defaults: defaults)).json()
     }
 }

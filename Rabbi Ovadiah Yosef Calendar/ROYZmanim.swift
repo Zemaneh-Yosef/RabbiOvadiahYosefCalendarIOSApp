@@ -98,6 +98,7 @@ enum ROYZmanim {
         }
         if let table = SyncedZmanim.stored(in: defaults), table.matches(geoLocation) {
             calendar.syncedDays = { table.days[$0.description] }
+            calendar.syncedEquinoxes = { table.equinox?[$0.description] }
         }
         return calendar
     }

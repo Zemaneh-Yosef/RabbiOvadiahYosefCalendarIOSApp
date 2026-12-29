@@ -11,6 +11,9 @@ import KosherSwift
 public final class ROYZmanimContext: @unchecked Sendable {
     /// Actual air at sunrise / sunset; nil = the calculator's standard 34.48' refraction.
     public let atmosphereProvider: AtmosphereProvider?
+    /// The place's monthly average air alone (nil = none: standard air), which the reference day of the degree-based times is worked
+    /// out in, so that one day's weather doesn't move a year.
+    public let monthlyProvider: AtmosphereProvider?
     /// The terrain horizon set (visible sunrise, base level); nil = none.
     public let horizon: HorizonSet?
     /// Evening haze and light pollution (haze delay of Tzet Melakha); nil = none.
@@ -27,6 +30,7 @@ public final class ROYZmanimContext: @unchecked Sendable {
         let lock = NSCondition()
         var calculators: [String: ROYSPACalculator] = [:]
         var tracers: [String: ROYSPACalculator] = [:]
+        var equinoxCalculators: [String: ROYSPACalculator] = [:]
         var visible: [String: Double] = [:]
         var baseLevels: [String: SetBaseLevel?] = [:]
         var deferred: Set<String> = []
@@ -40,11 +44,12 @@ public final class ROYZmanimContext: @unchecked Sendable {
     /// The data as loaded; a data switch that is off in `settings` drops that data. `weatherStamp`: what identifies the
     /// weather data across launches (the forecast's download time, the normals), so the visible sunrises computed from
     /// them can be stored; nil = they are not stored (unless there is no weather: standard air is always the same).
-    public init(settings: ROYZmanimSettings, atmosphereProvider: AtmosphereProvider? = nil, horizon: HorizonSet? = nil, haze: HazeData? = nil,
-                weatherStamp: String? = nil, ownBases: OwnBases? = nil) {
+    public init(settings: ROYZmanimSettings, atmosphereProvider: AtmosphereProvider? = nil, monthlyProvider: AtmosphereProvider? = nil,
+                horizon: HorizonSet? = nil, haze: HazeData? = nil, weatherStamp: String? = nil, ownBases: OwnBases? = nil) {
         self.settings = settings
         self.ownBases = ownBases
         self.atmosphereProvider = settings.weather ? atmosphereProvider : nil
+        self.monthlyProvider = settings.weather ? monthlyProvider : nil
         self.horizon = settings.terrain ? horizon : nil
         self.haze = settings.haze ? haze : nil
         fingerprint = Self.fingerprint(settings, provider: self.atmosphereProvider, weatherStamp: weatherStamp, horizon: self.horizon)
@@ -55,6 +60,7 @@ public final class ROYZmanimContext: @unchecked Sendable {
         self.settings = settings
         ownBases = other.ownBases
         atmosphereProvider = settings.weather ? other.atmosphereProvider : nil
+        monthlyProvider = settings.weather ? other.monthlyProvider : nil
         horizon = settings.terrain ? other.horizon : nil
         haze = settings.haze ? other.haze : nil
         fingerprint = Self.fingerprint(settings, provider: atmosphereProvider,
@@ -65,13 +71,15 @@ public final class ROYZmanimContext: @unchecked Sendable {
 
     /// From a load (RefractionLoader.load).
     public convenience init(settings: ROYZmanimSettings, data: RefractionData, ownBases: OwnBases? = nil) {
-        self.init(settings: settings, atmosphereProvider: data.provider, horizon: data.horizon, haze: data.haze,
+        self.init(settings: settings, atmosphereProvider: data.provider,
+                  monthlyProvider: data.normals.flatMap { DataProviders.monthlyClimate($0.climate) }, horizon: data.horizon, haze: data.haze,
                   weatherStamp: Self.weatherStamp(forecastFetchedAt: data.forecastFetchedAt, normals: data.normals != nil), ownBases: ownBases)
     }
 
     /// From what is stored (RefractionLoader.readCached), without network.
     public convenience init(settings: ROYZmanimSettings, cached: CachedRefraction?, ownBases: OwnBases? = nil) {
-        self.init(settings: settings, atmosphereProvider: cached?.provider, horizon: cached?.horizon, haze: cached?.haze,
+        self.init(settings: settings, atmosphereProvider: cached?.provider,
+                  monthlyProvider: cached?.normals.flatMap { DataProviders.monthlyClimate($0.climate) }, horizon: cached?.horizon, haze: cached?.haze,
                   weatherStamp: Self.weatherStamp(forecastFetchedAt: cached?.forecast?.fetchedAt, normals: cached?.normals != nil), ownBases: ownBases)
     }
 
@@ -150,6 +158,17 @@ public final class ROYZmanimContext: @unchecked Sendable {
         let c = ROYSPACalculator.forZemanim(geoLocation: geo, atmosphereProvider: atmosphereProvider,
                                             humidity: settings.humidity, seaSurfaceLayer: settings.seaSurfaceLayer)
         traces.tracers[key] = c
+        return c
+    }
+
+    /// The calculator of the degree-based times' reference day, per latitude: in the place's monthly average air (`monthlyProvider`).
+    func equinoxCalculator(for geo: GeoLocation) -> ROYSPACalculator {
+        let key = String(format: "%.6f", geo.getLatitude())
+        traces.lock.lock(); defer { traces.lock.unlock() }
+        if let c = traces.equinoxCalculators[key] { return c }
+        let c = ROYSPACalculator.forZemanim(geoLocation: geo, atmosphereProvider: monthlyProvider,
+                                            humidity: settings.humidity, seaSurfaceLayer: settings.seaSurfaceLayer)
+        traces.equinoxCalculators[key] = c
         return c
     }
 
