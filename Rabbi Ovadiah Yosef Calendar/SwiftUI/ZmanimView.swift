@@ -676,6 +676,11 @@ struct ZmanimView: View {
                 return // the place or the settings changed meanwhile: that load shows its own
             }
             zmanimDataDidLoad(computedVisibleSunrise: computedVisibleSunrise)
+            if zmanimCalendar.geoLocation.getElevation() != geoLocation.getElevation() {
+                // a new place's elevation was found meanwhile: its own base level is loaded too (the rest is in memory)
+                loadZmanimData()
+                return
+            }
             await ROYZmanim.prefetch(geoLocation: geoLocation, days: 7, defaults: defaults) // the week ahead (widgets, notifications)
         }
     }
