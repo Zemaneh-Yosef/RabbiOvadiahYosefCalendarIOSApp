@@ -50,6 +50,25 @@ final class HorizonReaderTests: XCTestCase {
         Data(#"{"mode":"point","note":"a \"]}, b","points":[{"lat":1,"lon":2,"ground":0,"height":2,"sunrise":\#(profile)}]\#(more)}"#.utf8)
     }
 
+    /// The server's packed form, as the website's own test has it (horizon-pack.test.mjs).
+    func testPackedForm() throws {
+        let columns = #""count":[2,1],"sunrise.azimuth":[6010,10],"sunrise.distance":[12345,-345],"sunrise.height":[152,-3],"sunrise.hasFloor":[1,0],"sunrise.floor":[-4],"sunrise.alternates.count":[3,0],"sunrise.alternates.distance":[1001,1],"sunrise.alternates.height":[55,-60],"sunset.azimuth":[24000],"sunset.distance":[2000],"sunset.height":[0],"sunset.hasFloor":[1],"sunset.floor":[0],"sunset.alternates.count":[0],"sunset.alternates.distance":[],"sunset.alternates.height":[]"#
+        let bases = #","sunrise.baseCandidates.count":[0,1],"sunrise.baseCandidates.distance":[],"sunrise.baseCandidates.height":[],"sunset.baseCandidates.count":[2],"sunset.baseCandidates.distance":[30500],"sunset.baseCandidates.height":[12]"#
+        func answer(_ columns: String, packed: Int = 1) -> Data {
+            Data(#"{"mode":"vantage","fullHorizons":true,"packed":\#(packed),"id":"abc","hasBase":true,"area":null,"points":[{"lat":40,"lon":-74,"ground":5,"height":6.8,"wins":{}}],"columns":{\#(columns)}}"#.utf8)
+        }
+        let set = try XCTUnwrap(HorizonReader.read(answer(columns + bases))).set, p = set.points[0]
+        XCTAssertEqual(p.sunrise, [HorizonPoint(azimuthDeg: 60.1, distanceKm: 12.345, heightM: 15.2, alternates: [[1.001, 5.5], [1.002, -0.5]], floorM: -0.4),
+                                   HorizonPoint(azimuthDeg: 60.2, distanceKm: 12, heightM: 14.9, baseCandidates: [])])
+        XCTAssertEqual(p.sunset, [HorizonPoint(azimuthDeg: 240, distanceKm: 2, heightM: 0, floorM: 0, baseCandidates: [[30.5, 1.2]])])
+        XCTAssertEqual(set.id, "abc"); XCTAssertEqual(p.height, 6.8); XCTAssertTrue(set.carriesBase); XCTAssertNotEqual(set.baseLeftOut, true)
+        let bare = try XCTUnwrap(HorizonReader.read(answer(columns))).set
+        XCTAssertEqual(bare.baseLeftOut, true, "without base candidates: known to have been left out")
+        XCTAssertTrue(bare.carriesBase)
+        XCTAssertNil(bare.points[0].sunset?[0].baseCandidates)
+        XCTAssertNil(HorizonReader.read(answer(columns, packed: 2)), "a later form: refused")
+    }
+
     func testUnusualProfiles() {
         for p in ["null", "[]", #"[{"azimuthDeg":90,"elevationDeg":1.5}]"#, #"[{"azimuthDeg":9e1,"heightM":-0.0,"distanceKm":1.25E-2}]"#,
                   #"[{"azimuthDeg":90.12345678901234567,"heightM":null,"other":{"a":[1,"]"]}}]"#, #"[{"azimuthDeg":90,"alternates":[[0.0,1],[-0.0,1]],"baseCandidates":[[-0.0,1],[0.0,1]]}]"#,

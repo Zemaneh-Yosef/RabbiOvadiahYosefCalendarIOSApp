@@ -12,7 +12,16 @@ public final class ROYZmanimProvider: @unchecked Sendable {
     public let status: RefractionStatus
     private let env: DataEnvironment
 
-    private struct Entry { var context: ROYZmanimContext; var loadedAt: Double?; var recheckMs: Double? }
+    private struct Entry {
+        var context: ROYZmanimContext; var loadedAt: Double?; var recheckMs: Double?
+        /// The height its load asked the base level for; nil: elevation was off.
+        var heightM: Double? = nil
+        /// The whole of a horizon only partly here, being downloaded.
+        var rest: Task<Void, Never>? = nil
+    }
+    /// Posted on the main thread when the rest of a place's horizon arrived after its first days' (`context(for:settings:force:quick:)`):
+    /// days past the forecast have a visible sunrise now.
+    public static let horizonDidComplete = Notification.Name("ROYZmanimHorizonDidComplete")
     private let lock = NSLock()
     private var entries: [String: Entry] = [:]
 
@@ -56,15 +65,30 @@ public final class ROYZmanimProvider: @unchecked Sendable {
 
     /// The data for a place: what is in memory while it is current (until the loader's next model run / retry time),
     /// else loaded (from storage when current, else the network). Never throws: missing data means standard air.
-    public func context(for geo: GeoLocation, settings: ROYZmanimSettings, force: Bool = false) async -> ROYZmanimContext {
+    /// `quick`: on a place's first visit, as soon as the horizon has the forecast's days; the rest is downloaded after it
+    /// (`horizonDidComplete`).
+    public func context(for geo: GeoLocation, settings: ROYZmanimSettings, force: Bool = false, quick: Bool = false) async -> ROYZmanimContext {
+        let c = await load(geo, settings, force: force, quick: quick)
+        guard !quick, c.horizon?.window != nil, let rest = entry(Self.key(geo, settings))?.rest else { return c }
+        await rest.value
+        let key = Self.key(geo, settings)
+        return entry(key).map { adapt($0, settings, key) } ?? c
+    }
+
+    private func load(_ geo: GeoLocation, _ settings: ROYZmanimSettings, force: Bool, quick: Bool) async -> ROYZmanimContext {
         let key = Self.key(geo, settings)
         let now = env.now()
         if !force, let e = entry(key), let at = e.loadedAt, let wait = e.recheckMs, now < at + wait {
+            var lacksBase = false
             // the data don't depend on the elevation; the place's own base level does (nothing is asked while it is kept)
             if let h = Self.heightM(geo, settings), let set = e.context.horizon {
                 _ = await loader.ownBases.load(geo.getLatitude(), geo.getLongitude(), heightM: h, set: set, announce: true)
+                // elevation switched on, and its base level can't be had: the horizon has none in its place, so the loader gets one that does
+                lacksBase = set.baseLeftOut == true && set.carriesBase && e.heightM != h
+                    && loader.ownBases.find(geo.getLatitude(), geo.getLongitude(), heightM: h, set: set) == nil
+                    && loader.ownBases.standIn(geo.getLatitude(), geo.getLongitude(), set: set) == nil
             }
-            return adapt(entry(key) ?? e, settings, key)
+            if !lacksBase { return adapt(entry(key) ?? e, settings, key) }
         }
         if !settings.weather && !settings.terrain && !settings.haze {
             let c = ROYZmanimContext.standard(settings)
@@ -74,10 +98,37 @@ public final class ROYZmanimProvider: @unchecked Sendable {
         var options = settings.loaderOptions
         options.force = force
         options.heightM = Self.heightM(geo, settings)
+        options.quick = quick
         let data = await loader.load(geo.getLatitude(), geo.getLongitude(), options: options)
         let c = ROYZmanimContext(settings: settings, data: data, ownBases: loader.ownBases)
-        store(key, Entry(context: c, loadedAt: env.now(), recheckMs: data.recheckMs(now: env.now())))
+        let rest = data.loadRest.map { load in
+            Task { [weak self] in
+                let whole = await load()
+                guard let self = self else { return }
+                guard let whole = whole else { return self.askAgainSoon(key) }
+                guard self.complete(key, with: whole) else { return }
+                DispatchQueue.main.async { NotificationCenter.default.post(name: Self.horizonDidComplete, object: nil) }
+            }
+        }
+        store(key, Entry(context: c, loadedAt: env.now(), recheckMs: data.recheckMs(now: env.now()), heightM: options.heightM, rest: rest))
         return c
+    }
+
+    /// The rest of a horizon didn't come: the place is asked for again as one still being computed is.
+    private func askAgainSoon(_ key: String) {
+        lock.lock(); defer { lock.unlock() }
+        guard var e = entries[key], e.context.horizon?.window != nil, let at = e.loadedAt else { return }
+        e.recheckMs = min(e.recheckMs ?? .infinity, env.now() - at + RefractionLoader.minRecheckMs)
+        entries[key] = e
+    }
+
+    /// Puts the whole horizon in place of the part an entry has; false when it has another by now.
+    private func complete(_ key: String, with whole: HorizonSet) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard var e = entries[key], e.context.horizon?.window != nil else { return false }
+        e.context = e.context.with(whole: whole)
+        entries[key] = e
+        return true
     }
 
     /// A calendar for a place and date, its data loaded as ``context(for:settings:force:)`` does.

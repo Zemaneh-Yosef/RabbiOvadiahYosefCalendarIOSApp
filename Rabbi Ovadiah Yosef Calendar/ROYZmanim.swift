@@ -123,9 +123,10 @@ enum ROYZmanim {
     }
 
     /// Loads the place's data (the stored data while current, else the network). Never throws: missing data is standard air.
+    /// `quick`: a new place's as soon as its next days can be shown; `ROYZmanimProvider.horizonDidComplete` tells when the rest is in.
     @discardableResult
-    static func load(geoLocation: GeoLocation, defaults: UserDefaults = UserDefaults.getMyUserDefaults(), force: Bool = false) async -> ROYZmanimContext {
-        await provider.context(for: geoLocation, settings: settings(defaults: defaults), force: force)
+    static func load(geoLocation: GeoLocation, defaults: UserDefaults = UserDefaults.getMyUserDefaults(), force: Bool = false, quick: Bool = false) async -> ROYZmanimContext {
+        await provider.context(for: geoLocation, settings: settings(defaults: defaults), force: force, quick: quick)
     }
 
     /// Computes the expensive parts (visible sunrise, haze) of `days` days from `date`, so later calendars are instant.

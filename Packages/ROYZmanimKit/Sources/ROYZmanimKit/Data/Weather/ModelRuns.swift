@@ -19,11 +19,9 @@ public enum ModelRuns {
         lat >= s && lat <= n && lon >= w && lon <= e
     }
 
-    /// The model domains a place's path forecast comes from: the chosen model's, and GFS's where that model ends.
-    public static func forecastDomains(_ lat: Double, _ lon: Double) -> [Domain] {
-        let model = OpenMeteoModels.choose(lat, lon)
+    /// What a combined ("seamless") model is made of at a place, by the names of Open-Meteo's records and of our own copy's.
+    static func modelDomains(_ model: String, _ lat: Double, _ lon: Double) -> [String] {
         var names: [String] = []
-        if model == "gfs_seamless" && inBox(lat, lon, 21, 53, -135, -60) { names.append("ncep_hrrr_conus") }
         if model == "icon_seamless" {
             names.append("dwd_icon")
             if inBox(lat, lon, 29.5, 70.5, -23.5, 62.5) { names.append("dwd_icon_eu") }
@@ -31,8 +29,19 @@ public enum ModelRuns {
         } else if model == "gem_seamless" {
             names += ["cmc_gem_gdps", "cmc_gem_rdps"]
             if inBox(lat, lon, 39.6, 75, -152, -40.7) { names.append("cmc_gem_hrdps") }
+        } else {
+            if inBox(lat, lon, 21, 53, -135, -60) { names.append("ncep_hrrr_conus") }
+            names += ["ncep_gfs013", "ncep_gfs025"]
         }
-        names += ["ncep_gfs013", "ncep_gfs025"]
+        return names
+    }
+
+    /// The model domains a place's path forecast comes from: the chosen model's, and GFS's where that model ends (only days past
+    /// HRRR's hours then).
+    public static func forecastDomains(_ lat: Double, _ lon: Double) -> [Domain] {
+        let model = OpenMeteoModels.choose(lat, lon)
+        var names = modelDomains(model, lat, lon)
+        if model != "gfs_seamless" { names += modelDomains("gfs_seamless", lat, lon).filter { $0 != "ncep_hrrr_conus" } }
         var seen = Set<String>()
         return names.filter { seen.insert($0).inserted }.map { Domain(host: forecastData, domain: $0) }
     }
@@ -57,6 +66,11 @@ actor ModelRunRecords {
         let now = env.now()
         if let hit = records[url], now - hit.at < ModelRuns.recordReuseMs { return await hit.task.value }
         let task = Task<Run?, Never> {
+            // our own copy answers this model's forecasts: its run is out when it has reached that copy (one it has fallen behind
+            // with is asked of Open-Meteo: that service's runs count then)
+            if d.host == ModelRuns.forecastData, let s = await env.openMeteoServerStatus(), let run = s.runs[d.domain], s.isCurrent([d.domain], now: env.now()) {
+                return Run(availableAt: run.availableAt, intervalMs: run.intervalMs)
+            }
             do {
                 let r = try await env.get(url, timeout: 5)
                 guard r.ok else { return nil }

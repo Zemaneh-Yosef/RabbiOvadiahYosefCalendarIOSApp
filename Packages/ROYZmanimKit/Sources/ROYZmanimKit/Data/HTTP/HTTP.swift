@@ -88,7 +88,10 @@ public final class DataEnvironment: @unchecked Sendable {
     public let sleep: @Sendable (Double) async throws -> Void
     /// The refraction server's root; its API lives under `\(serverURL)/v1/...`.
     public let serverURL: String
-    /// Sent to the National Weather Service, which asks every client to identify itself. Generic, like the site's tools.
+    /// Our own copy of Open-Meteo ("": the hosted service only). See OpenMeteoServer.
+    public let openMeteoServerURL: String
+    /// Sent to the National Weather Service, which asks every client to identify itself, and to our own servers, which answer the
+    /// website and the apps only. Generic, like the site's tools.
     public let userAgent: String
     /// Whether the device has a connection (`navigator.onLine`): false fails Open-Meteo retries at once.
     public let isOnline: @Sendable () -> Bool
@@ -96,12 +99,19 @@ public final class DataEnvironment: @unchecked Sendable {
     let quota = OpenMeteoQuota()
     let modelRuns = ModelRunRecords()
     let memo = RequestMemo()
+    let openMeteoServer = OpenMeteoServerState()
+    let groundHeights = GroundHeights()
+
+    /// The host of our own servers: requests to it carry the app's name.
+    static let ownHost = "https://hanetz.royzmanim.com/"
+    public static let defaultOpenMeteoServer = "https://hanetz.royzmanim.com/open-meteo"
 
     /// The device clock in epoch ms: the one place the kit reads it (CI checks that nothing else does).
     public static let systemClock: @Sendable () -> Double = { Date().timeIntervalSince1970 * 1000 } // clock-read-ok
 
     public init(transport: HTTPTransport = URLSessionTransport(),
                 serverURL: String = DataEnvironment.defaultServer,
+                openMeteoServerURL: String = DataEnvironment.defaultOpenMeteoServer,
                 userAgent: String = "ROYZmanimKit (Zemaneh Yosef iOS)",
                 now: @escaping @Sendable () -> Double = DataEnvironment.systemClock,
                 sleep: @escaping @Sendable (Double) async throws -> Void = { s in
@@ -109,6 +119,7 @@ public final class DataEnvironment: @unchecked Sendable {
                 isOnline: @escaping @Sendable () -> Bool = { true }) {
         self.transport = transport
         self.serverURL = serverURL.replacingOccurrences(of: "/+$", with: "", options: .regularExpression)
+        self.openMeteoServerURL = openMeteoServerURL.replacingOccurrences(of: "/+$", with: "", options: .regularExpression)
         self.userAgent = userAgent
         self.now = now
         self.sleep = sleep
@@ -117,7 +128,9 @@ public final class DataEnvironment: @unchecked Sendable {
 
     /// GET with a timeout in seconds (the site's `AbortSignal.timeout`).
     func get(_ url: String, headers: [String: String] = [:], timeout: TimeInterval = 60) async throws -> HTTPResponse {
-        try await transport.get(url, headers: headers, timeout: timeout)
+        var headers = headers
+        if url.hasPrefix(Self.ownHost) || url.hasPrefix(serverURL) { headers["User-Agent"] = userAgent }
+        return try await transport.get(url, headers: headers, timeout: timeout)
     }
 }
 

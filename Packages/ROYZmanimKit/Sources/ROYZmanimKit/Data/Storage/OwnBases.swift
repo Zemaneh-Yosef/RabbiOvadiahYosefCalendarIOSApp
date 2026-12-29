@@ -56,6 +56,22 @@ public final class OwnBases: @unchecked Sendable {
         return nil
     }
 
+    /// The nearest kept for another height or place of the same area, with the same base settings: it stands in while this one's own
+    /// isn't here.
+    func standIn(_ lat: Double, _ lon: Double, set: HorizonSet) -> OwnBase? {
+        guard let b = set.area?.bbox, b.count == 4 else { return nil }
+        lock.lock(); defer { lock.unlock() }
+        let base = set.terrain?["base"]?.string
+        if keys == nil { keys = listKeys() }
+        let here = (keys ?? []).filter { $0.lat >= b[0] && $0.lat <= b[2] && $0.lon >= b[1] && $0.lon <= b[3] }
+            .map { ($0, RefractionStore.metres($0.lat, $0.lon, lat, lon)) }.sorted { $0.1 < $1.1 }
+        for (k, _) in here {
+            if read[k.name] == nil { read[k.name] = .some(readStored(k)) }
+            if let own = read[k.name] ?? nil, own.base == base { return own }
+        }
+        return nil
+    }
+
     /// The stored ones for this height within GPS noise, the nearest first. The lock is held.
     private func near(_ lat: Double, _ lon: Double, _ heightM: Double) -> [Key] {
         if keys == nil { keys = listKeys() }
@@ -102,21 +118,25 @@ public final class OwnBases: @unchecked Sendable {
         if let data = PackedHorizon.pack(StoredHorizonSet(header: header, set: set)) { try? cache.write(name, data) }
     }
 
-    /// Whether the terrain has a base level at all (bare-earth terrain, a server that sends it): only then is a place's own asked for.
-    private static func carriesBase(_ set: HorizonSet) -> Bool {
-        set.points.contains { p in [p.sunrise, p.sunset].contains { ($0 ?? []).contains { !($0.baseCandidates ?? []).isEmpty } } }
+    /// What a first visit asks for beside the horizon, not after it: the horizon says which base settings it must be of, and it is used
+    /// only where its own are the same.
+    func early(_ lat: Double, _ lon: Double, heightM: Double) -> Task<HorizonSet?, Never> {
+        Task { try? await ask(lat, lon, heightM, nil) }
     }
 
     /// Downloads the place's base for this height unless it is kept already. Never throws: the nearest vantage point's candidates
     /// stand in while it can't be had; while the server is still building it, it is asked for again in the background.
-    /// `announce`: post `didArrive` when one is added (a load of the whole place tells the screens itself).
-    func load(_ lat: Double, _ lon: Double, heightM: Double, set: HorizonSet, announce: Bool, attempt: Int = 0) async -> String? {
-        guard heightM.isFinite, find(lat, lon, heightM: heightM, set: set) == nil, Self.carriesBase(set) else { return nil }
+    /// `announce`: post `didArrive` when one is added (a load of the whole place tells the screens itself). `early`: see there.
+    /// Returns what went wrong.
+    func load(_ lat: Double, _ lon: Double, heightM: Double, set: HorizonSet, announce: Bool, early: Task<HorizonSet?, Never>? = nil,
+              attempt: Int = 0) async -> String? {
+        // only where the terrain has a base level at all (bare-earth terrain, a server that sends it)
+        guard heightM.isFinite, find(lat, lon, heightM: heightM, set: set) == nil, set.carriesBase else { return nil }
         let base = set.terrain?["base"]?.string
         let id = "\(RefractionStore.ownBaseKey(lat, lon, heightM))|\(base ?? "")"
         if env.now() < blockedUntil(id) { return nil }
         do {
-            keep(try await fetch(lat, lon, heightM, base))
+            keep(try await fetch(lat, lon, heightM, base, early: await early?.value))
             block(id, until: nil)
             if announce { DispatchQueue.main.async { NotificationCenter.default.post(name: Self.didArrive, object: nil) } }
             return nil
@@ -136,16 +156,18 @@ public final class OwnBases: @unchecked Sendable {
     private func blockedUntil(_ id: String) -> Double { lock.lock(); defer { lock.unlock() }; return notBefore[id] ?? 0 }
     private func block(_ id: String, until ms: Double?) { lock.lock(); notBefore[id] = ms; lock.unlock() }
 
-    private func fetch(_ lat: Double, _ lon: Double, _ heightM: Double, _ base: String?) async throws -> OwnBase {
-        func ask(_ h: Double) async throws -> HorizonSet {
-            let set = try await HorizonClient.fetchBase(env, lat: lat, lon: lon, heightM: h, version: base).decode(HorizonSet.self)
-            guard !set.points.isEmpty else { throw DataError.message("no point in the answer") }
-            return set
-        }
-        var got = try await ask(heightM)
+    private func ask(_ lat: Double, _ lon: Double, _ heightM: Double, _ base: String?) async throws -> HorizonSet {
+        let set = try await HorizonClient.fetchBase(env, lat: lat, lon: lon, heightM: heightM, version: base).decode(HorizonSet.self)
+        guard !set.points.isEmpty else { throw DataError.message("no point in the answer") }
+        return set
+    }
+
+    private func fetch(_ lat: Double, _ lon: Double, _ heightM: Double, _ base: String?, early: HorizonSet?) async throws -> OwnBase {
+        var got: HorizonSet
+        if let e = early, e.terrain?["base"]?.string == base { got = e } else { got = try await ask(lat, lon, heightM, base) }
         // land below sea level kept at 0 m (the app holds no negative heights, e.g. the Dead Sea's shore): the eye stands on that
         // land's ground, not hundreds of metres above it
-        if heightM <= 0 && got.points[0].ground < 0 { got = try await ask(got.points[0].ground) }
+        if heightM <= 0 && got.points[0].ground < 0 { got = try await ask(lat, lon, got.points[0].ground, base) }
         // the entries are directions with their candidates and no ridge
         func entries(_ list: [HorizonPoint]?) -> [HorizonPoint]? {
             list?.map { HorizonPoint(azimuthDeg: $0.azimuthDeg, distanceKm: 0, heightM: 0, baseCandidates: $0.baseCandidates) }

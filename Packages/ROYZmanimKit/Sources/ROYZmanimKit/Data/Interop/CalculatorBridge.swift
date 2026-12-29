@@ -18,7 +18,9 @@ enum DataGuard {
 }
 
 enum DataSunsetAir {
-    static func correctPath(_ path: [PathProfile], _ model: String) -> [PathProfile] { SunsetAir.correctPath(path, model: model) }
+    static func correctPath(_ path: [PathProfile], _ model: String, waterShares: [Double]? = nil) -> [PathProfile] {
+        SunsetAir.correctPath(path, model: model, waterShares: waterShares)
+    }
 }
 
 enum DataProviders {

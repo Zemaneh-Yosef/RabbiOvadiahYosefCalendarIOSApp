@@ -56,12 +56,12 @@ public final class ROYZmanimContext: @unchecked Sendable {
         traces = Traces()
     }
 
-    private init(settings: ROYZmanimSettings, from other: ROYZmanimContext, traces: Traces) {
+    private init(settings: ROYZmanimSettings, from other: ROYZmanimContext, traces: Traces, horizon whole: HorizonSet? = nil) {
         self.settings = settings
         ownBases = other.ownBases
         atmosphereProvider = settings.weather ? other.atmosphereProvider : nil
         monthlyProvider = settings.weather ? other.monthlyProvider : nil
-        horizon = settings.terrain ? other.horizon : nil
+        horizon = settings.terrain ? whole ?? other.horizon : nil
         haze = settings.haze ? other.haze : nil
         fingerprint = Self.fingerprint(settings, provider: atmosphereProvider,
                                        weatherStamp: other.fingerprint.flatMap { $0.split(separator: "#").first.map(String.init) },
@@ -73,18 +73,19 @@ public final class ROYZmanimContext: @unchecked Sendable {
     public convenience init(settings: ROYZmanimSettings, data: RefractionData, ownBases: OwnBases? = nil) {
         self.init(settings: settings, atmosphereProvider: data.provider,
                   monthlyProvider: data.normals.flatMap { DataProviders.monthlyClimate($0.climate) }, horizon: data.horizon, haze: data.haze,
-                  weatherStamp: Self.weatherStamp(forecastFetchedAt: data.forecastFetchedAt, normals: data.normals != nil), ownBases: ownBases)
+                  weatherStamp: Self.weatherStamp(forecastFetchedAt: data.forecastFetchedAt, normals: data.normals != nil, netzFetchedAt: data.netzFetchedAt), ownBases: ownBases)
     }
 
     /// From what is stored (RefractionLoader.readCached), without network.
     public convenience init(settings: ROYZmanimSettings, cached: CachedRefraction?, ownBases: OwnBases? = nil) {
         self.init(settings: settings, atmosphereProvider: cached?.provider,
                   monthlyProvider: cached?.normals.flatMap { DataProviders.monthlyClimate($0.climate) }, horizon: cached?.horizon, haze: cached?.haze,
-                  weatherStamp: Self.weatherStamp(forecastFetchedAt: cached?.forecast?.fetchedAt, normals: cached?.normals != nil), ownBases: ownBases)
+                  weatherStamp: Self.weatherStamp(forecastFetchedAt: cached?.forecast?.fetchedAt, normals: cached?.normals != nil, netzFetchedAt: cached?.netzFetchedAt), ownBases: ownBases)
     }
 
-    static func weatherStamp(forecastFetchedAt: Double?, normals: Bool) -> String {
-        "\(forecastFetchedAt.map { String(Int64($0)) } ?? "none")|\(normals)"
+    static func weatherStamp(forecastFetchedAt: Double?, normals: Bool, netzFetchedAt: Double? = nil) -> String {
+        func at(_ ms: Double?) -> String { ms.map { String(Int64($0)) } ?? "none" }
+        return "\(at(forecastFetchedAt))|\(normals)|\(at(netzFetchedAt))"
     }
 
     /// The weather stamp, "#", then the horizon's contents and the refraction settings (Android's RefractionSupport.fingerprint).
@@ -93,7 +94,9 @@ public final class ROYZmanimContext: @unchecked Sendable {
         if provider == nil { weather = "standard" } else if let w = weatherStamp { weather = w } else { return nil }
         var h: UInt64 = 17
         func mix(_ v: Double) { h = h &* 31 &+ v.bitPattern }
-        for p in horizon?.points ?? [] {
+        // the server's name for a horizon: the same for a part of it and the whole, whose times are the same
+        let id = horizon?.id
+        for p in id == nil ? horizon?.points ?? [] : [] {
             mix(p.lat); mix(p.lon); mix(p.height)
             for ev in [SolarEvent.sunrise, .sunset] {
                 guard let profile = p.horizon(ev) else { mix(-1); continue }
@@ -106,8 +109,9 @@ public final class ROYZmanimContext: @unchecked Sendable {
         // "edge1": the Sun's whole edge against the terrain, not 24 points of it; "hour1": the forecast read at the event's hour by
         // the true Sun, not the mean one (OpenMeteoModels.eventTime); "air1": the air's bends at the forecast's own heights exact,
         // not smeared over 2 m (ColumnTable); "ray1": rays traced with steps that end at every height the forecast gives (RayTracer);
-        // "held1": a sunrise whose horizon ray the forecast's air holds worked out in average air; "w3": the three-second rule (SunriseRule)
-        return "\(weather)#\(String(h, radix: 16))|\(settings.humidity)|\(settings.seaSurfaceLayer)|inv1|spots1|floor1|edge1|hour1|air1|ray1|held1|w3"
+        // "held1": a sunrise whose horizon ray the forecast's air holds worked out in average air; "w3": the three-second rule (SunriseRule);
+        // "event1": only the vantage spots kept for the event (HorizonSet.eventSpots)
+        return "\(weather)#\(id ?? String(h, radix: 16))|\(settings.humidity)|\(settings.seaSurfaceLayer)|inv1|spots1|floor1|edge1|hour1|air1|ray1|held1|w3|event1|v\(airVersion)"
     }
 
     /// No data at all: standard air.
@@ -122,11 +126,12 @@ public final class ROYZmanimContext: @unchecked Sendable {
         return ROYZmanimContext(settings: new, from: self, traces: samePhysics ? traces : Traces())
     }
 
-    /// The horizon set has base candidates somewhere: the place has a base level (per day it may still have none for the
-    /// Sun's direction, and that day counts as before).
-    public var baseLevelAvailable: Bool {
-        guard let h = horizon else { return false }
-        return h.points.contains { p in [SolarEvent.sunrise, .sunset].contains { ev in (p.horizon(ev) ?? []).contains { $0.baseCandidates != nil } } }
+    /// The place has a base level (per day it may still have none for the Sun's direction, and that day counts as before).
+    public var baseLevelAvailable: Bool { horizon?.carriesBase ?? false }
+
+    /// The same data with the whole of the horizon it had a part of; the times already worked out stay.
+    func with(whole: HorizonSet) -> ROYZmanimContext {
+        ROYZmanimContext(settings: settings, from: self, traces: whole.id != nil && whole.id == horizon?.id ? traces : Traces(), horizon: whole)
     }
 
     /// The base level is used: available, and elevation in effect. (The terrain itself is there either way, for the visible sunrise.)

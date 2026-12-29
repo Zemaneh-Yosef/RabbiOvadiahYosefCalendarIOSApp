@@ -194,11 +194,15 @@ public protocol AtmosphereProvider: Sendable {
     /// The place's average air (its monthly averages), which stands in for a forecast that gives no visible sunrise; nil: none, and
     /// standard air does.
     var monthly: AtmosphereProvider? { get }
+    /// The air a date's visible sunrise (sunset) over a horizon set is seen through, along the path from the vantage point it is seen
+    /// from that day, which can be kilometres from the person; nil: none of its own, and it has the place's (`atmosphere`).
+    func visibleAir(on date: PlainDate, event: SolarEvent) -> AtmosphereSpec?
 }
 
 public extension AtmosphereProvider {
     var isClimatology: Bool { false }
     var monthly: AtmosphereProvider? { nil }
+    func visibleAir(on date: PlainDate, event: SolarEvent) -> AtmosphereSpec? { nil }
 }
 
 /// A provider from a closure.
@@ -321,12 +325,15 @@ public struct HorizonSetPoint: Codable, Sendable, Hashable {
     public var sunset: [HorizonPoint]?
     public var wins: [String: [[Double]]]?
     public var base: JSONValue?
+    /// With a part of the horizon (`HorizonSet.window`): by event, the whole horizon's lowest floor (nil: none has one) and its lowest
+    /// terrain, m, so that a ray may go as low as with the whole.
+    public var lowest: [String: [Double?]]?
 
     public init(lat: Double, lon: Double, ground: Double, height: Double, groundM: Double? = nil,
                 sunrise: [HorizonPoint]? = nil, sunset: [HorizonPoint]? = nil,
-                wins: [String: [[Double]]]? = nil, base: JSONValue? = nil) {
+                wins: [String: [[Double]]]? = nil, base: JSONValue? = nil, lowest: [String: [Double?]]? = nil) {
         self.lat = lat; self.lon = lon; self.ground = ground; self.height = height; self.groundM = groundM
-        self.sunrise = sunrise; self.sunset = sunset; self.wins = wins; self.base = base
+        self.sunrise = sunrise; self.sunset = sunset; self.wins = wins; self.base = base; self.lowest = lowest
     }
 
     /// The horizon for an event (JS `p[event]`).
@@ -382,6 +389,13 @@ public struct MoonHorizon: Codable, Sendable, Hashable {
     }
 }
 
+/// The dates (ISO, inclusive) a part of a horizon was made for.
+public struct HorizonWindow: Codable, Sendable, Hashable {
+    public var from: String
+    public var to: String
+    public init(from: String, to: String) { self.from = from; self.to = to }
+}
+
 /// What the server's /v1/horizon returns (JS HorizonSet / refraction-snapshot.js Horizon): mode 'point' (the
 /// exact place) or 'vantage' (vantage points within a radius / area, each with its own horizon). Fields the
 /// calculator does not read (params, terrain, ...) are kept as raw JSON so a stored copy round-trips.
@@ -399,6 +413,17 @@ public struct HorizonSet: Codable, Sendable, Hashable {
     /// Every vantage point carries its whole horizon, not only the directions it usually wins in: any of them can be the day's
     /// first (last) to see the Sun.
     public var fullHorizons: Bool?
+    /// The server's name for the whole horizon: a part of it (`window`) and the whole have the same.
+    public var id: String?
+    /// Whether the place has a base level: its candidates are in the profiles, or were left out (`baseLeftOut`).
+    public var hasBase: Bool?
+    public var baseLeftOut: Bool?
+    /// Only the directions the Sun passes on these dates; nil: the whole horizon.
+    public var window: HorizonWindow?
+    /// Each point has a profile only for the event it is kept for; the other is empty.
+    public var needed: Bool?
+    /// From before a change of the server's method, which it is computing this place again for.
+    public var outdated: Bool?
 
     public init(mode: String, points: [HorizonSetPoint], params: JSONValue? = nil, terrain: JSONValue? = nil,
                 candidates: Double? = nil, gridM: Double? = nil, seaTiles: JSONValue? = nil,
@@ -409,6 +434,31 @@ public struct HorizonSet: Codable, Sendable, Hashable {
     }
 
     public var isVantage: Bool { mode == "vantage" }
+
+    /// The server's first algorithm (terrain.algo) whose spots can be split by event: a spot kept for sunset alone could see the Sun
+    /// rise first before it.
+    private static let splitAlgo = 8.0
+
+    /// The points a visible sunrise or sunset is looked for from: those with a profile for it, and where the server says which it keeps
+    /// for that event (their `wins`), only these.
+    public func eventSpots(_ event: SolarEvent) -> [HorizonSetPoint] {
+        let points = points.filter { !($0.horizon(event) ?? []).isEmpty }
+        guard fullHorizons == true, (terrain?["algo"]?.number ?? 1) >= Self.splitAlgo else { return points }
+        let needed = points.filter { !($0.wins?[event.rawValue] ?? []).isEmpty }
+        return needed.isEmpty ? points : needed
+    }
+
+    /// Whether the place has a base level: the server says so, or its candidates are here.
+    public var carriesBase: Bool {
+        hasBase ?? points.contains { p in [p.sunrise, p.sunset].contains { ($0 ?? []).contains { !($0.baseCandidates ?? []).isEmpty } } }
+    }
+
+    /// Whether the set has the directions of a date (a part has only its days').
+    public func covers(_ date: PlainDate) -> Bool {
+        guard let w = window else { return true }
+        let d = date.description
+        return d >= w.from && d <= w.to
+    }
 }
 
 /// Options for the visible sunrise / sunset (JS VisibleOptions). limb: 'any' (default) | 'top' | 'bottom' | 'full'.

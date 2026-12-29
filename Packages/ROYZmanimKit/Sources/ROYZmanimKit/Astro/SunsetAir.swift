@@ -25,20 +25,38 @@ public enum SunsetAir {
     }
 
     /// One column corrected; unchanged when the model has no coefficients, the column is over water, or its levels do
-    /// not reach 200 m above the ground. The lowest level must be the 2 m air.
-    public static func correctColumn(_ prof: PathProfile, model: String) -> PathProfile {
-        guard let coef = coefficients[model], prof.water != true else { return prof }
+    /// not reach 200 m above the ground. The lowest level must be the 2 m air. `waterShare`: how much of the column the model has as
+    /// water, 0 to 1 (default: all or none, as `water` says); only the share of land is corrected.
+    public static func correctColumn(_ prof: PathProfile, model: String, waterShare: Double? = nil) -> PathProfile {
+        let share = waterShare ?? (prof.water == true ? 1 : 0)
+        guard let coef = coefficients[model], share < 1 else { return prof }
         let levels = prof.levels.enumerated().sorted { $0.element.h != $1.element.h ? $0.element.h < $1.element.h : $0.offset < $1.offset }.map { $0.element }
         if levels.count < 2 { return prof }
         let l0 = levels[0], ground = l0.h - 2
         let zs = levels.map { $0.h - ground }, ts = levels.map { $0.t }
         let top = heightsM[heightsM.count - 1]
         if zs[zs.count - 1] < top + 2 { return prof }
-        var out = [l0]
+        // the corrected air: heights above the ground, and temperatures
+        var landZ = [2.0], landT = [l0.t]
         for (k, h) in heightsM.enumerated() {
             let rise = interp(zs, ts, h + 2) - l0.t
-            let t = l0.t + coef[k].0 + coef[k].1 * rise
-            let z = ground + 2 + h, prev = out[out.count - 1]
+            landZ.append(2 + h)
+            landT.append(l0.t + coef[k].0 + coef[k].1 * rise)
+        }
+        var heights = Array(landZ.dropFirst())
+        if share > 0 {
+            // the model's own levels in between bend its share of the column
+            for z in zs where z > 2 && z < top + 2 && !heights.contains(z) { heights.append(z) }
+            heights.sort()
+        }
+        var out = [l0]
+        for above in heights {
+            let t: Double
+            if share > 0 {
+                let land = interp(landZ, landT, above)
+                t = land + share * (interp(zs, ts, above) - land)
+            } else { t = landT[landZ.firstIndex(of: above)!] }
+            let z = ground + above, prev = out[out.count - 1]
             let p = prev.p * exp(-G0 * (z - prev.h) / (R_DRY * ((t + prev.t) / 2 + 273.15)))
             out.append(ProfileLevel(h: z, t: t, p: p))
         }
@@ -48,8 +66,8 @@ public enum SunsetAir {
         return r
     }
 
-    /// A sunset path corrected column by column.
-    public static func correctPath(_ path: [PathProfile], model: String) -> [PathProfile] {
-        path.map { correctColumn($0, model: model) }
+    /// A sunset path corrected column by column. `waterShares`: each column's.
+    public static func correctPath(_ path: [PathProfile], model: String, waterShares: [Double]? = nil) -> [PathProfile] {
+        path.enumerated().map { correctColumn($1, model: model, waterShare: waterShares?[$0]) }
     }
 }

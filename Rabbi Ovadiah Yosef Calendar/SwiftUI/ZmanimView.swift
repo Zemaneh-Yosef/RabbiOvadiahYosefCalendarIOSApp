@@ -658,7 +658,7 @@ struct ZmanimView: View {
         let defaults = self.defaults
         let shownDate = zmanimCalendar.workingDate
         Task { @MainActor in
-            await ROYZmanim.load(geoLocation: geoLocation, defaults: defaults, force: force)
+            await ROYZmanim.load(geoLocation: geoLocation, defaults: defaults, force: force, quick: true)
             // the shown day's visible sunrise, off the main thread (tens of milliseconds of ray tracing)
             var computedVisibleSunrise = false
             if !ROYZmanim.calendar(geoLocation: geoLocation, date: shownDate, defaults: defaults).hasVisibleSunrise {
@@ -2871,6 +2871,9 @@ struct ZmanimView: View {
         .onChange(of: zmanimList) { _ in startShowcaseIfNeeded() }
         .onReceive(NotificationCenter.default.publisher(for: ROYZmanim.storedDataDidLoad)) { _ in
             zmanimDataDidLoad() // drawn with standard air until the stored data were read: draw it with them
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ROYZmanimProvider.horizonDidComplete)) { _ in
+            loadZmanimData() // the days past the forecast have a visible sunrise now, from the data in memory
         }
         .onReceive(NotificationCenter.default.publisher(for: ROYZmanimContext.deferredTracesDidFinish)) { _ in
             zmanimDataDidLoad(computedVisibleSunrise: true)

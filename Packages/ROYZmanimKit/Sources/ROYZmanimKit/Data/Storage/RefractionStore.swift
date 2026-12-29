@@ -9,18 +9,26 @@ final class RefractionStore: @unchecked Sendable {
     static let terrainVersion = "bare-earth-2"
     static let maxLocations = 30
     static let gpsNoiseM = 25.0
+    /// A forecast serves this far around the place it was asked for: its path moves with the place, and is blended between the model's
+    /// cells, so no cell's edge matters.
+    static let forecastReuseM = 250.0
     static let normalsHalfCellDeg = 0.05
     static let hazeHalfCellDeg = 0.125
     static let skyTop = 85.0541668645001
     static let skyLeft = -180.00000000000003
     static let skyPx = 0.008333330000000002
 
-    enum Kind: String, CaseIterable { case horizon, forecast, normals, haze, sky }
+    /// `netz`: the visible sunrise's own air (`NetzAir`), kept with the horizon it is of.
+    enum Kind: String, CaseIterable {
+        case horizon, forecast, netz, normals, haze, sky
+        /// The name its data are stored under. The air's has its version: another's is never read.
+        var stored: String { self == .forecast || self == .netz ? "\(rawValue)\(airVersion)" : rawValue }
+    }
 
     struct Spot: Equatable { let lat: Double; let lon: Double; let id: String }
     struct Places { var horizon, forecast, normals, haze, sky: Spot
         subscript(_ k: Kind) -> Spot {
-            switch k { case .horizon: return horizon; case .forecast: return forecast; case .normals: return normals; case .haze: return haze; case .sky: return sky }
+            switch k { case .horizon, .netz: return horizon; case .forecast: return forecast; case .normals: return normals; case .haze: return haze; case .sky: return sky }
         }
         var all: [Spot] { [horizon, forecast, normals, haze, sky] }
     }
@@ -44,7 +52,7 @@ final class RefractionStore: @unchecked Sendable {
     static let indexKey = "\(prefix)index"
     static let cellsKey = "\(prefix)cells"
     static func key(_ kind: Kind, _ id: String) -> String {
-        kind == .horizon ? "\(prefix)\(id):horizon:\(terrainVersion)" : "\(prefix)\(id):\(kind.rawValue)"
+        kind == .horizon ? "\(prefix)\(id):horizon:\(terrainVersion)" : "\(prefix)\(id):\(kind.stored)"
     }
     static func referenceHazeKey(_ id: String) -> String { "\(prefix)reference:\(id):haze" }
     static func climateKey(_ cell: String) -> String { "\(prefix)reference:\(cell):climate" }
@@ -54,7 +62,7 @@ final class RefractionStore: @unchecked Sendable {
         let start = "\(prefix)own:", end = ":base"
         return key.hasPrefix(start) && key.hasSuffix(end) ? String(key.dropFirst(start.count).dropLast(end.count)) : nil
     }
-    static let currentKinds = [":base", ":forecast", ":normals", ":haze", ":sky", ":climate", ":horizon:\(terrainVersion)"]
+    static let currentKinds = [":base", ":\(Kind.forecast.stored)", ":\(Kind.netz.stored)", ":normals", ":haze", ":sky", ":climate", ":horizon:\(terrainVersion)"]
 
     static func isStaleKey(_ key: String) -> Bool {
         !key.hasPrefix(prefix) || (key != indexKey && key != cellsKey && !currentKinds.contains { key.hasSuffix($0) })
@@ -94,16 +102,6 @@ final class RefractionStore: @unchecked Sendable {
 
     static func lonDiff(_ a: Double, _ b: Double) -> Double { abs((a - b + 540).truncatingRemainder(dividingBy: 360) - 180) }
 
-    /// Half the cell of the finest model behind a place's forecast: the circle inside it, metres.
-    static func forecastCellRadiusM(_ lat: Double, _ lon: Double) -> Double {
-        let lonM = 111_320 * cos(lat * .pi / 180)
-        switch OpenMeteoModels.choose(lat, lon) {
-        case "gem_seamless": return 1250
-        case "icon_seamless": return lat >= 43.18 && lat <= 58.08 && lon >= -3.94 && lon <= 20.34 ? 0.01 * lonM : 0.03125 * lonM
-        default: return lat >= 24 && lat <= 50 && lon >= -125 && lon <= -66 ? 1500 : 0.055 * lonM
-        }
-    }
-
     private static func pair(_ v: JSONValue?) -> (Double, Double)? {
         guard let a = v?.array, a.count >= 2, let x = a[0].number, let y = a[1].number else { return nil }
         return (x, y)
@@ -114,15 +112,14 @@ final class RefractionStore: @unchecked Sendable {
         let cLat = c["lat"]?.number ?? .nan, cLon = c["lon"]?.number ?? .nan
         let near = { metres(cLat, cLon, lat, lon) <= gpsNoiseM }
         switch kind {
-        case .horizon:
+        case .horizon, .netz:
             if let b = c["horizon"]?["bbox"]?.array, b.count == 4 {
                 let v = b.map { $0.number ?? .nan }
                 return lat >= v[0] && lat <= v[2] && lon >= v[1] && lon <= v[3]
             }
             return near()
         case .forecast:
-            if let p = pair(c["forecast"]) { return metres(p.0, p.1, lat, lon) <= forecastCellRadiusM(lat, lon) }
-            return near()
+            return pair(c["forecast"]) != nil ? metres(cLat, cLon, lat, lon) <= forecastReuseM : near()
         case .normals:
             if let p = pair(c["normals"]) { return abs(p.0 - lat) <= normalsHalfCellDeg && lonDiff(p.1, lon) <= normalsHalfCellDeg }
             return near()
@@ -276,9 +273,11 @@ final class RefractionStore: @unchecked Sendable {
 
     // ── writes ──
 
-    /// Write one kind of a place's data and what it covers, keeping only the last maxLocations places.
-    func writeForPlace(_ place: Spot, _ kind: Kind, _ value: Data, cell: CellArg) {
+    /// Write one kind of a place's data and what it covers, keeping only the last maxLocations places. `unless`: what is stored now is
+    /// better than `value` (looked at while nothing else can write).
+    func writeForPlace(_ place: Spot, _ kind: Kind, _ value: Data, cell: CellArg, unless: ((Data) -> Bool)? = nil) {
         lock.lock(); defer { lock.unlock() }
+        if let better = unless, let now = cache.read(Self.key(kind, place.id)), better(now) { return }
         let id = place.id
         let old = readJSON(Self.indexKey)?.array?.compactMap { $0.string } ?? []
         let using = inUse.filter { $0 != id && old.contains($0) }
@@ -292,10 +291,11 @@ final class RefractionStore: @unchecked Sendable {
             index = Array(index.prefix(Self.maxLocations))
         }
         var mine = cells[id]?.object ?? ["lat": .number(place.lat), "lon": .number(place.lon)]
-        switch cell {
+        // (the visible sunrise's air is found with its horizon)
+        if kind != .netz { switch cell {
         case .set(let c): mine[kind.rawValue] = c
         case .keep: if mine[kind.rawValue] == nil { mine[kind.rawValue] = .null }
-        }
+        } }
         cells[id] = .object(mine)
         do {
             try cache.write(Self.key(kind, id), value)

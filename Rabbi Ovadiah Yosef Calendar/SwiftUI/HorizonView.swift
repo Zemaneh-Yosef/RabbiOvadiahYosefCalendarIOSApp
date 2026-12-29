@@ -151,6 +151,9 @@ final class HorizonViewModel: ObservableObject {
             center.addObserver(forName: ROYZmanim.storedDataDidLoad, object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor in self?.reload() }
             },
+            center.addObserver(forName: ROYZmanimProvider.horizonDidComplete, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.reload() }
+            },
             center.addObserver(forName: ROYZmanim.dataSettingsDidChange, object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor in self?.loadData() }
             },
@@ -175,7 +178,7 @@ final class HorizonViewModel: ObservableObject {
         reload()
         let geo = self.geo, defaults = self.defaults
         Task { [weak self] in
-            await ROYZmanim.load(geoLocation: geo, defaults: defaults)
+            await ROYZmanim.load(geoLocation: geo, defaults: defaults, quick: true)
             self?.reload()
         }
     }

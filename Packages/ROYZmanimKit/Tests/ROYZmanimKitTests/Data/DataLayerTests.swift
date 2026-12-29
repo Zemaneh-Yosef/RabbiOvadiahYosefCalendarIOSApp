@@ -106,7 +106,7 @@ final class DataLayerTests: XCTestCase {
 
         let keys = Set(FileRefractionCache(directory: dir).allKeys())
         let id = "31.78330,35.21670"
-        for k in ["refraction:v3:index", "refraction:v3:cells", "refraction:v3:\(id):forecast", "refraction:v3:\(id):normals",
+        for k in ["refraction:v3:index", "refraction:v3:cells", "refraction:v3:\(id):forecast5", "refraction:v3:\(id):netz5", "refraction:v3:\(id):normals",
                   "refraction:v3:\(id):haze", "refraction:v3:\(id):sky", "refraction:v3:\(id):horizon:bare-earth-2",
                   "refraction:v3:reference:30,35:climate"] {
             XCTAssertTrue(keys.contains(k), "missing \(k) in \(keys.sorted())")
@@ -157,7 +157,8 @@ final class DataLayerTests: XCTestCase {
     func testNWSGetsTheUserAgent() async throws {
         let place = try XCTUnwrap(try RefractionFixtures.places().first { $0.slug.hasPrefix("lakewood") })
         let (l, r, _) = try loader(place)
-        r.failing = [try NSRegularExpression(pattern: "^https://api\\.open-meteo\\.com/v1/forecast\\?latitude=[^&]*,")]
+        r.failing = [try NSRegularExpression(pattern: "^https://api\\.open-meteo\\.com/v1/forecast\\?latitude=[^&]*,"),
+                     try NSRegularExpression(pattern: "^https://hanetz\\.royzmanim\\.com/open-meteo/")]
         let data = await l.load(place.lat, place.lon)
         XCTAssertEqual(data.sources.forecast, "nws")
         let nws = r.headers.filter { $0.key.contains("weather.gov") }
@@ -221,6 +222,7 @@ final class DataLayerTests: XCTestCase {
         let clock = TestClock(t0)
         let calls = Counter()
         let env = DataEnvironment(transport: FakeTransport { url in
+            guard url.hasPrefix("https://api.open-meteo.com/v1/") else { return HTTPResponse(status: 503, body: Data()) } // our own copy is down
             calls.add(url)
             return HTTPResponse(status: 429, headers: ["Retry-After": "120"], body: Data(#"{"error":true,"reason":"Too many requests"}"#.utf8))
         }, now: { clock.now }, sleep: { _ in })

@@ -35,14 +35,21 @@ final class CalendarParityTests: XCTestCase {
     }
 
     /// The place's data as the app would load it: the Swift loader over the recordings at the website run's clock.
-    static func load(_ place: RefractionFixtures.Place, options: RefractionLoader.Options) async throws -> (RefractionData, Replay) {
+    static func load(_ place: RefractionFixtures.Place, options: RefractionLoader.Options) async throws -> (RefractionData, Replay, OwnBases) {
         let replay = try Replay(directory: RefractionFixtures.recorded.appendingPathComponent(place.slug))
         ReplayURLProtocol.replay = replay
         let clock = TestClock(place.clock)
         let env = DataEnvironment(transport: URLSessionTransport(session: ReplayURLProtocol.session()),
                                   userAgent: "ROYZmanimKit-tests", now: { clock.now }, sleep: { _ in })
         let loader = RefractionLoader(environment: env, cache: MemoryRefractionCache(), status: RefractionStatus())
-        return (await loader.load(place.lat, place.lon, options: options), replay)
+        return (await loader.load(place.lat, place.lon, options: options), replay, loader.ownBases)
+    }
+
+    /// As the website's run asked: the whole horizon and the place's own base level.
+    static func whole(_ place: RefractionFixtures.Place) -> RefractionLoader.Options {
+        var o = RefractionLoader.Options()
+        o.heightM = place.elevation
+        return o
     }
 
     // ── the getters ──
@@ -85,9 +92,9 @@ final class CalendarParityTests: XCTestCase {
         let g = try Self.golden(place.slug)
         let geo = GeoLocation(locationName: g["name"].s, latitude: g["lat"].d, longitude: g["lon"].d, elevation: g["elevation"].d,
                               timeZone: TimeZone(identifier: g["tz"].s)!)
-        let (data, replay) = try await Self.load(place, options: RefractionLoader.Options())
+        let (data, replay, bases) = try await Self.load(place, options: Self.whole(place))
         XCTAssertEqual(replay.unknown, [], "\(place.slug): URLs not in the recordings")
-        let (none, noneReplay) = try await Self.load(place, options: RefractionLoader.Options(weather: false, terrain: false, haze: false))
+        let (none, noneReplay, _) = try await Self.load(place, options: RefractionLoader.Options(weather: false, terrain: false, haze: false))
         XCTAssertNil(none.provider); XCTAssertNil(none.horizon); XCTAssertNil(none.haze)
         XCTAssertEqual(noneReplay.asked, [], "\(place.slug): the three switches off fetch nothing")
 
@@ -99,7 +106,7 @@ final class CalendarParityTests: XCTestCase {
             let context: ROYZmanimContext
             if !v["data"].b { context = ROYZmanimContext(settings: settings, data: none) }
             else if let l = loaded { context = l.with(settings: settings) }
-            else { context = ROYZmanimContext(settings: settings, data: data); loaded = context }
+            else { context = ROYZmanimContext(settings: settings, data: data, ownBases: bases); loaded = context }
             let tag = "\(place.slug) \(name)"
             // a variant without data is the refraction server not reached: the elevation default is then on in Israel only
             // (Android 66a82ca), as the website's rule gives without a base level

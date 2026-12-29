@@ -6,24 +6,25 @@
 //   cd Tests/ROYZmanimKitTests/Fixtures/generate/refraction && npm install
 //   node generate-data.mjs                 replay only (fails on a URL not recorded)
 //   node generate-data.mjs --record        also fetch (live) what the recordings lack, and save it
+//   node generate-data.mjs --record --now  the same for a new day: the places' clocks are set to now first (delete recorded/ before)
 //   node generate-data.mjs Jerusalem       only places whose slug starts with these
 //
-// Recordings: Fixtures/recorded/<place>/<sha1 of URL>.json ({ url, status, headers, body }, the format of the website's
-// tools/permutations/common.mjs). They start from that harness's `node fetch.mjs <places>` (its cache/, read from
-// $PERMUTATIONS_CACHE or the website checkout, $WEBSITE or ~/projects/royzmanimwebsite); only the files loadRefraction reads are copied here. --record adds
-// what loadRefraction asks for beyond that harness (light pollution, haze, model-run records, the horizon with its
-// outline, ...), fetched once, at the place's frozen clock.
+// Recordings: Fixtures/recorded/<place>/<sha1 of URL>.json ({ url, status, headers, body }), fetched once, at the place's
+// frozen clock. Requests to our own server name themselves, as it answers known callers only.
 //
 // Each place runs in its own process (the site's modules keep per-page state: IndexedDB handle, quotas, memos):
-//   scenario "first":  empty storage, clock = when the harness fetched the place (its manifest's fetchedAt)
+//   scenario "first":  empty storage, as an app's first visit (quick: the days' directions, then the whole horizon)
 //   scenario "second": the storage "first" left (fake-indexeddb), clock + 30 min: the stored forecast is current, so
 //                      no forecast is downloaded (fromCache)
-// plus, per place in Fixtures/refraction-places.json (`scenarios`), extra option sets from empty storage (e.g. { haze: false }, or humidity
-// + sea surface), and `fail`: URL patterns that fail like a dead connection in that scenario (the path forecast down,
-// so the US place falls back to NWS).
+// plus, per place in Fixtures/refraction-places.json (`scenarios`), extra option sets from empty storage (e.g. { haze: false }, or
+// humidity + sea surface), and `fail`: URL patterns that fail like a dead connection in that scenario:
+//   ourcopy   our server's ready-made air fails: the forecasts from its copy of the models
+//   hosted    our copy of the forecasts is out of reach altogether: Open-Meteo's own service
+//   pathdown  every path forecast is out of reach: a one-temperature forecast (NWS in the US)
+//   keptpath  the same with a path forecast stored (`after`: the scenario whose storage it starts from)
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync, existsSync, copyFileSync, readdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { homedir } from 'node:os';
@@ -33,9 +34,9 @@ const FIXTURES = resolve(HERE, '../..');
 const RECORDED = join(FIXTURES, 'recorded');
 const GOLDEN = join(FIXTURES, 'golden');
 const WEBSITE = process.env.WEBSITE ?? join(homedir(), 'projects/royzmanimwebsite');
-const HARNESS_CACHE = process.env.PERMUTATIONS_CACHE ?? join(WEBSITE, 'tools/permutations/cache');
 const PLACES = JSON.parse(readFileSync(join(FIXTURES, 'refraction-places.json'), 'utf8'));
-const USER_AGENT = 'royzmanim-permutation-test';
+/** Our server answers the site and the apps by name; NWS asks every caller for one */
+const USER_AGENT = 'ROYZmanimKit-tests';
 
 const args = process.argv.slice(2);
 const record = args.includes('--record');
@@ -45,6 +46,10 @@ const only = args.filter(a => !a.startsWith('--'));
 
 if (!child) {
 	// parent: one process per place
+	if (args.includes('--now')) {
+		for (const p of PLACES) if (!only.length || only.some(o => p.slug.startsWith(o.toLowerCase()))) p.clock = Date.now();
+		writeFileSync(join(FIXTURES, 'refraction-places.json'), JSON.stringify(PLACES, null, 1) + '\n');
+	}
 	mkdirSync(GOLDEN, { recursive: true });
 	let failed = 0;
 	for (const p of PLACES) {
@@ -87,12 +92,10 @@ globalThis.fetch = /** @type {any} */ (async (input, init = {}) => {
 	// a scenario's `fail` patterns: those requests fail like a dead connection (e.g. the path forecast down)
 	if (failing.some(re => re.test(url))) throw new TypeError(`failed (scenario): ${url.slice(0, 80)}`);
 	const mine = join(RECORDED, place.slug, keyOf(url) + '.json');
-	const theirs = join(HARNESS_CACHE, place.slug, keyOf(url) + '.json');
-	if (!existsSync(mine) && existsSync(theirs)) copyFileSync(theirs, mine);
 	if (!existsSync(mine)) {
 		if (!record) throw new TypeError(`not recorded: ${url.slice(0, 160)}`);
 		const headers = { ...(init.headers ?? {}) };
-		if (url.includes('weather.gov')) headers['User-Agent'] = USER_AGENT;
+		if (/weather\.gov|hanetz\.royzmanim\.com/.test(url)) headers['User-Agent'] = USER_AGENT;
 		let r;
 		try { r = await realFetch(url, { headers }); }
 		catch (e) {
@@ -137,22 +140,34 @@ function seriesSummary(s) {
 	return { lat: s.lat, lon: s.lon, t0: s.t0, step: s.step, count: vals.length, nonNull: n, sum: +sum.toFixed(6), sample };
 }
 
-/** @param {any} h */
-function horizonSummary(h) {
+/** A profile as its size and sums (null: none): every number of it counts. @param {any[] | undefined} entries */
+function profileSummary(entries) {
+	if (!entries?.length) return null;
+	const sum = (/** @type {(e: any) => number} */ f) => +entries.reduce((s, e) => s + f(e), 0).toFixed(6);
+	const pairs = (/** @type {string} */ k) => sum(e => (e[k] ?? []).reduce((/** @type {number} */ s, /** @type {number[]} */ c) => s + 1000 + c[0] + c[1], 0));
+	return [entries.length, sum(e => e.azimuthDeg), sum(e => e.distanceKm ?? 0), sum(e => e.heightM ?? 0), sum(e => e.floorM ?? 1e5), pairs('alternates'), pairs('baseCandidates')];
+}
+
+/** @param {any} h @param {boolean} contents its points too (once a place) */
+function horizonSummary(h, contents) {
 	if (!h) return null;
 	const pts = h.points ?? [];
 	return {
-		mode: h.mode, points: pts.length, area: h.area ? { id: h.area.id, name: h.area.name, bbox: h.area.bbox, polygons: h.area.polygons?.length ?? 0 } : null,
+		mode: h.mode, points: pts.length, id: h.id ?? null, window: h.window ?? null, needed: !!h.needed, hasBase: !!h.hasBase, baseLeftOut: !!h.baseLeftOut,
+		...(contents ? { profiles: pts.map((/** @type {any} */ p) => [profileSummary(p.sunrise), profileSummary(p.sunset)]),
+			lowest: pts.map((/** @type {any} */ p) => p.lowest ?? null), wins: pts.map((/** @type {any} */ p) => p.wins ?? null) } : {}), area: h.area ? { id: h.area.id, name: h.area.name, bbox: h.area.bbox, polygons: h.area.polygons?.length ?? 0 } : null,
 		terrain: h.terrain ?? null, moon: !!h.moon,
 		first: pts[0] ? { lat: pts[0].lat, lon: pts[0].lon, ground: pts[0].ground, height: pts[0].height, n: pts[0].horizon?.length ?? null } : null,
-		sha1: createHash('sha1').update(JSON.stringify(h)).digest('hex'),
 	};
 }
 
 async function scenario(/** @type {string} */ name, /** @type {any} */ options) {
 	asked = [];
 	const t0 = Date.now();
-	const data = await loadRefraction(place.lat, place.lon, options);
+	// as the apps ask: the calendar's elevation (the place's own base level), and the first visit's part of the horizon first
+	const data = await loadRefraction(place.lat, place.lon, { quick: true, heightM: place.elevation, ...options });
+	const part = data.loadRest ? data.horizon : null;
+	const whole = data.loadRest ? await data.loadRest() : data.horizon;
 	await settle();                                     // let the stored snapshot be written (whenIdle)
 	const from = yesterdayAt(place.lon);
 	const table = snapshotProvider(data.provider, null, from, DAYS);
@@ -167,7 +182,11 @@ async function scenario(/** @type {string} */ name, /** @type {any} */ options) 
 		recheckMs: refractionRecheckMs(data),
 		notes: data.notes,
 		normals: data.normals,
-		horizon: horizonSummary(data.horizon),
+		netzFetchedAt: data.netzFetchedAt ?? null,
+		part: horizonSummary(part, name === 'first'),
+		horizon: horizonSummary(whole, name === 'first'),
+		own: whole?.own ? { asked: whole.own.asked, lat: whole.own.lat, lon: whole.own.lon, height: whole.own.height, ground: whole.own.ground, base: whole.own.base,
+			sunrise: profileSummary(whole.own.sunrise), sunset: profileSummary(whole.own.sunset) } : null,
 		haze: data.haze ? {
 			normals: seriesSummary(data.haze.normals), normalsRange: data.haze.normalsRange, source: data.haze.source,
 			blpCdM2: data.haze.blpCdM2, forecast: seriesSummary(data.haze.forecast), forecastFetchedAt: data.haze.forecastFetchedAt,
@@ -188,7 +207,13 @@ try {
 		await scenario('second', {});
 	} else {
 		// its own process: empty storage
-		const { fail = [], ...options } = place.scenarios[run];
+		const { fail = [], after, ...options } = place.scenarios[run];
+		if (after) {
+			// from what that scenario stored, half an hour on
+			await loadRefraction(place.lat, place.lon, { quick: true, heightM: place.elevation }).then(d => d.loadRest?.());
+			await settle();
+			frozen += 30 * 60 * 1000;
+		}
 		failing = fail.map((/** @type {string} */ f) => new RegExp(f));
 		await scenario(run, options);
 	}

@@ -11,6 +11,8 @@ public struct RefractionData: @unchecked Sendable {
     public var normals: WeatherNormals?
     /// When the forecast behind `provider` was downloaded (epoch ms); nil = no forecast.
     public var forecastFetchedAt: Double?
+    /// When the visible sunrise's own air (along the path from the point it is seen from) was; nil = it has the place's.
+    public var netzFetchedAt: Double? = nil
     /// true = no forecast request was made.
     public var fromCache: Bool
     /// Evening haze + light pollution for nightfall by the stars; nil when it could not be had or the haze switch is off.
@@ -25,6 +27,8 @@ public struct RefractionData: @unchecked Sendable {
     public var retryAt: Double?
     /// Where each kind came from.
     public var sources: RefractionStatus.Sources
+    /// `horizon` is only the forecast days' directions (`Options.quick`): this downloads the whole and stores it; nil when it can't be had.
+    public var loadRest: (@Sendable () async -> HorizonSet?)? = nil
 
     /// When to look for newer data (`refractionRecheckMs`), ms from `now`.
     public func recheckMs(now: Double) -> Double {
@@ -46,11 +50,16 @@ public struct CachedRefraction: Sendable {
     public var forecast: StoredForecast?
     public var haze: HazeData?
     public var terrainCheckedAt: Double?
+    /// The visible sunrise's own air.
+    var netz: NetzAir?
+    public var netzFetchedAt: Double? { netz?.fetchedAt }
 
-    /// The best provider available without network: the stored forecast (then the normals), else the normals alone.
+    /// The best provider available without network: the stored forecast (then the normals), else the normals alone; the visible sunrise's
+    /// own air beside it.
     public var provider: AtmosphereProvider? {
-        if let f = forecast { return RefractionLoader.providerFromSnapshot(f.table, normals) }
-        return normals.flatMap { DataProviders.monthlyClimate($0.climate) }
+        let own = forecast.map { RefractionLoader.providerFromSnapshot($0.table, normals) } ?? normals.flatMap { DataProviders.monthlyClimate($0.climate) }
+        guard let netz = netz else { return own }
+        return VisibleAirProvider.with(own ?? ClosureAtmosphereProvider { _, _, _ in nil }, [netz.table])
     }
 }
 
@@ -60,6 +69,16 @@ public struct StoredForecast: Codable, Sendable {
     public var table: ProviderSnapshot
     /// The centre of the weather model's cell Open-Meteo answered from (nil: its source reported none).
     public var cell: [Double]?
+    /// "path": Open-Meteo's profiles along the line of sight; "fallback": another source's, asked for again at the next load.
+    var kind: String?
+    /// Part of the download failed (a model, or the sea temperatures).
+    var partial: Bool?
+    /// The last day it reaches (ISO).
+    var through: String?
+
+    /// (one stored before `kind`: only the path profiles report a cell)
+    var isPath: Bool { kind.map { $0 == "path" } ?? (cell != nil) }
+    var isPartial: Bool { partial ?? false }
 }
 
 /// Loads a place's weather, terrain and haze data (refraction-data.js loadRefraction): from storage when current,
@@ -71,8 +90,13 @@ public final class RefractionLoader: @unchecked Sendable {
     /// Older than the TTL but younger than this: shown at once while a fresh forecast loads.
     public static let forecastMaxAgeMs = 48.0 * 60 * 60 * 1000
     static let forecastDays = 33
-    /// Days, from today, that the day's own weather reaches (Open-Meteo's forecast).
-    public static let forecastReachDays = 16
+    /// Whether the visible sunset too has air of its own, along the path from the point it is seen from. Off: nothing is worked out,
+    /// downloaded or stored for it, and it has the place's air.
+    public static let visibleSunsetAir = false
+    /// An outdated horizon's place is asked for again after this (the server is computing it).
+    static let outdatedRetryS = 60.0
+    /// A GFS run is on the server about this long after its time.
+    static let gfsPublishDelayMs = 5.0 * 60 * 60 * 1000
     public static let hazeTtlMs = 6.0 * 60 * 60 * 1000
     static let hazeCalibrationMaxAgeMs = 30.0 * 24 * 60 * 60 * 1000
     static let hazeNormalsMaxAgeMs = 365.0 * 24 * 60 * 60 * 1000
@@ -110,6 +134,11 @@ public final class RefractionLoader: @unchecked Sendable {
         public var typical = false
         /// The elevation the calendar uses there: with it, the place's own base level is loaded too (`OwnBases`).
         public var heightM: Double? = nil
+        /// On a place's first visit, only the forecast days' directions of the horizon at first (`RefractionData.loadRest` gives the whole).
+        public var quick = false
+        public var visibleSunsetAir = RefractionLoader.visibleSunsetAir
+        /// The events whose visible time has air of its own.
+        var ownAir: [SolarEvent] { visibleSunsetAir ? [.sunrise, .sunset] : [.sunrise] }
         /// Ignore the stored forecast and fetch.
         public var force = false
         /// Also load the server's climatology for this range (e.g. a yearly print).
@@ -160,21 +189,24 @@ public final class RefractionLoader: @unchecked Sendable {
         return PlainDate(epochDay: Int((ms / 86_400_000).rounded(.down))).adding(days: -1)
     }
 
-    /// Yesterday's air from the forecast stored before (nil: none): a new forecast begins with today (`OpenMeteoModels.pastDays`),
-    /// and yesterday's times (last night's, a day swiped back, the watch's) keep the forecast they had.
-    func yesterdayFrom(_ stored: StoredForecast?, at lon: Double, humidity: Bool) -> AtmosphereProvider? {
-        guard let table = stored?.table, Self.snapshotHasHumidity(table) == humidity else { return nil }
-        var kept: ProviderSnapshot = [:]
-        for ev in [SolarEvent.sunrise, .sunset] {
-            let k = Self.snapshotKey(yesterday(at: lon), ev)
-            // the paths' air names its source in its key only
-            if let s = table[k], s.path != nil ? !(s.key ?? "").hasPrefix("srv|climatology") : s.source == "forecast" { kept[k] = s }
-        }
-        return kept.isEmpty ? nil : SnapshotAtmosphereProvider(kept)
+    /// The last day of the forecast downloaded at this longitude.
+    public func lastForecastDay(at lon: Double) -> PlainDate {
+        let today = yesterday(at: lon).adding(days: 1)
+        return today.adding(days: OpenMeteoModels.forecastDays(OpenMeteoModels.dayOfWeek(today)) - 1)
     }
 
-    /// The last day the weather forecast reaches at this longitude.
-    public func lastForecastDay(at lon: Double) -> PlainDate { yesterday(at: lon).adding(days: Self.forecastReachDays) }
+    /// When a server's run (its cycle, "yyyymmddhh") was out, epoch ms; 0: not known.
+    static func serverRunAvailableAt(_ cycle: String?) -> Double {
+        guard let c = cycle, c.count == 10, c.allSatisfy({ $0.isASCII && $0.isNumber }), let n = Int(c) else { return 0 }
+        return UTCCalendar.epochMs(n / 1_000_000, n / 10_000 % 100, n / 100 % 100, Double(n % 100)) + gfsPublishDelayMs
+    }
+
+    /// Only the events a provider has forecast path profiles for.
+    static func pathEventsOnly(_ p: AtmosphereProvider) -> AtmosphereProvider {
+        ClosureAtmosphereProvider { d, e, at in
+            p.atmosphere(on: d, event: e, at: at).flatMap { $0.path != nil && !($0.key ?? "").hasPrefix("srv|climatology") ? $0 : nil }
+        }
+    }
 
     // ── reading what is stored ──
 
@@ -209,7 +241,7 @@ public final class RefractionLoader: @unchecked Sendable {
                         forecastSource: fresh ? st.forecastSource : nil, aodScale: st.aodScale.flatMap { $0.isFinite ? $0 : nil })
     }
 
-    func readStored(_ lat: Double, _ lon: Double) -> Stored {
+    func readStored(_ lat: Double, _ lon: Double, ownAir: [SolarEvent] = Options().ownAir) -> Stored {
         let places = store.placesFor(lat, lon)
         let stat = store.readHorizon(places.horizon.id)
         var forecast = store.readDecoded(RefractionStore.key(.forecast, places.forecast.id), StoredForecast.self)
@@ -217,16 +249,21 @@ public final class RefractionLoader: @unchecked Sendable {
         let storedHaze = store.readDecoded(RefractionStore.key(.haze, places.haze.id), StoredHaze.self)
         let sky = store.readJSON(RefractionStore.key(.sky, places.sky.id))
         if let f = forecast, env.now() - f.fetchedAt > Self.forecastMaxAgeMs { forecast = nil }
+        var netz = store.readDecoded(RefractionStore.key(.netz, places.horizon.id), NetzAir.self)
+        // (one stored without an event that now has its own is of no use)
+        if let n = netz, env.now() - n.fetchedAt > Self.forecastMaxAgeMs
+            || !ownAir.allSatisfy({ ev in n.points.keys.contains { $0.hasSuffix(VisibleAirProvider.name(ev)) } }) { netz = nil }
+        netz = netz?.only(ownAir)
         let skyBlp = sky?["blpCdM2"]?.number
         let haze = hazeFromStored(storedHaze, blp: skyBlp)
         let normals = storedNormals.flatMap { try? $0.decode(WeatherNormals.self) }
-        if stat == nil && forecast == nil && haze == nil && normals == nil { return Stored(places: places, cached: nil, skyBlp: skyBlp, hasSky: sky != nil) }
+        if stat == nil && forecast == nil && haze == nil && normals == nil && netz == nil { return Stored(places: places, cached: nil, skyBlp: skyBlp, hasSky: sky != nil) }
         let h = guardHorizon(stat?.horizon, lat, lon)
         if h != nil, let stat = stat, stat.jsonSize != nil {
             DispatchQueue.global(qos: .utility).async { [store] in store.packHorizon(places.horizon.id, stat) }
         }
         return Stored(places: places, cached: CachedRefraction(horizon: h?.set, horizonJSON: h?.header, normals: normals, forecast: forecast, haze: haze,
-                                                              terrainCheckedAt: stat?.checkedAt), skyBlp: skyBlp, hasSky: sky != nil)
+                                                              terrainCheckedAt: stat?.checkedAt, netz: netz), skyBlp: skyBlp, hasSky: sky != nil)
     }
 
     /// What previous loads stored for this spot: render with it before anything is fetched.
@@ -358,11 +395,18 @@ public final class RefractionLoader: @unchecked Sendable {
         if options.haze { kinds.insert(.haze) }
         status.started(lat, lon, kinds)
         var schedule = Double.infinity
+        let notes = Notes()
         async let envelopeNote: String? = options.weather ? loadClimateEnvelope(lat, lon) : nil
-        var data = await loadNow(lat, lon, options, &schedule)
-        if let n = await envelopeNote { data.notes.append(n) }
-        if let f = data.forecastFetchedAt {
-            let runs = await env.runState(ModelRuns.forecastDomains(lat, lon), fetchedAt: f, fallbackTtlMs: Self.forecastTtlMs)
+        var netzTask: Task<[NetzAir], Never>?
+        var data = await loadNow(lat, lon, options, notes, &schedule, &netzTask)
+        if let n = await envelopeNote { notes.add(n) }
+        let netz = await netzTask?.value ?? []
+        data.netzFetchedAt = netz.first?.fetchedAt
+        data.provider = data.provider.map { VisibleAirProvider.with($0, netz.map { $0.table }) }
+        data.notes = notes.all
+        for at in [data.forecastFetchedAt, data.netzFetchedAt] {
+            guard let at = at else { continue }
+            let runs = await env.runState(ModelRuns.forecastDomains(lat, lon), fetchedAt: at, fallbackTtlMs: Self.forecastTtlMs)
             schedule = min(schedule, runs.nextCheckAt)
         }
         data.nextCheckAt = schedule.isFinite ? schedule : nil
@@ -374,14 +418,62 @@ public final class RefractionLoader: @unchecked Sendable {
         return data
     }
 
-    private func loadNow(_ lat: Double, _ lon: Double, _ options: Options, _ schedule: inout Double) async -> RefractionData {
-        let stored = readStored(lat, lon)
+    /// The visible sunrise's own air, stored with the horizon of `place`: what is stored while it is current, else our server's or
+    /// downloaded. The first that has a date is used.
+    private func loadNetzAir(_ set: HorizonSet?, _ place: RefractionStore.Spot, stored: NetzAir?, _ options: Options, _ shared: WeatherCells,
+                             _ notes: Notes, _ serverAir: Task<ServerAir?, Never>?) async -> [NetzAir] {
+        guard let set = set, !set.points.isEmpty else { return stored.map { [$0] } ?? [] }
+        let stamp = NetzAir.stamp(set)
+        let known = stored?.horizon == stamp ? stored : nil
+        let kept = known.map { [$0] } ?? []
+        let last = lastForecastDay(at: place.lon)
+        if !options.force, let k = known, k.through >= last.description, !options.humidity || Self.snapshotHasHumidity(k.table),
+           !options.seaSurface || !Self.snapshotLacksSeaTemperature(k.table),
+           await env.runState(ModelRuns.forecastDomains(place.lat, place.lon), fetchedAt: k.fetchedAt, fallbackTtlMs: Self.forecastTtlMs).current { return kept }
+        func keep(_ air: NetzAir) {
+            if let d = try? JSONEncoder().encode(air) { store.writeForPlace(place, .netz, d, cell: .keep) }
+        }
+        // from the same points: the server's horizon of this area is the one here
+        if let sent = await serverAir?.value?.netz, sent.horizon == stamp, sent.through >= last.description {
+            let air = sent.only(options.ownAir)
+            keep(air)
+            return [air]
+        }
+        // Open-Meteo said to wait: no use finding the points
+        if await env.openMeteoBlockedUntil() > 0 { return kept }
+        var dates: [PlainDate] = []
+        var d = yesterday(at: place.lon)
+        while d.epochDay <= last.epochDay { dates.append(d); d = d.adding(days: 1) }
+        do {
+            let points = await NetzAir.findPoints(set, place.lat, place.lon, dates, known: known, events: options.ownAir)
+            let got = try await NetzAir.fetch(env, points, events: options.ownAir,
+                                              options: .init(humidity: options.humidity, seaSurfaceTemperature: options.seaSurface, shared: shared))
+            guard let (air, problem) = got, !air.table.isEmpty else { return kept }
+            if let problem = problem {
+                notes.add("netz's own air (partly)", problem)
+                return [air] + kept
+            }
+            keep(air)
+            return [air]
+        } catch {
+            notes.add("netz's own air: \(messageOf(error))\(known != nil ? "; using the stored one" : "")")
+            return kept
+        }
+    }
+
+    /// The horizon to use, the server's answer when it was downloaded, when the terrain was checked, and when to ask again.
+    private typealias HorizonOutcome = (horizon: StoredHorizonSet?, answer: Data?, checkedAt: Double?, retryS: Double?)
+
+    private func loadNow(_ lat: Double, _ lon: Double, _ options: Options, _ notes: Notes, _ schedule: inout Double,
+                         _ netzTask: inout Task<[NetzAir], Never>?) async -> RefractionData {
+        let stored = readStored(lat, lon, ownAir: options.ownAir)
         let p = stored.places, cached = stored.cached
         var seen = Set<String>()
         store.inUse = p.all.map { $0.id }.filter { seen.insert($0).inserted }
-        let notes = Notes()
         var sources = RefractionStatus.Sources()
         let env = self.env
+        // a forced reload asks Open-Meteo again even while a 429's wait runs
+        if options.force { await env.quota.unblock() }
 
         // ── haze (alongside the rest) ──
         let skyBlp = stored.skyBlp
@@ -391,47 +483,43 @@ public final class RefractionLoader: @unchecked Sendable {
         }
 
         // ── the horizon: the stored one, checked about once a day against the server's terrain ──
+        // The base level comes from the person's own candidates (OwnBases), so the horizon is asked for without its points'
         let cachedHorizon = cached.flatMap { c in c.horizonJSON.flatMap { j in c.horizon.map { StoredHorizonSet(header: j, set: $0) } } }
         let storedSet = !options.moon || cachedHorizon?.set.moon != nil ? cachedHorizon : nil
         let checkedBefore = cached?.terrainCheckedAt
-        /// The horizon to use, the server's answer when it was downloaded, when the terrain was checked, and when to ask again.
-        typealias HorizonOutcome = (horizon: StoredHorizonSet?, answer: Data?, checkedAt: Double?, retryS: Double?)
-        let horizonTask = Task { () -> HorizonOutcome in
-            let outcome = await loadHorizon()
-            // with the horizon, so that the first times shown are already the person's own
-            if let h = options.heightM, let set = outcome.horizon?.set, let problem = await self.ownBases.load(lat, lon, heightM: h, set: set, announce: false) {
-                notes.add(problem)
-            }
-            return outcome
+        let firstDays = options.quick && !options.moon && cachedHorizon == nil
+            ? HorizonWindow(from: yesterday(at: p.horizon.lon).description, to: lastForecastDay(at: p.horizon.lon).description) : nil
+        @Sendable func fetchHorizon(_ version: String, days: HorizonWindow? = nil, base: Bool = false) async throws -> HorizonOutcome {
+            var o = HorizonClient.Options(moon: options.moon, outline: true, version: version)
+            o.base = base
+            o.needed = true
+            // with nothing stored, one from before the server's last change is better than none meanwhile
+            o.stale = cachedHorizon == nil
+            o.days = days
+            let h = try await HorizonClient.fetchHorizonForArea(env, lat: p.horizon.lat, lon: p.horizon.lon, options: o)
+            let read = HorizonReader.read(h)
+            if read == nil { _ = try JSONValue.parse(h) } // not JSON: that error
+            guard let set = self.guardHorizon(read, lat, lon) else { throw HorizonRefusedError() }
+            // (an outdated one is compared with the server's terrain the next time, and replaced once the new one is there)
+            let outdated = set.set.outdated == true
+            return (set, h, outdated ? nil : env.now(), outdated ? Self.outdatedRetryS : nil)
         }
-        @Sendable func loadHorizon() async -> HorizonOutcome {
+        let areaTask = Task { () -> HorizonOutcome in
             if !options.terrain { return (nil, nil, nil, nil) }
-            var checkedAt = checkedBefore
-            func fetchHorizon(_ version: String) async throws -> HorizonOutcome {
-                let h = try await HorizonClient.fetchHorizonForArea(env, lat: p.horizon.lat, lon: p.horizon.lon,
-                                                                    options: HorizonClient.Options(moon: options.moon, outline: true, version: version))
-                let read = HorizonReader.read(h)
-                if read == nil { _ = try JSONValue.parse(h) } // not JSON: that error
-                guard let set = self.guardHorizon(read, lat, lon) else { throw HorizonRefusedError() }
-                checkedAt = env.now()
-                return (set, h, checkedAt, nil)
-            }
             do {
-                if storedSet == nil {
-                    let h = try await fetchHorizon(RefractionStore.terrainVersion)
+                guard let storedSet = storedSet else {
+                    let h = try await fetchHorizon(RefractionStore.terrainVersion, days: firstDays)
                     ServerReachability.report(true)
                     return h
                 }
-                if !options.force, let c = checkedAt, env.now() - c < Self.terrainCheckMs { return (storedSet, nil, checkedAt, nil) }
+                if !options.force, let c = checkedBefore, env.now() - c < Self.terrainCheckMs { return (storedSet, nil, checkedBefore, nil) }
                 var o = HorizonClient.Options(area: true, moon: options.moon)
                 o.outline = false
                 let now = try await HorizonClient.fetchTerrainVersion(env, lat: p.horizon.lat, lon: p.horizon.lon, options: o)
                 ServerReachability.report(true)
-                if HorizonClient.sameTerrain(now, HorizonClient.terrainOf(storedSet?.header)) {
-                    return (storedSet, nil, env.now(), nil)
-                }
+                if HorizonClient.sameTerrain(now, HorizonClient.terrainOf(storedSet.header)) { return (storedSet, nil, env.now(), nil) }
                 notes.add("terrain changed here: horizon downloaded again")
-                let v = "\(RefractionStore.terrainVersion).\(now.layers ?? "-").\(now.fine ?? "-").\((now.algo ?? 1).compactString).\(now.base ?? "-")"
+                let v = "\(RefractionStore.terrainVersion).\(now.layers ?? "-").\(now.fine ?? "-").\((now.algo ?? 1).compactString).\(now.base ?? "-").\(now.boundary ?? "-")"
                 return try await fetchHorizon(v)
             } catch {
                 notes.add("horizon", error)
@@ -439,15 +527,30 @@ public final class RefractionLoader: @unchecked Sendable {
                 // connection, or no answer from it (a server error). An answer that something is missing or still being
                 // built, or a horizon refused here, is an answer (Android 66a82ca).
                 if !(error is CancellationError) { ServerReachability.report(Self.serverAnswered(error)) }
-                let retry = (error as? HorizonPendingError)?.retryAfterS
-                return (cachedHorizon, nil, checkedAt, retry)
+                return (cachedHorizon, nil, checkedBefore, (error as? HorizonPendingError)?.retryAfterS)
             }
+        }
+        // the person's own base level, with the horizon, so that the first times shown are already theirs
+        let heightM = options.terrain && !options.typical ? options.heightM.flatMap { $0.isFinite ? $0 : nil } : nil
+        let early = cachedHorizon == nil ? heightM.map { ownBases.early(lat, lon, heightM: $0) } : nil
+        let horizonTask = Task { () -> HorizonOutcome in
+            var outcome = await areaTask.value
+            guard let h = options.heightM, let set = outcome.horizon?.set else { return outcome }
+            if let problem = await self.ownBases.load(lat, lon, heightM: h, set: set, announce: false, early: early) { notes.add(problem) }
+            // without it what stands in is one kept nearby, else the vantage points' candidates: so the horizon that has those
+            if h.isFinite, set.baseLeftOut == true, set.carriesBase, self.ownBases.find(lat, lon, heightM: h, set: set) == nil,
+               self.ownBases.standIn(lat, lon, set: set) == nil {
+                do { outcome = try await fetchHorizon(RefractionStore.terrainVersion, base: true) } catch { notes.add("horizon with base levels", error) }
+            }
+            return outcome
         }
 
         func finish(_ provider: AtmosphereProvider?, normals: WeatherNormals?, forecastFetchedAt: Double?, fromCache: Bool) async -> RefractionData {
             let (horizon, answer, terrainCheckedAt, horizonRetryS) = await horizonTask.value
+            // (a first part is not kept: loadRest stores the whole)
+            let part = horizon?.set.window != nil
             if let h = horizon, let answer = answer {
-                store.writeHorizon(p.horizon, h, answer: answer, checkedAt: terrainCheckedAt)
+                if !part { store.writeHorizon(p.horizon, h, answer: answer, checkedAt: terrainCheckedAt) }
             } else if horizon != nil, let at = terrainCheckedAt, at != cached?.terrainCheckedAt {
                 store.horizonChecked(p.horizon.id, at: at)
             }
@@ -458,30 +561,55 @@ public final class RefractionLoader: @unchecked Sendable {
             sources.hazeForecast = hz.forecastSource
             sources.lightPollution = hz.lightPollution
             if let n = normals { sources.normals = n.name.flatMap { $0.isEmpty ? nil : $0 } ?? n.source ?? n.station }
-            return RefractionData(provider: provider, horizon: horizon?.set, horizonJSON: horizon?.header, normals: normals,
-                                  forecastFetchedAt: forecastFetchedAt, fromCache: fromCache, haze: haze, notes: notes.all,
-                                  horizonRetryS: horizonRetryS, nextCheckAt: nil, retryAt: nil, sources: sources)
+            var data = RefractionData(provider: provider, horizon: horizon?.set, horizonJSON: horizon?.header, normals: normals,
+                                      forecastFetchedAt: forecastFetchedAt, fromCache: fromCache, haze: haze, notes: notes.all,
+                                      horizonRetryS: horizonRetryS, nextCheckAt: nil, retryAt: nil, sources: sources)
+            if part {
+                data.loadRest = { [store] in
+                    guard let whole = try? await fetchHorizon(RefractionStore.terrainVersion), let h = whole.horizon, let answer = whole.answer else { return nil }
+                    store.writeHorizon(p.horizon, h, answer: answer, checkedAt: whole.checkedAt)
+                    return h.set
+                }
+            }
+            return data
         }
         func storeNormals(_ n: WeatherNormals?) {
             guard let n = n, n != cached?.normals, let d = try? JSONEncoder().encode(["normals": n]) else { return }
             store.writeForPlace(p.normals, .normals, d, cell: n.cell.map { .set(.array($0.map { .number($0) })) } ?? .keep)
         }
+        func climate(_ n: WeatherNormals?) -> AtmosphereProvider? { n.flatMap { DataProviders.monthlyClimate($0.climate) } }
 
         guard options.weather else { return await finish(nil, normals: nil, forecastFetchedAt: nil, fromCache: false) }
 
+        let lastDay = lastForecastDay(at: p.forecast.lon)
         var freshForecast: StoredForecast? = nil
-        if !options.force, let f = cached?.forecast {
+        if !options.force, !options.typical, let f = cached?.forecast {
             let runs = await env.runState(ModelRuns.forecastDomains(p.forecast.lat, p.forecast.lon), fetchedAt: f.fetchedAt, fallbackTtlMs: Self.forecastTtlMs)
-            if runs.current && (!options.humidity || Self.snapshotHasHumidity(f.table)) && (!options.seaSurface || !Self.snapshotLacksSeaTemperature(f.table)) {
+            let blocked = await env.openMeteoBlockedUntil() > 0
+            // a stored fallback is never current: Open-Meteo is asked again (unless a 429's wait still runs)
+            if runs.current, f.isPath && !f.isPartial || blocked, (f.through ?? "") >= lastDay.description,
+               !options.humidity || Self.snapshotHasHumidity(f.table), !options.seaSurface || !Self.snapshotLacksSeaTemperature(f.table) {
                 freshForecast = f
             }
         }
         let usableNormals = options.humidity && cached?.normals != nil && cached?.normals?.sunriseDewC == nil ? nil : cached?.normals
 
+        /// cells the place's air and the visible sunrise's share
+        let shared = WeatherCells()
+        let serverAir = options.typical || freshForecast != nil ? nil : Task {
+            await ServerAir.request(env, p.forecast.lat, p.forecast.lon, humidity: options.humidity, seaSurface: options.seaSurface, through: lastDay)
+        }
+        if !options.typical {
+            // from the area's vantage points: it needs no base level of this location's own
+            let storedNetz = cached?.netz
+            netzTask = Task { await self.loadNetzAir(await areaTask.value.horizon?.set, p.horizon, stored: storedNetz, options, shared, notes, serverAir) }
+        }
+
         // ── typical air only ──
         if options.typical {
             let paths = await ServerPathAtmosphere.create(env, lat, lon, days: 1, typical: true)
-            if let pf = options.prefetch { await paths.prefetch(pf.from, pf.days) }
+            var complete = true
+            if let pf = options.prefetch { complete = await paths.prefetch(pf.from, pf.days) }
             if let e = paths.lastError { notes.add("refraction server: \(messageOf(e))") }
             var normals = usableNormals
             if normals == nil {
@@ -490,9 +618,11 @@ public final class RefractionLoader: @unchecked Sendable {
             }
             storeNormals(normals)
             notes.add("typical air only (the printed range runs past the forecast)")
-            sources.climatology = paths.eventCount > 0
-            return await finish(DataProviders.chain([paths.provider, normals.flatMap { DataProviders.monthlyClimate($0.climate) }]),
-                                normals: normals, forecastFetchedAt: nil, fromCache: false)
+            // the days of a print all from one source
+            let serverPaths = complete || normals == nil ? paths : nil
+            if serverPaths == nil { notes.add("part of the server's typical air is missing: the monthly averages for every day") }
+            sources.climatology = (serverPaths?.eventCount ?? 0) > 0
+            return await finish(DataProviders.chain([serverPaths?.provider, climate(normals)]), normals: normals, forecastFetchedAt: nil, fromCache: false)
         }
 
         // ── a fresh forecast in storage: no Open-Meteo request ──
@@ -516,36 +646,57 @@ public final class RefractionLoader: @unchecked Sendable {
             notes.add("forecast from storage (\((((env.now() - fresh.fetchedAt) / 60000).rounded()).compactString) min old)")
             sources.forecast = "stored"
             sources.climatology = (serverPaths?.eventCount ?? 0) > 0
-            return await finish(DataProviders.chain([SnapshotAtmosphereProvider(fresh.table), serverPaths?.provider,
-                                                     normals.flatMap { DataProviders.monthlyClimate($0.climate) }]),
+            return await finish(DataProviders.chain([SnapshotAtmosphereProvider(fresh.table), serverPaths?.provider, climate(normals)]),
                                 normals: normals, forecastFetchedAt: fresh.fetchedAt, fromCache: true)
         }
 
         // ── fetch ──
         let atm = await AutoAtmosphere.load(env, p.forecast.lat, p.forecast.lon, normals: usableNormals, normalsAt: (p.normals.lat, p.normals.lon),
-                                            humidity: options.humidity, seaSurface: options.seaSurface,
-                                            yesterday: yesterdayFrom(cached?.forecast, at: p.forecast.lon, humidity: options.humidity), notes: notes)
+                                            humidity: options.humidity, seaSurface: options.seaSurface, serverAir: serverAir, shared: shared, notes: notes)
         if let pf = options.prefetch, let paths = atm.paths { await paths.prefetch(pf.from, pf.days) }
         let normals = atm.normals ?? cached?.normals
         storeNormals(normals)
         sources.forecast = atm.forecastSource ?? (atm.paths?.eventCount ?? 0 > 0 && atm.paths?.cycle != nil ? "refraction-server" : nil)
         sources.model = atm.path?.model
-        sources.fallbackModel = atm.path?.fbModel
+        sources.fallbackModel = atm.path?.fallbackModel
         sources.climatology = (atm.paths?.eventCount ?? 0) > 0
         let gotForecast = atm.forecastPresent || (atm.paths?.eventCount ?? 0) > 0
         let fetchedAt = env.now()
         let provider = atm.provider
+        // incomplete: the path profiles came back, but a model or the sea temperatures failed
+        let partial = atm.path?.problem != nil
+
+        // A stored path forecast and a download that is not a complete one: the stored one is used with it, and kept rather than overwritten
+        if atm.path == nil || partial, let old = cached?.forecast, old.isPath {
+            let age = "\(((fetchedAt - old.fetchedAt) / 60000).rounded().compactString) min old"
+            let newer = Self.serverRunAvailableAt(atm.paths?.cycle) > old.fetchedAt, serverNewer = !partial && newer
+            notes.add(partial ? "path forecast incomplete; the stored one (\(age)) fills in and is kept"
+                      : serverNewer ? "path forecast download failed; the server's newer run along the path first, then the stored one (\(age))"
+                      : "path forecast download failed; using the stored one (\(age))")
+            let fromStore = Self.pathEventsOnly(SnapshotAtmosphereProvider(old.table))
+            let head: [AtmosphereProvider?] = partial ? [atm.path?.provider, fromStore] : serverNewer ? [atm.paths?.forecastProvider, fromStore] : [fromStore]
+            if !partial && !serverNewer { sources.forecast = "stored" }
+            // what the times rest on: the new download when it is in use, else the stored one
+            return await finish(DataProviders.chain(head + [provider, climate(normals)]), normals: normals,
+                                forecastFetchedAt: partial || serverNewer ? fetchedAt : old.fetchedAt, fromCache: !partial && !serverNewer)
+        }
         if gotForecast {
             let table = Self.snapshot(provider, from: yesterday(at: p.forecast.lon), days: Self.forecastDays)
             let cell = atm.path?.cell
-            let stored = StoredForecast(fetchedAt: fetchedAt, table: table, cell: cell)
-            if let d = try? JSONEncoder().encode(stored) {
-                store.writeForPlace(p.forecast, .forecast, d, cell: cell.map { .set(.array($0.map { .number($0) })) } ?? .keep)
+            let new = StoredForecast(fetchedAt: fetchedAt, table: table, cell: cell, kind: atm.path != nil ? "path" : "fallback",
+                                     partial: partial ? true : nil, through: lastDay.description)
+            if let d = try? JSONEncoder().encode(new) {
+                // (a complete one may have been stored meanwhile)
+                store.writeForPlace(p.forecast, .forecast, d, cell: cell.map { .set(.array($0.map { .number($0) })) } ?? .keep, unless: partial ? { now in
+                    guard let f = try? JSONDecoder().decode(StoredForecast.self, from: now) else { return false }
+                    return f.isPath && !f.isPartial && env.now() - f.fetchedAt <= Self.forecastMaxAgeMs
+                } : nil)
             }
         } else if let cf = cached?.forecast {
             notes.add("forecast download failed; using the stored one")
             sources.forecast = "stored"
-            return await finish(cached?.provider ?? provider, normals: normals, forecastFetchedAt: cf.fetchedAt, fromCache: true)
+            return await finish(DataProviders.chain([SnapshotAtmosphereProvider(cf.table), climate(cached?.normals)]), normals: normals,
+                                forecastFetchedAt: cf.fetchedAt, fromCache: true)
         }
         return await finish(provider, normals: normals, forecastFetchedAt: gotForecast ? fetchedAt : nil, fromCache: false)
     }
@@ -567,9 +718,19 @@ public final class RefractionLoader: @unchecked Sendable {
 /// auto-atmosphere.js as refraction-data.js runs it (wait: true): the path profiles (else, only if they fail, NWS,
 /// then Open-Meteo's single point), the server's profiles and the monthly normals, all at once.
 enum AutoAtmosphere {
+    /// The path profiles, from our server ready made or worked out here.
+    struct Path {
+        let provider: AtmosphereProvider
+        let model: String
+        let fallbackModel: String?
+        let cell: [Double]?
+        /// What is missing from them.
+        let problem: Error?
+    }
+
     struct Result {
         var provider: AtmosphereProvider
-        var path: OpenMeteoPathAtmosphere?
+        var path: Path?
         var paths: ServerPathAtmosphere?
         var normals: WeatherNormals?
         var forecastSource: String?
@@ -577,15 +738,19 @@ enum AutoAtmosphere {
     }
 
     static func load(_ env: DataEnvironment, _ lat: Double, _ lon: Double, normals given: WeatherNormals?, normalsAt: (Double, Double),
-                     humidity: Bool, seaSurface: Bool, yesterday: AtmosphereProvider?, notes: RefractionLoader.Notes) async -> Result {
+                     humidity: Bool, seaSurface: Bool, serverAir: Task<ServerAir?, Never>?, shared: WeatherCells, notes: RefractionLoader.Notes) async -> Result {
         let timeout = 20.0, pathTimeout = 60.0
-        async let forecastR: (OpenMeteoPathAtmosphere?, AtmosphereProvider?, String?) = {
-            var path: OpenMeteoPathAtmosphere? = nil
+        async let forecastR: (Path?, AtmosphereProvider?, String?) = {
+            if let a = await serverAir?.value {
+                let path = Path(provider: SnapshotAtmosphereProvider(a.place.table), model: a.place.model, fallbackModel: a.place.fallbackModel, cell: a.place.cell, problem: nil)
+                return (path, path.provider, "open-meteo-path")
+            }
             do {
-                path = try await OpenMeteoPathAtmosphere.create(env, lat, lon, options: .init(humidity: humidity, seaSurfaceTemperature: seaSurface, timeout: pathTimeout))
-                if let e = path?.lastError { notes.add("Open-Meteo path profiles (partly)", e) }
+                let p = try await OpenMeteoPathAtmosphere.create(env, lat, lon, options: .init(humidity: humidity, seaSurfaceTemperature: seaSurface,
+                                                                                              timeout: pathTimeout, shared: shared))
+                if let e = p.lastError { notes.add("Open-Meteo path profiles (partly)", e) }
+                return (Path(provider: p.provider, model: p.model, fallbackModel: p.fbModel, cell: p.cell, problem: p.lastError), p.provider, "open-meteo-path")
             } catch { notes.add("Open-Meteo path profiles", error) }
-            if let path = path { return (path, path.provider, "open-meteo-path") }
             // the single-temperature forecast, only now that the paths failed
             do {
                 let n = try await PointForecasts.nwsForecast(env, lat, lon, timeout: timeout)
@@ -612,7 +777,9 @@ enum AutoAtmosphere {
             return try? await PointForecasts.nearestNormals(env, normalsAt.0, normalsAt.1, timeout: timeout)
         }()
         let (fcst, paths, normals) = await (forecastR, pathsR, normalsR)
-        let provider = DataProviders.chain([fcst.1, yesterday, paths.provider, normals.flatMap { DataProviders.monthlyClimate($0.climate) }])
+        // without the path profiles: the server's forecast along the path (GFS, about 7 days), then the single temperature for the dates it
+        // doesn't reach
+        let provider = DataProviders.chain((fcst.0 != nil ? [fcst.1] : [paths.forecastProvider, fcst.1]) + [paths.provider, normals.flatMap { DataProviders.monthlyClimate($0.climate) }])
         return Result(provider: provider, path: fcst.0, paths: paths, normals: normals, forecastSource: fcst.2, forecastPresent: fcst.1 != nil)
     }
 }
