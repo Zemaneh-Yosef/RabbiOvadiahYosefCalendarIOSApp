@@ -33,7 +33,11 @@ struct MainView: App {
 struct ContentView: View {
     
     @ObservedObject private var router = TabRouter.shared
-    /// The first frame shows a shimmer instead of the zemanim, which take far longer to build (see AppLaunch).
+    /// The first frame is only the splash, so that its tree grows from the start; the tabs are built under it (see AppLaunch).
+    @State private var showsTabs = SplashView.hasPlayed
+    /// The splash can fade into them.
+    @State private var tabsAreThere = false
+    /// The tabs show a shimmer at first instead of the zemanim, which take far longer to build.
     @State private var showsZmanim = false
     @State private var showsSplash = !SplashView.hasPlayed
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -101,15 +105,26 @@ struct ContentView: View {
     }
 
     var body: some View {
-        content
-            .onAppear {
-                if router.selectedTab != TabRouter.zmanim { AppLaunch.openedOnAnotherTab() }
+        ZStack {
+            if showsTabs || router.openedByShortcut { // a shortcut has no splash to wait for
+                content
+                    .onAppear {
+                        tabsAreThere = true
+                        if router.selectedTab != TabRouter.zmanim { AppLaunch.openedOnAnotherTab() }
+                    }
+            } else {
+                Color(.systemBackground).ignoresSafeArea()
+                    .onAppear {
+                        // onAppear comes before the frame is on screen: let it be drawn first
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { showsTabs = true }
+                    }
             }
-            .overlay {
-                if showsSplash && !router.openedByShortcut {
-                    SplashView(isCutShort: router.zmanimAreReady) { showsSplash = false }.ignoresSafeArea()
-                }
+        }
+        .overlay {
+            if showsSplash && !router.openedByShortcut {
+                SplashView(isAppThere: tabsAreThere, isCutShort: router.zmanimAreReady) { showsSplash = false }.ignoresSafeArea()
             }
+        }
     }
 
     @ViewBuilder
