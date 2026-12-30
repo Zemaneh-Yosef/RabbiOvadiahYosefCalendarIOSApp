@@ -211,7 +211,7 @@ public struct ServerHorizon: Sendable {
     let pts: [HorizonPoint]
     let az: [Double]
 
-    public init(_ profile: [HorizonPoint]?) {
+    public init(_ profile: HorizonProfile?) {
         pts = (profile ?? []).filter { $0.isDem && $0.distanceKm != nil }.sorted { HorizonScene.norm($0.azimuthDeg) < HorizonScene.norm($1.azimuthDeg) }
         az = pts.map { HorizonScene.norm($0.azimuthDeg) }
     }

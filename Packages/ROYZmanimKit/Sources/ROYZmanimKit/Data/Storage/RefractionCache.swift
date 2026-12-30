@@ -4,9 +4,15 @@ import Foundation
 /// keeps in IndexedDB (refraction-data.js). Every read and write is best-effort: a failing store means downloads.
 public protocol RefractionCache: AnyObject, Sendable {
     func read(_ key: String) -> Data?
+    /// As `read`, for data that are kept and read bit by bit: they needn't be in memory.
+    func readInPlace(_ key: String) -> Data?
     func write(_ key: String, _ value: Data) throws
     func remove(_ key: String)
     func allKeys() -> [String]
+}
+
+extension RefractionCache {
+    public func readInPlace(_ key: String) -> Data? { read(key) }
 }
 
 /// In memory, for tests and previews.
@@ -54,6 +60,10 @@ public final class FileRefractionCache: RefractionCache, @unchecked Sendable {
     private func url(_ key: String) -> URL { directory.appendingPathComponent(Self.fileName(key)) }
 
     public func read(_ key: String) -> Data? { try? Data(contentsOf: url(key)) }
+
+    /// Mapped: `write` puts another file in its place and never changes this one, which stays readable, also once it is removed, until
+    /// nothing uses it.
+    public func readInPlace(_ key: String) -> Data? { try? Data(contentsOf: url(key), options: .alwaysMapped) }
 
     public func write(_ key: String, _ value: Data) throws {
         lock.lock(); defer { lock.unlock() }

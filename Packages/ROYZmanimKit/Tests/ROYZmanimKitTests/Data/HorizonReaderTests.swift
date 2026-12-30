@@ -25,7 +25,7 @@ final class HorizonReaderTests: XCTestCase {
         func bits(_ h: StoredHorizonSet?) -> [UInt64] {
             var numbers: [Double] = []
             for point in h?.set.points ?? [] {
-                for p in (point.sunrise ?? []) + (point.sunset ?? []) {
+                for p in Array(point.sunrise ?? []) + Array(point.sunset ?? []) {
                     let single: [Double?] = [p.azimuthDeg, p.distanceKm, p.heightM, p.floorM, p.elevationDeg]
                     numbers += single.compactMap { $0 }
                     for pair in (p.alternates ?? []) + (p.baseCandidates ?? []) { numbers += pair }

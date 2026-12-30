@@ -17,12 +17,14 @@ public enum SunriseVantage {
 
     /// The DEM entry of a spot's horizon nearest an azimuth, if within 1 degree.
     public static func entry(_ spot: HorizonSetPoint, _ event: SolarEvent, azDeg: Double) -> HorizonPoint? {
-        var best: HorizonPoint? = nil, bestD = Double.infinity
-        for e in spot.horizon(event) ?? [] where e.distanceKm != nil {
-            let d = azGap(e.azimuthDeg, azDeg)
-            if d < bestD { best = e; bestD = d }
+        let profile = spot.horizon(event) ?? []
+        var best: Int? = nil, bestD = Double.infinity
+        for i in profile.indices {
+            let d = azGap(profile.azimuthDeg(at: i), azDeg)
+            // (only one that would be the nearest is made)
+            if d < bestD, profile.stored != nil || profile[i].distanceKm != nil { best = i; bestD = d }
         }
-        return bestD <= 1 ? best : nil
+        return bestD <= 1 ? best.map { profile[$0] } : nil
     }
 
     /// The entry nearest an azimuth among both events' horizons (they cover the year's sunrise and sunset directions).

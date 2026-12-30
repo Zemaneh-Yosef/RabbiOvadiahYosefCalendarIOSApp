@@ -127,6 +127,7 @@ the same rules in its own `app/CALCULATION-INVARIANTS.md`: change both together.
 
 * Data whose source reported no cell, or for the averages one that is not the grid's, serve only the place they were asked for.
 * What several places share (a horizon, a forecast's air, the years of haze) is in memory once.
+* A stored horizon is read in place from its file. The sunrise directions of the week are also held in memory: that changes no time.
 
 ## What is stored of a forecast
 

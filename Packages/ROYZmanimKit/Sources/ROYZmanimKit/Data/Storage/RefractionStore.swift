@@ -84,7 +84,7 @@ final class RefractionStore: @unchecked Sendable {
     // ── what is kept of the storage in memory ──
 
     /// The horizon used last: the places it serves share it, as each copy of a city's takes tens of MB. (One: another is read again.)
-    private struct KeptHorizon { let id: String; let horizon: StoredHorizonSet; var checkedAt: Double? }
+    private struct KeptHorizon { let id: String; let horizon: StoredHorizonSet; var checkedAt: Double?; let jsonSize: Int? }
     private var keptHorizon: KeptHorizon?
     /// One horizon is read at a time, so that two threads don't each read their own. Taken before the other locks.
     private let horizonReading = NSLock()
@@ -294,18 +294,18 @@ final class RefractionStore: @unchecked Sendable {
         keeping.unlock()
         // (checked at another time: the widget or the app stored it since)
         if let k = mine, k.checkedAt == cells()[id]?["horizon"]?["checkedAt"]?.number {
-            return ReadHorizon(horizon: k.horizon, checkedAt: k.checkedAt, jsonSize: nil)
+            return ReadHorizon(horizon: k.horizon, checkedAt: k.checkedAt, jsonSize: k.jsonSize)
         }
         // let go of before another is read: a calendar still shown has its own hold on it
         keeping.lock(); keptHorizon = nil; keeping.unlock()
         guard let read = readStoredHorizon(id) else { return nil }
         keeping.lock(); defer { keeping.unlock() }
-        if writes == before { keptHorizon = KeptHorizon(id: id, horizon: read.horizon, checkedAt: read.checkedAt) }
+        if writes == before { keptHorizon = KeptHorizon(id: id, horizon: read.horizon, checkedAt: read.checkedAt, jsonSize: read.jsonSize) }
         return read
     }
 
     private func readStoredHorizon(_ id: String) -> ReadHorizon? {
-        guard let d = cache.read(Self.key(.horizon, id)) else { return nil }
+        guard let d = cache.readInPlace(Self.key(.horizon, id)) else { return nil }
         let checkedAt = cells()[id]?["horizon"]?["checkedAt"]?.number
         if PackedHorizon.isPacked(d) { return PackedHorizon.unpack(d).map { ReadHorizon(horizon: $0, checkedAt: checkedAt, jsonSize: nil) } }
         guard let h = HorizonReader.read(d, member: AsJSON.horizon) else { return nil }
@@ -314,28 +314,39 @@ final class RefractionStore: @unchecked Sendable {
 
     private func storedArea(_ id: String) -> JSONValue? {
         kept({ keptAreas[id] }, { keptAreas[id] = .some($0) }) { () -> JSONValue? in
-            guard let d = cache.read(Self.key(.horizon, id)) else { return nil }
+            guard let d = cache.readInPlace(Self.key(.horizon, id)) else { return nil }
             return (PackedHorizon.isPacked(d) ? PackedHorizon.header(d) : HorizonReader.header(d, member: AsJSON.horizon))?["area"]
         }
     }
 
-    /// Stores a horizon the server sent (`answer`).
-    func writeHorizon(_ place: Spot, _ h: StoredHorizonSet, answer: Data, checkedAt: Double?) {
-        let data = PackedHorizon.pack(h)
+    /// Stores a horizon the server sent (`answer`). Returns it as it is read in place from the storage (or `h`, when it can't be).
+    @discardableResult
+    func writeHorizon(_ place: Spot, _ h: StoredHorizonSet, answer: Data, checkedAt: Double?) -> StoredHorizonSet {
+        let packed = PackedHorizon.pack(h)
+        let data = packed
             ?? Data("{\"\(AsJSON.horizon)\":".utf8) + answer + Data(",\"\(AsJSON.checkedAt)\":\(checkedAt.map { "\($0)" } ?? "null")}".utf8)
         writeForPlace(place, .horizon, data, cell: .set(Self.horizonCell(h.header, checkedAt: checkedAt)))
-        keeping.lock(); defer { keeping.unlock() }
-        keptHorizon = KeptHorizon(id: place.id, horizon: h, checkedAt: checkedAt)
+        // (not another one, still there when this one couldn't be written)
+        guard packed != nil, cache.readInPlace(Self.key(.horizon, place.id)) == data else { return h }
+        return readHorizon(place.id)?.horizon ?? h
     }
 
-    /// Packs a horizon an older version of the app stored as JSON, once (unless another was stored meanwhile).
-    func packHorizon(_ id: String, _ read: ReadHorizon) {
-        guard let size = read.jsonSize, let packed = PackedHorizon.pack(read.horizon) else { return }
+    /// Packs a horizon an older version of the app stored as JSON, once (unless another was stored meanwhile). Returns it as it is read
+    /// from then on; nil: it isn't packed.
+    @discardableResult
+    func packHorizon(_ id: String, _ read: ReadHorizon) -> ReadHorizon? {
+        guard let size = read.jsonSize, let packed = PackedHorizon.pack(read.horizon), replace(id, packed, size: size, checkedAt: read.checkedAt) else { return nil }
+        return readHorizon(id).flatMap { $0.jsonSize == nil ? $0 : nil }
+    }
+
+    private func replace(_ id: String, _ packed: Data, size: Int, checkedAt: Double?) -> Bool {
         lock.lock(); defer { lock.unlock() }
-        guard let now = cache.read(Self.key(.horizon, id)), now.count == size, !PackedHorizon.isPacked(now) else { return }
+        guard let now = cache.readInPlace(Self.key(.horizon, id)), now.count == size, !PackedHorizon.isPacked(now) else { return false }
         // the time first: were it lost, the terrain would only be checked again
-        setCheckedAt(id, read.checkedAt)
-        try? cache.write(Self.key(.horizon, id), packed)
+        setCheckedAt(id, checkedAt)
+        guard (try? cache.write(Self.key(.horizon, id), packed)) != nil else { return false }
+        forget(horizon: true)
+        return true
     }
 
     /// The stored horizon is still the server's (checked daily: only this small entry is written for it).

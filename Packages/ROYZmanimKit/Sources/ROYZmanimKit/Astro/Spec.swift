@@ -321,8 +321,8 @@ public struct HorizonSetPoint: Codable, Sendable, Hashable {
     public var ground: Double
     public var height: Double
     public var groundM: Double?
-    public var sunrise: [HorizonPoint]?
-    public var sunset: [HorizonPoint]?
+    public var sunrise: HorizonProfile?
+    public var sunset: HorizonProfile?
     public var wins: [String: [[Double]]]?
     public var base: JSONValue?
     /// With a part of the horizon (`HorizonSet.window`): by event, the whole horizon's lowest floor (nil: none has one) and its lowest
@@ -333,11 +333,12 @@ public struct HorizonSetPoint: Codable, Sendable, Hashable {
                 sunrise: [HorizonPoint]? = nil, sunset: [HorizonPoint]? = nil,
                 wins: [String: [[Double]]]? = nil, base: JSONValue? = nil, lowest: [String: [Double?]]? = nil) {
         self.lat = lat; self.lon = lon; self.ground = ground; self.height = height; self.groundM = groundM
-        self.sunrise = sunrise; self.sunset = sunset; self.wins = wins; self.base = base; self.lowest = lowest
+        self.sunrise = sunrise.map { HorizonProfile($0) }; self.sunset = sunset.map { HorizonProfile($0) }
+        self.wins = wins; self.base = base; self.lowest = lowest
     }
 
     /// The horizon for an event (JS `p[event]`).
-    public func horizon(_ event: SolarEvent) -> [HorizonPoint]? { event == .sunrise ? sunrise : sunset }
+    public func horizon(_ event: SolarEvent) -> HorizonProfile? { event == .sunrise ? sunrise : sunset }
 }
 
 /// The server's area for an area=auto horizon (horizon-client.js AreaInfo). bbox = [south, west, north, east].
@@ -450,7 +451,7 @@ public struct HorizonSet: Codable, Sendable, Hashable {
 
     /// Whether the place has a base level: the server says so, or its candidates are here.
     public var carriesBase: Bool {
-        hasBase ?? points.contains { p in [p.sunrise, p.sunset].contains { ($0 ?? []).contains { !($0.baseCandidates ?? []).isEmpty } } }
+        hasBase ?? points.contains { $0.sunrise?.carriesBase ?? false || $0.sunset?.carriesBase ?? false }
     }
 
     /// Whether the set has the directions of a date (a part has only its days').

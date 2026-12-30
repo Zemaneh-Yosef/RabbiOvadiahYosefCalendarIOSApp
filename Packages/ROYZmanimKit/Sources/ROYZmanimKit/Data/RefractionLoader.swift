@@ -243,7 +243,7 @@ public final class RefractionLoader: @unchecked Sendable {
 
     func readStored(_ lat: Double, _ lon: Double, ownAir: [SolarEvent] = Options().ownAir) -> Stored {
         let places = store.placesFor(lat, lon)
-        let stat = store.readHorizon(places.horizon.id)
+        var stat = store.readHorizon(places.horizon.id)
         var forecast = store.readDecoded(RefractionStore.key(.forecast, places.forecast.id), StoredForecast.self)
         let storedNormals = store.readJSON(RefractionStore.key(.normals, places.normals.id))?["normals"]
         let storedHaze = store.readDecoded(RefractionStore.key(.haze, places.haze.id), StoredHaze.self)
@@ -260,10 +260,13 @@ public final class RefractionLoader: @unchecked Sendable {
         let haze = hazeFromStored(storedHaze, blp: skyBlp)
         let normals = storedNormals.flatMap { try? $0.decode(WeatherNormals.self) }
         if stat == nil && forecast == nil && haze == nil && normals == nil && netz == nil { return Stored(places: places, cached: nil, skyBlp: skyBlp, hasSky: sky != nil) }
-        let h = guardHorizon(stat?.horizon, lat, lon)
-        if h != nil, let stat = stat, stat.jsonSize != nil {
-            DispatchQueue.global(qos: .utility).async { [store] in store.packHorizon(places.horizon.id, stat) }
+        var h = guardHorizon(stat?.horizon, lat, lon)
+        // (before it is used: read from JSON, it is all in memory)
+        if h != nil, let read = stat, read.jsonSize != nil, let packed = store.packHorizon(places.horizon.id, read) {
+            stat = packed
+            h = packed.horizon
         }
+        h?.set.holdWeek(from: yesterday(at: lon), latitude: lat)
         return Stored(places: places, cached: CachedRefraction(horizon: h?.set, horizonJSON: h?.header, normals: normals, forecast: forecast, haze: haze,
                                                               terrainCheckedAt: stat?.checkedAt, netz: netz), skyBlp: skyBlp, hasSky: sky != nil)
     }
@@ -549,11 +552,15 @@ public final class RefractionLoader: @unchecked Sendable {
         }
 
         func finish(_ provider: AtmosphereProvider?, normals: WeatherNormals?, forecastFetchedAt: Double?, fromCache: Bool) async -> RefractionData {
-            let (horizon, answer, terrainCheckedAt, horizonRetryS) = await horizonTask.value
+            let (got, answer, terrainCheckedAt, horizonRetryS) = await horizonTask.value
+            var horizon = got
             // (a first part is not kept: loadRest stores the whole)
             let part = horizon?.set.window != nil
             if let h = horizon, let answer = answer {
-                if !part { store.writeHorizon(p.horizon, h, answer: answer, checkedAt: terrainCheckedAt) }
+                if !part {
+                    horizon = store.writeHorizon(p.horizon, h, answer: answer, checkedAt: terrainCheckedAt)
+                    horizon?.set.holdWeek(from: yesterday(at: lon), latitude: lat)
+                }
             } else if horizon != nil, let at = terrainCheckedAt, at != cached?.terrainCheckedAt {
                 store.horizonChecked(p.horizon.id, at: at)
             }
@@ -568,10 +575,11 @@ public final class RefractionLoader: @unchecked Sendable {
                                       forecastFetchedAt: forecastFetchedAt, fromCache: fromCache, haze: haze, notes: notes.all,
                                       horizonRetryS: horizonRetryS, nextCheckAt: nil, retryAt: nil, sources: sources)
             if part {
-                data.loadRest = { [store] in
+                data.loadRest = { [store, week = yesterday(at: lon)] in
                     guard let whole = try? await fetchHorizon(RefractionStore.terrainVersion), let h = whole.horizon, let answer = whole.answer else { return nil }
-                    store.writeHorizon(p.horizon, h, answer: answer, checkedAt: whole.checkedAt)
-                    return h.set
+                    let set = store.writeHorizon(p.horizon, h, answer: answer, checkedAt: whole.checkedAt).set
+                    set.holdWeek(from: week, latitude: lat)
+                    return set
                 }
             }
             return data

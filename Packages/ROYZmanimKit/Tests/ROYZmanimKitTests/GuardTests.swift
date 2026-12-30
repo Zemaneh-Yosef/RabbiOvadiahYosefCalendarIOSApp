@@ -29,7 +29,9 @@ final class GuardTests: XCTestCase {
     func testHorizonVerdicts() throws {
         let point = Fixtures.horizon("horizon-jerusalem-point.json"), coast = Fixtures.horizon("horizon-telaviv-coast.json")
         var far = point; far.points[0].lat += 0.1
-        var steep = point; steep.points[0].sunrise![3].heightM = 4000; steep.points[0].sunrise![3].distanceKm = 1.0
+        var steep = point, ridges = Array(point.points[0].sunrise!)
+        ridges[3].heightM = 4000; ridges[3].distanceKm = 1.0
+        steep.points[0].sunrise = HorizonProfile(ridges)
         var inArea = point; inArea.area = try J(.object(["id": .string("x"), "name": .string("Area"), "bbox": .array([31.7, 35.1, 31.85, 35.3].map { .number($0) })])).decode(AreaInfo.self)
         var outArea = point; outArea.area = try J(.object(["id": .string("y"), "name": .string("Elsewhere"), "bbox": .array([32.7, 35.1, 32.85, 35.3].map { .number($0) })])).decode(AreaInfo.self)
         let cases: [String: (HorizonSet, Double, Double)] = ["point": (point, 31.778, 35.235), "coast": (coast, 32.08, 34.768), "far": (far, 31.778, 35.235),

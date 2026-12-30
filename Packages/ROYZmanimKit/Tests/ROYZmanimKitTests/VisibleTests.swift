@@ -94,7 +94,7 @@ final class VisibleTests: XCTestCase {
                     ridge.floorM = 0
                     ridges.append(ridge)
                 }
-                spot.sunrise = ridges
+                spot.sunrise = HorizonProfile(ridges)
                 if k == winner { spot.wins = ["sunrise": [[89.1, 93]]] }
                 spots.append(spot)
             }

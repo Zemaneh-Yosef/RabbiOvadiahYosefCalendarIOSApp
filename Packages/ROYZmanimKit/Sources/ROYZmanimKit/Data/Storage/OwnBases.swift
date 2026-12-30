@@ -176,7 +176,7 @@ public final class OwnBases: @unchecked Sendable {
         // land's ground, not hundreds of metres above it
         if heightM <= 0 && got.points[0].ground < 0 { got = try await ask(lat, lon, got.points[0].ground, base) }
         // the entries are directions with their candidates and no ridge
-        func entries(_ list: [HorizonPoint]?) -> [HorizonPoint]? {
+        func entries(_ list: HorizonProfile?) -> [HorizonPoint]? {
             list?.map { HorizonPoint(azimuthDeg: $0.azimuthDeg, distanceKm: 0, heightM: 0, baseCandidates: $0.baseCandidates) }
         }
         let p = got.points[0]

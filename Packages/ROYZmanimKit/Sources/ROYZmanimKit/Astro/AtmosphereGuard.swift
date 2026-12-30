@@ -233,7 +233,8 @@ public enum AtmosphereGuard {
                 return "observer \(fmt(p.height)) m at \(fmt(p.lat)), \(fmt(p.lon))"
             }
             for event in SolarEvent.allCases {
-                guard let entries = p.horizon(event) else { continue }
+                // (a stored one's directions were checked before they were stored, and its checksum says they are still the same)
+                guard let entries = p.horizon(event), entries.stored == nil else { continue }
                 for e in entries {
                     if !within(e.azimuthDeg, (-360, 720)) { return "\(event.rawValue) azimuth \(fmt(e.azimuthDeg))" }
                     if e.distanceKm == nil, let el = e.elevationDeg {
