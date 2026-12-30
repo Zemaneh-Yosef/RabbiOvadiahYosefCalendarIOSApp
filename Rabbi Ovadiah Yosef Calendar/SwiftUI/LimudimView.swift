@@ -77,7 +77,7 @@ struct LimudimView: View {
         limudim = Self.limudim(on: GlobalStruct.jewishCalendar, seeMore: seeMore)
     }
 
-    /// The day's limudim; `seeMore` adds the ones under "See more...".
+    /// The day's limudim; `seeMore` adds the ones under "See more…".
     static func limudim(on jewishCalendar: JewishCalendar, seeMore: Bool) -> [ZmanListEntry] {
         var limudim = jewishCalendar.dailyLimudim()
         if !seeMore {
@@ -410,7 +410,7 @@ struct LimudimView: View {
                     }
                     
                     if !seeMore && limudim.count >= 4 {
-                        centeredButton(title: "See more...") {
+                        centeredButton(title: "See more…".localized()) {
                             seeMore = true
                             syncCalendarDates()
                         }

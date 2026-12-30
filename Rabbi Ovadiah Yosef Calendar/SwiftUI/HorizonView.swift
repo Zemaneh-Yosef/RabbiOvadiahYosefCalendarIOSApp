@@ -948,6 +948,9 @@ struct HorizonView: View {
 
     // MARK: The controls
 
+    /// The step labels shrink this far, rather than being cut off, where the controls are narrow (beside the picture on an iPhone Duo).
+    private let stepLabelMinimumScale = 0.6
+
     private var controls: some View {
         VStack(alignment: .leading, spacing: 12) {
             Picker(selection: Binding(get: { viewModel.ev }, set: { viewModel.face($0) })) {
@@ -977,10 +980,11 @@ struct HorizonView: View {
                                       set: { viewModel.time = range.from.addingTimeInterval($0.rounded()) }),
                        in: 0...span) { Text("Time") }
                     .accessibilityValue(Text(verbatim: timeText(t) ?? ""))
-                HStack(spacing: 6) {
+                HStack(spacing: 4) {
                     ForEach([(-600.0, "−10m"), (-60, "−1m"), (-10, "−10s"), (10, "+10s"), (60, "+1m"), (600, "+10m")], id: \.0) { step in
                         Button { viewModel.time = t.addingTimeInterval(step.0) } label: {
-                            Text(verbatim: step.1).font(.caption.monospacedDigit()).lineLimit(1).frame(maxWidth: .infinity)
+                            Text(verbatim: step.1).font(.caption.monospacedDigit()).lineLimit(1)
+                                .minimumScaleFactor(stepLabelMinimumScale).frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)

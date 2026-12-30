@@ -118,7 +118,11 @@ struct Rabbi_Ovadiah_Yosef_Calendar_WidgetEntryView : View {
     var entry: Provider.Entry
     
     @Environment(\.widgetFamily) var family
-    
+
+    /// The system's margins are off for this widget: this keeps the medium size's text off the edges, and long zman names shrink this far to fit.
+    private let mediumMargin: CGFloat = 12
+    private let mediumMinimumScale = 0.7
+
     @ViewBuilder
     var body: some View {
         if #available(iOSApplicationExtension 16.0, *), family.isLockScreen {
@@ -239,6 +243,9 @@ struct Rabbi_Ovadiah_Yosef_Calendar_WidgetEntryView : View {
                     }
                 }
             }
+            .multilineTextAlignment(.center)
+            .minimumScaleFactor(mediumMinimumScale)
+            .padding(.horizontal, mediumMargin)
         default:
             VStack {
                 Text(String(entry.isAfterSunset ? "🌙 " : "☀️ ").appending(entry.hebrewDate.joined(separator: " ")))

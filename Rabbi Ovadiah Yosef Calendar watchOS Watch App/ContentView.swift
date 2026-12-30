@@ -33,6 +33,7 @@ struct ContentView: View {
     @State private var zmanimList: [ZmanListEntry] = []
     @StateObject private var settings = InterfaceController()
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.layoutDirection) private var layoutDirection
 
     /// Like the Wear OS app: the next zman first fills the screen, and the first scroll, crown turn or tap shrinks it into its row in the list.
     @State private var showFullScreenZman = false
@@ -159,12 +160,13 @@ struct ContentView: View {
         zman.format(defaults: defaults, timezone: timezone, secondTreatment: entry.secondTreatment)
     }
 
-    /// Title and time in one row, in the order the user chose (time first for Hebrew).
+    /// Title and time in one row. Hebrew titles are on the right with the time on the left, like the Wear OS app;
+    /// a watch set to Hebrew already lays the row out from the right, so there the title comes first.
     @ViewBuilder
     private func zmanRowContent(title: String, time: String, upcoming: Bool) -> some View {
         let titleText = Text(title).fontWeight(upcoming ? .bold : .regular)
         let timeText = Text(time).fontWeight(upcoming ? .bold : .regular)
-        if defaults.bool(forKey: "isZmanimInHebrew") {
+        if defaults.bool(forKey: "isZmanimInHebrew") && layoutDirection == .leftToRight {
             timeText
             Spacer()
             titleText
