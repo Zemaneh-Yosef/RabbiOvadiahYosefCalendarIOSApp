@@ -12,6 +12,7 @@ public final class ROYZmanimProvider: @unchecked Sendable {
     public let status: RefractionStatus
     private let env: DataEnvironment
 
+    /// A place's data: every location they serve has the same (`RefractionStore.Places.key`).
     private struct Entry {
         var context: ROYZmanimContext; var loadedAt: Double?; var recheckMs: Double?
         /// The height its load asked the base level for; nil: elevation was off.
@@ -22,8 +23,17 @@ public final class ROYZmanimProvider: @unchecked Sendable {
     /// Posted on the main thread when the rest of a place's horizon arrived after its first days' (`context(for:settings:force:quick:)`):
     /// days past the forecast have a visible sunrise now.
     public static let horizonDidComplete = Notification.Name("ROYZmanimHorizonDidComplete")
+    /// An entry, kept in memory by what uses its context (a calendar, `recent`).
+    private struct Slot {
+        weak var context: ROYZmanimContext?
+        var loadedAt, recheckMs, heightM: Double?
+        var rest: Task<Void, Never>?
+    }
     private let lock = NSLock()
-    private var entries: [String: Entry] = [:]
+    private var entries: [String: Slot] = [:]
+    /// The place used last, and the one before while it shares its horizon (a phone at the edge of two): others stay in memory only while
+    /// something uses them, and are read again from storage when they are asked for (Android's RecentData).
+    private var recent: [(key: String, horizon: String, context: ROYZmanimContext)] = []
 
     /// - cacheDirectory: where the downloaded data is kept (an app-group container, so the widget and the watch
     ///   extension's host can read what the app loaded).
@@ -40,17 +50,38 @@ public final class ROYZmanimProvider: @unchecked Sendable {
         loader = RefractionLoader(environment: environment, cache: cache, status: status)
     }
 
-    private static func key(_ geo: GeoLocation, _ s: ROYZmanimSettings) -> String {
-        "\(RefractionStatus.placeId(geo.getLatitude(), geo.getLongitude()))|\(s.weather)\(s.terrain)\(s.haze)\(s.humidity)\(s.seaSurfaceLayer)"
-    }
+    private func key(_ geo: GeoLocation, _ s: ROYZmanimSettings) -> String { key(geo.getLatitude(), geo.getLongitude(), Self.switches(s)) }
+    private func key(_ lat: Double, _ lon: Double, _ switches: String) -> String { "\(loader.store.placesFor(lat, lon).key)|\(switches)" }
+    private static func switches(_ s: ROYZmanimSettings) -> String { "\(s.weather)\(s.terrain)\(s.haze)\(s.humidity)\(s.seaSurfaceLayer)" }
 
     /// The height a calendar for the place measures its base level from; nil: elevation is off.
     private static func heightM(_ geo: GeoLocation, _ s: ROYZmanimSettings) -> Double? {
         s.elevationChoice.resolved(inIsrael: s.inIsrael) ? geo.getElevation() : nil
     }
 
-    private func entry(_ key: String) -> Entry? { lock.lock(); defer { lock.unlock() }; return entries[key] }
-    private func store(_ key: String, _ e: Entry) { lock.lock(); entries[key] = e; lock.unlock() }
+    private func entry(_ key: String) -> Entry? { lock.lock(); defer { lock.unlock() }; return get(key) }
+    private func store(_ key: String, _ e: Entry) { lock.lock(); defer { lock.unlock() }; put(key, e) }
+
+    /// The lock is held.
+    private func get(_ key: String) -> Entry? {
+        guard let s = entries[key], let c = s.context else { return nil }
+        keep(key, c)
+        return Entry(context: c, loadedAt: s.loadedAt, recheckMs: s.recheckMs, heightM: s.heightM, rest: s.rest)
+    }
+
+    /// The lock is held.
+    private func put(_ key: String, _ e: Entry) {
+        keep(key, e.context)
+        entries = entries.filter { $0.value.context != nil }
+        entries[key] = Slot(context: e.context, loadedAt: e.loadedAt, recheckMs: e.recheckMs, heightM: e.heightM, rest: e.rest)
+    }
+
+    private func keep(_ key: String, _ c: ROYZmanimContext) {
+        let horizon = String(key.prefix { $0 != "|" })
+        recent.removeAll { $0.key == key || $0.context === c || $0.horizon != horizon }
+        recent.append((key, horizon, c))
+        if recent.count > 2 { recent.removeFirst() }
+    }
 
     /// The context for these settings from an entry (keeps its ray traces when only zmanim settings changed).
     private func adapt(_ e: Entry, _ settings: ROYZmanimSettings, _ key: String) -> ROYZmanimContext {
@@ -69,14 +100,14 @@ public final class ROYZmanimProvider: @unchecked Sendable {
     /// (`horizonDidComplete`).
     public func context(for geo: GeoLocation, settings: ROYZmanimSettings, force: Bool = false, quick: Bool = false) async -> ROYZmanimContext {
         let c = await load(geo, settings, force: force, quick: quick)
-        guard !quick, c.horizon?.window != nil, let rest = entry(Self.key(geo, settings))?.rest else { return c }
+        guard !quick, c.horizon?.window != nil, let rest = entry(self.key(geo, settings))?.rest else { return c }
         await rest.value
-        let key = Self.key(geo, settings)
+        let key = self.key(geo, settings)
         return entry(key).map { adapt($0, settings, key) } ?? c
     }
 
     private func load(_ geo: GeoLocation, _ settings: ROYZmanimSettings, force: Bool, quick: Bool) async -> ROYZmanimContext {
-        let key = Self.key(geo, settings)
+        var key = self.key(geo, settings)
         let now = env.now()
         if !force, let e = entry(key), let at = e.loadedAt, let wait = e.recheckMs, now < at + wait {
             var lacksBase = false
@@ -101,12 +132,14 @@ public final class ROYZmanimProvider: @unchecked Sendable {
         options.quick = quick
         let data = await loader.load(geo.getLatitude(), geo.getLongitude(), options: options)
         let c = ROYZmanimContext(settings: settings, data: data, ownBases: loader.ownBases)
-        let rest = data.loadRest.map { load in
+        // what was just stored serves the place from now on
+        key = self.key(geo, settings)
+        let rest = data.loadRest.map { [key, lat = geo.getLatitude(), lon = geo.getLongitude(), switches = Self.switches(settings)] load in
             Task { [weak self] in
                 let whole = await load()
                 guard let self = self else { return }
                 guard let whole = whole else { return self.askAgainSoon(key) }
-                guard self.complete(key, with: whole) else { return }
+                guard self.complete(key, with: whole, now: self.key(lat, lon, switches)) else { return }
                 DispatchQueue.main.async { NotificationCenter.default.post(name: Self.horizonDidComplete, object: nil) }
             }
         }
@@ -117,17 +150,19 @@ public final class ROYZmanimProvider: @unchecked Sendable {
     /// The rest of a horizon didn't come: the place is asked for again as one still being computed is.
     private func askAgainSoon(_ key: String) {
         lock.lock(); defer { lock.unlock() }
-        guard var e = entries[key], e.context.horizon?.window != nil, let at = e.loadedAt else { return }
+        guard var e = get(key), e.context.horizon?.window != nil, let at = e.loadedAt else { return }
         e.recheckMs = min(e.recheckMs ?? .infinity, env.now() - at + RefractionLoader.minRecheckMs)
-        entries[key] = e
+        put(key, e)
     }
 
-    /// Puts the whole horizon in place of the part an entry has; false when it has another by now.
-    private func complete(_ key: String, with whole: HorizonSet) -> Bool {
+    /// Puts the whole horizon in place of the part an entry has; false when it has another by now. `now`: the place's key since the
+    /// whole was stored.
+    private func complete(_ key: String, with whole: HorizonSet, now: String) -> Bool {
         lock.lock(); defer { lock.unlock() }
-        guard var e = entries[key], e.context.horizon?.window != nil else { return false }
+        guard var e = get(key), e.context.horizon?.window != nil else { return false }
         e.context = e.context.with(whole: whole)
-        entries[key] = e
+        put(key, e)
+        put(now, e)
         return true
     }
 
@@ -139,7 +174,10 @@ public final class ROYZmanimProvider: @unchecked Sendable {
     /// Without network (widgets, notifications, the watch): the data in memory, else what earlier loads stored, else
     /// standard air. Ray tracing still happens here on first use of a date (tens of milliseconds); prefetch() does it ahead.
     public func cachedContext(for geo: GeoLocation, settings: ROYZmanimSettings) -> ROYZmanimContext {
-        let key = Self.key(geo, settings)
+        var key = self.key(geo, settings)
+        if let e = entry(key) { return adapt(e, settings, key) }
+        loader.store.refresh()
+        key = self.key(geo, settings)
         if let e = entry(key) { return adapt(e, settings, key) }
         let c = ROYZmanimContext(settings: settings, cached: loader.readCached(geo.getLatitude(), geo.getLongitude()), ownBases: loader.ownBases)
         store(key, Entry(context: c, loadedAt: nil, recheckMs: nil))
@@ -148,7 +186,7 @@ public final class ROYZmanimProvider: @unchecked Sendable {
 
     /// Whether the place's data are in memory, so ``cachedContext(for:settings:)`` returns at once (no stored files to read).
     public func isInMemory(_ geo: GeoLocation, settings: ROYZmanimSettings) -> Bool {
-        entry(Self.key(geo, settings)) != nil
+        entry(self.key(geo, settings)) != nil
     }
 
     /// A calendar with standard air (no weather, terrain or haze), for the moment before the stored data are read.
@@ -182,7 +220,7 @@ public final class ROYZmanimProvider: @unchecked Sendable {
 
     /// When to look for newer data for this place (the loader's schedule); nil before the first load.
     public func nextRefresh(for geo: GeoLocation, settings: ROYZmanimSettings) -> Date? {
-        guard let e = entry(Self.key(geo, settings)), let at = e.loadedAt, let wait = e.recheckMs, wait.isFinite else { return nil }
+        guard let e = entry(self.key(geo, settings)), let at = e.loadedAt, let wait = e.recheckMs, wait.isFinite else { return nil }
         return Date(timeIntervalSince1970: (at + wait) / 1000)
     }
 
@@ -198,6 +236,9 @@ public final class ROYZmanimProvider: @unchecked Sendable {
         }
     }
 
-    /// Forget the data in memory (e.g. on a memory warning or after the user moved).
-    public func clearMemory() { lock.lock(); entries = [:]; lock.unlock() }
+    /// Lets go of the data nothing uses at the moment (on a memory warning).
+    public func clearMemory() {
+        lock.lock(); recent = []; lock.unlock()
+        loader.store.clearMemory()
+    }
 }

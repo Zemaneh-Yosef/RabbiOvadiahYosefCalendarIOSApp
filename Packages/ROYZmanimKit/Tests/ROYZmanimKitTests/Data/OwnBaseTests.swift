@@ -58,7 +58,6 @@ final class OwnBaseTests: XCTestCase {
         let first = bases(net, cache)
         _ = await first.load(lat, lon, heightM: eye, set: set, announce: false)
         _ = await first.load(lat, lon, heightM: eye, set: set, announce: false)
-        _ = await first.load(lat + 0.0001, lon, heightM: eye, set: set, announce: false) // a GPS fix 11 m away
         XCTAssertEqual(net.asked.count, 1)
         XCTAssertTrue(net.asked[0].hasSuffix("/v1/base?lat=31.778000&lon=35.235000&height=754&v=\(set.terrain!["base"]!.string!)"), net.asked[0])
         _ = RefractionStore(cache: cache) // a new launch sweeps old entries: not this one

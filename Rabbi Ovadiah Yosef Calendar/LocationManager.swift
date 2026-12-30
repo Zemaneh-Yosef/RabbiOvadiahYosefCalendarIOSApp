@@ -7,6 +7,7 @@
 
 import Foundation
 import CoreLocation
+import ROYZmanimKit
 
 class LocationManager: NSObject, CLLocationManagerDelegate {
     static let shared = LocationManager()
@@ -63,18 +64,17 @@ class LocationManager: NSObject, CLLocationManagerDelegate {
         callbacks.forEach { $0(steadyLocation) }
     }
 
-    /// A new fix this close (in meters) to the last one is the same place: GPS wanders by a few to tens of meters between fixes.
-    static let samePlaceDistance: CLLocationDistance = 50
-
-    /// The position to use for a new fix (the Android app's LocationResolver.steady): the last one when the new one is within
-    /// `samePlaceDistance` of it, otherwise the new one, which becomes the last. So opening the app again in the same place
+    /// The position to use for a new fix (the Android app's LocationResolver.steady): the last one unless the new one shows that the
+    /// phone has moved (`PositionNoise`), else the new one, which becomes the last. So opening the app again in the same place
     /// gives the same coordinates: the zmanim don't move by fractions of a second each time, and the visible sunrise computed
     /// and stored for the exact place is found again instead of computed again.
     static func steady(_ location: CLLocation) -> CLLocation {
         let defaults = UserDefaults.getMyUserDefaults()
         if defaults.object(forKey: "steadyFixLat") != nil && defaults.object(forKey: "steadyFixLong") != nil {
             let last = CLLocation(latitude: defaults.double(forKey: "steadyFixLat"), longitude: defaults.double(forKey: "steadyFixLong"))
-            if last.distance(from: location) < samePlaceDistance {
+            // (one kept by an older version of the app has no accuracy: taken to be as good as the new one)
+            if PositionNoise.isSamePlace(metres: last.distance(from: location), accuracy: location.horizontalAccuracy,
+                                         lastAccuracy: defaults.object(forKey: "steadyFixAccuracy") as? Double) {
                 return CLLocation(coordinate: last.coordinate, altitude: location.altitude, horizontalAccuracy: location.horizontalAccuracy,
                                   verticalAccuracy: location.verticalAccuracy, course: location.course, speed: location.speed,
                                   timestamp: location.timestamp)
@@ -82,6 +82,7 @@ class LocationManager: NSObject, CLLocationManagerDelegate {
         }
         defaults.set(location.coordinate.latitude, forKey: "steadyFixLat")
         defaults.set(location.coordinate.longitude, forKey: "steadyFixLong")
+        defaults.set(location.horizontalAccuracy, forKey: "steadyFixAccuracy")
         return location
     }
 

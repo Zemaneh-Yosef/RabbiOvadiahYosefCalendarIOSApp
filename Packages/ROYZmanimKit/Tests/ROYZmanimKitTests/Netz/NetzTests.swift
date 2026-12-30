@@ -189,7 +189,7 @@ final class NetzTests: XCTestCase {
 
     func view(eye: Double, horizon: [HorizonPoint]? = nil) -> PanoramaView {
         PanoramaView(lat: 31.5, lon: 34.6, eyeM: eye, headingDeg: 95, centreAltDeg: 0, horizonFraction: 0.82, hFovDeg: 4,
-                     width: 40, height: 120, horizon: horizon)
+                     width: 40, height: 120, horizon: horizon.map { HorizonProfile($0) })
     }
 
     /// The columns shared out among cores draw the same picture, pixel for pixel, as one thread drawing them in turn.
@@ -274,7 +274,7 @@ final class NetzTests: XCTestCase {
         // near the ridge the heights are read at zoom 12 at least
         XCTAssertTrue(near.asked.contains { $0.z >= 12 })
         // a gap in the profile (over a degree between points) marches the whole way there
-        let reach = try XCTUnwrap(PanoramaRenderer.Reach(profile))
+        let reach = try XCTUnwrap(PanoramaRenderer.Reach(HorizonProfile(profile)))
         XCTAssertEqual(try XCTUnwrap(reach.limitM(95)), 26_000, accuracy: 1e-6)
         XCTAssertNil(reach.limitM(120))
         XCTAssertEqual(try XCTUnwrap(reach.nearM(95.2)), 20_000, accuracy: 1e-6)

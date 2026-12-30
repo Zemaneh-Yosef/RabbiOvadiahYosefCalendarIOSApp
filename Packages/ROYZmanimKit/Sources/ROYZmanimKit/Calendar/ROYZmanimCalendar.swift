@@ -264,7 +264,12 @@ open class ROYZmanimCalendar: ComprehensiveZmanimCalendar {
             return VisibleSunriseStore.shared?.getOlder(visibleKey).map { Date(timeIntervalSince1970: $0.rounded() / 1000) }
         }
         let place = visiblePlace
-        let ms = context.visibleSunrise(visibleKey) { try tracer.visibleSunrise(date, place, horizon, Self.firstGlimpse) }
+        let ms = context.visibleSunrise(visibleKey) {
+            // (a new day since the horizon was read)
+            let today = ((DataEnvironment.systemClock() + place.getLongitude() / 15 * 3_600_000) / 86_400_000).rounded(.down)
+            horizon.holdWeek(from: PlainDate(epochDay: Int(today) - 1), latitude: place.getLatitude())
+            return try tracer.visibleSunrise(date, place, horizon, Self.firstGlimpse)
+        }
         return ms.isFinite ? Date(timeIntervalSince1970: ms.rounded() / 1000) : nil
     }
 

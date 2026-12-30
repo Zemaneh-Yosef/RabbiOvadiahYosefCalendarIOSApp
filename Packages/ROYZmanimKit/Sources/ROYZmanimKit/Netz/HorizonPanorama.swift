@@ -19,13 +19,13 @@ public struct PanoramaView: Hashable, Sendable {
     public var horizonFraction: Double
     public var hFovDeg: Double
     public var width: Int, height: Int
-    public var horizon: [HorizonPoint]?
+    public var horizon: HorizonProfile?
     public var terrainKey: String?
     /// The air at the sunrise: sets how far off the haze hides the terrain, how much and in what colour (see SkyAir).
     public var air: SkyAir
 
     public init(lat: Double, lon: Double, eyeM: Double?, headingDeg: Double, centreAltDeg: Double, horizonFraction: Double,
-                hFovDeg: Double, width: Int, height: Int, horizon: [HorizonPoint]? = nil, terrainKey: String? = nil,
+                hFovDeg: Double, width: Int, height: Int, horizon: HorizonProfile? = nil, terrainKey: String? = nil,
                 air: SkyAir = .typical) {
         self.lat = lat; self.lon = lon; self.eyeM = eyeM; self.headingDeg = headingDeg; self.centreAltDeg = centreAltDeg
         self.horizonFraction = horizonFraction; self.hFovDeg = hFovDeg; self.width = width; self.height = height
@@ -415,7 +415,7 @@ public enum PanoramaRenderer {
         let az: [Double], nearM: [Double], farM: [Double]
         static let maxGapDeg = 1.0
 
-        init?(_ profile: [HorizonPoint]?) {
+        init?(_ profile: HorizonProfile?) {
             let pts = (profile ?? []).filter { $0.isDem && $0.distanceKm != nil }
                 .sorted { ($0.azimuthDeg).wrappedDegrees < ($1.azimuthDeg).wrappedDegrees }
             guard !pts.isEmpty else { return nil }

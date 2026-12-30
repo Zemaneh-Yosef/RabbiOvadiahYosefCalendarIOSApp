@@ -458,7 +458,7 @@ open class ROYSPACalculator: SPACalculator {
     struct RefractionTable { let a: [Double]; let refr: [Double]; let rough: [Bool] }
 
     private struct ThresholdKey: Hashable {
-        let profile: [HorizonPoint]; let atmKey: String; let scale: Double; let ho: Double; let floorM: Double; let base: Double; let nearM: Double; let R: Double
+        let profile: HorizonProfile; let atmKey: String; let scale: Double; let ho: Double; let floorM: Double; let base: Double; let nearM: Double; let R: Double
         let terrainRays: Bool; let images: String; let early: Bool
     }
 
@@ -1058,7 +1058,7 @@ open class ROYSPACalculator: SPACalculator {
 
     /// The horizon a visible time is looked for over.
     private enum Horizon {
-        case set(HorizonSet), profile([HorizonPoint])
+        case set(HorizonSet), profile(HorizonProfile)
     }
 
     /// Visible sunrise (epoch ms, NaN if not seen) over a horizon set: the earliest among a vantage set's points. In a forecast's air by
@@ -1070,7 +1070,7 @@ open class ROYSPACalculator: SPACalculator {
 
     /// Visible sunrise over a plain profile for this observer (see the other).
     public func visibleSunrise(_ date: LocalDate, _ g: GeoLocation, _ profile: [HorizonPoint], _ options: VisibleOptions = VisibleOptions()) throws -> Double {
-        try sunrise(date, g, .profile(profile), options)
+        try sunrise(date, g, .profile(HorizonProfile(profile)), options)
     }
 
     /// visibleSunrise, NaN also when it couldn't be worked out.
@@ -1130,7 +1130,7 @@ open class ROYSPACalculator: SPACalculator {
 
     /// Visible sunset over a plain profile.
     public func getVisibleSunset(_ date: LocalDate, _ g: GeoLocation, _ profile: [HorizonPoint], _ options: VisibleOptions = VisibleOptions()) -> Double {
-        let (reading, ranOut) = traced { calculation { visibleEvent(date, g, profile, .sunset, options, ObserverHeight(heightM: options.observerHeightM)) } }
+        let (reading, ranOut) = traced { calculation { visibleEvent(date, g, HorizonProfile(profile), .sunset, options, ObserverHeight(heightM: options.observerHeightM)) } }
         return ranOut ? .nan : reading.ms
     }
 
@@ -1308,6 +1308,12 @@ open class ROYSPACalculator: SPACalculator {
     /// The profile reduced to the true altitude the Sun must reach at each azimuth.
     public func getHorizonThresholds(_ date: LocalDate, _ g: GeoLocation, _ profile: [HorizonPoint], _ ev: SolarEvent,
                                      _ observer: ObserverHeight = ObserverHeight()) -> HorizonThresholds {
+        getHorizonThresholds(date, g, HorizonProfile(profile), ev, observer)
+    }
+
+    /// The same of a vantage point's horizon.
+    public func getHorizonThresholds(_ date: LocalDate, _ g: GeoLocation, _ profile: HorizonProfile, _ ev: SolarEvent,
+                                     _ observer: ObserverHeight = ObserverHeight()) -> HorizonThresholds {
         traced {
             let th = horizonThresholds(date, g, profile, ev, observer)
             // every point traced here, so that drawing with them (HorizonScene, on the main thread) never traces
@@ -1433,11 +1439,12 @@ open class ROYSPACalculator: SPACalculator {
                                     standIn: OwnBase? = nil) -> SetBaseLevel? {
         lock.lock(); defer { lock.unlock() }
         if let own = own {
-            func gap(_ q: HorizonPoint) -> Double {
-                let turn = ((q.azimuthDeg - azimuthDeg).truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
+            let entries = own.point.horizon(ev) ?? []
+            func gap(_ i: Int) -> Double {
+                let turn = ((entries.azimuthDeg(at: i) - azimuthDeg).truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
                 return abs((turn + 540).truncatingRemainder(dividingBy: 360) - 180)
             }
-            if let e = (own.point.horizon(ev) ?? []).filter({ $0.baseCandidates != nil }).min(by: { gap($0) < gap($1) }) {
+            if let e = entries.indices.filter({ entries.hasBaseCandidates(at: $0) }).min(by: { gap($0) < gap($1) }).map({ entries[$0] }) {
                 let eye = own.point.height
                 let spot = GeoLocation(locationName: "base", latitude: g.getLatitude(), longitude: g.getLongitude(), elevation: max(0, eye), timeZone: g.getTimeZone())
                 if let b = getBaseLevel(date, spot, e.baseCandidates!, ev, ObserverHeight(heightM: eye, groundM: own.point.ground)) {
@@ -1450,16 +1457,17 @@ open class ROYSPACalculator: SPACalculator {
         var entry: HorizonPoint? = nil, point: HorizonSetPoint? = nil
         var nearest = Double.infinity
         for p in ((own ?? standIn).map { [$0.point] } ?? []) + set.points {
-            var e: HorizonPoint? = nil
+            let profile = p.horizon(ev) ?? []
+            var e: Int? = nil
             var gap = 1.0
-            for q in p.horizon(ev) ?? [] {
-                if q.baseCandidates == nil { continue }
-                let gg = abs(((q.azimuthDeg - azimuthDeg).truncatingRemainder(dividingBy: 360) + 540).truncatingRemainder(dividingBy: 360) - 180)
-                if gg <= gap { gap = gg; e = q }
+            for i in profile.indices {
+                if !profile.hasBaseCandidates(at: i) { continue }
+                let gg = abs(((profile.azimuthDeg(at: i) - azimuthDeg).truncatingRemainder(dividingBy: 360) + 540).truncatingRemainder(dividingBy: 360) - 180)
+                if gg <= gap { gap = gg; e = i }
             }
             guard let found = e else { continue }
             let km = hypot((p.lat - lat) * 111.19, (p.lon - lon) * 111.19 * kx)
-            if km < nearest { nearest = km; entry = found; point = p }
+            if km < nearest { nearest = km; entry = profile[found]; point = p }
         }
         guard let entry = entry, let point = point else { return nil }
         let spot = GeoLocation(locationName: "base", latitude: point.lat, longitude: point.lon, elevation: max(0, point.height), timeZone: g.getTimeZone())
@@ -1470,22 +1478,22 @@ open class ROYSPACalculator: SPACalculator {
 
     // MARK: Thresholds and the refraction table
 
-    private func horizonThresholds(_ date: LocalDate, _ g: GeoLocation, _ profile: [HorizonPoint], _ ev: SolarEvent, _ observer: ObserverHeight) -> HorizonThresholds {
+    private func horizonThresholds(_ date: LocalDate, _ g: GeoLocation, _ profile: HorizonProfile, _ ev: SolarEvent, _ observer: ObserverHeight) -> HorizonThresholds {
         let ho = (observer.heightM?.isFinite ?? false) ? observer.heightM! : max(0, g.getElevation())
         var floorM = 0.0
         if ho < 0 {
             floorM = min((observer.groundM?.isFinite ?? false) ? observer.groundM! : ho, ho)
-            for p in profile { if let h = p.heightM, h.isFinite { floorM = min(floorM, h) } }
+            floorM = min(floorM, profile.lowestTerrainM)
             if let l = observer.lowest, l.count > 1, let land = l[1] { floorM = min(floorM, land) }
         }
-        let floors = profile.compactMap { $0.floorM }.filter { $0.isFinite }
+        let floors = profile.floors
         let base = floorM
         // (of a cut profile: the whole one's floors too, unless it has directions without one)
         let wholeFloor = observer.lowest?.first
         if floors.count == profile.count, wholeFloor == nil || wholeFloor! != nil {
-            floorM = min(ho < 0 ? floorM : .infinity, (wholeFloor ?? nil) ?? .infinity, floors.min() ?? .infinity)
+            floorM = min(ho < 0 ? floorM : .infinity, (wholeFloor ?? nil) ?? .infinity, floors.lowestM)
         }
-        let nearM = floors.isEmpty ? 0 : ((observer.nearM?.isFinite ?? false) ? observer.nearM! : 1000)
+        let nearM = floors.count == 0 ? 0 : ((observer.nearM?.isFinite ?? false) ? observer.nearM! : 1000)
         let R = getEarthRadius() * 1000
         let spec = checkedAir(date, ev, g, ofSet: observer.ofSet)
         // built again from the same air (the same answers) by the cached thresholds if it was dropped
@@ -1500,7 +1508,7 @@ open class ROYSPACalculator: SPACalculator {
         return thresholdCache.get(key) { computeThresholds(profile, atm, remake, ho, floorM, R, scale, base, nearM) }
     }
 
-    private func computeThresholds(_ profile: [HorizonPoint], _ atm: Medium, _ remake: @escaping () -> Medium, _ ho: Double, _ floorM: Double,
+    private func computeThresholds(_ profile: HorizonProfile, _ atm: Medium, _ remake: @escaping () -> Medium, _ ho: Double, _ floorM: Double,
                                    _ R: Double, _ scale: Double, _ base: Double, _ nearM: Double) -> HorizonThresholds {
         // The lazy state lives in the closures below and not in the calculator (which caches the result): nothing here may hold
         // `self`.
@@ -1584,10 +1592,8 @@ open class ROYSPACalculator: SPACalculator {
         }
         let n = profile.count
         precondition(n >= 2, "Horizon profile needs at least two points")
-        /// a point's azimuth in [0, 360)
-        func azOf(_ i: Int) -> Double { (profile[i].azimuthDeg.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360) }
-        // the points by azimuth (equal azimuths keep the profile's order)
-        let order = (0..<n).sorted { x, y in let ax = azOf(x), ay = azOf(y); return ax != ay ? ax < ay : x < y }
+        // the points by azimuth
+        let order = profile.byAzimuth.order
         // each point's apparent elevation (the sea horizon over its floor where that is higher), NaN until traced
         var apps = [Double](repeating: .nan, count: n)
         func trace(_ i: Int) {
@@ -1662,7 +1668,7 @@ open class ROYSPACalculator: SPACalculator {
             if isPath && t.isNaN { core.held = true }
             return t
         }
-        let azimuthDeg = order.map(azOf)
+        let azimuthDeg = profile.byAzimuth.azimuthDeg
         let thrAt: (Int) -> Double
         let lowerBound: () -> Double
         if earlySunImages {
@@ -1710,13 +1716,8 @@ open class ROYSPACalculator: SPACalculator {
         var bent: Double? = nil
         func bend() -> Double {
             if let v = bent { return v }
-            var top = ho, far = 1.0, steepest = 0.0
-            func take(_ km: Double, _ m: Double) { top = max(top, m); far = max(far, km * 1000); steepest = max(steepest, abs(m - ho) / (km * 1000)) }
-            for p in profile where p.elevationDeg == nil {
-                take(p.distanceKm ?? .nan, p.heightM ?? .nan)
-                for alt in p.alternates ?? [] where alt.count >= 2 { take(alt[0], alt[1]) }
-            }
-            let v = max(0, -air().minCurvature(min(base, floorM), top + far * far / (8 * R), min(1, steepest)))
+            let e = profile.extent(eyeM: ho)
+            let v = max(0, -air().minCurvature(min(base, floorM), e.topM + e.farM * e.farM / (8 * R), min(1, e.steepest)))
             bent = v
             return v
         }
@@ -1860,7 +1861,7 @@ open class ROYSPACalculator: SPACalculator {
 
     // MARK: The visible event
 
-    private func visibleEvent(_ date: LocalDate, _ g: GeoLocation, _ profile: [HorizonPoint], _ ev: SolarEvent,
+    private func visibleEvent(_ date: LocalDate, _ g: GeoLocation, _ profile: HorizonProfile, _ ev: SolarEvent,
                               _ options: VisibleOptions, _ observer: ObserverHeight) -> SunriseRule.Reading {
         let search = eventSearch(date, g, profile, ev, options, observer), jd = search.find(nil, sun)
         let eye = observer.groundM.map { (observer.heightM ?? .nan) - $0 } ?? options.eyeAboveGroundM ?? 0
@@ -1872,7 +1873,7 @@ open class ROYSPACalculator: SPACalculator {
     private static let heldRay = Double.infinity
 
     /// What a visible sunrise / sunset is searched for with (no ray is traced yet, but with setEarlySunImages).
-    private func eventSearch(_ date: LocalDate, _ g: GeoLocation, _ profile: [HorizonPoint], _ ev: SolarEvent,
+    private func eventSearch(_ date: LocalDate, _ g: GeoLocation, _ profile: HorizonProfile, _ ev: SolarEvent,
                              _ options: VisibleOptions, _ observer: ObserverHeight) -> EventSearch {
         let limb = options.limb ?? "any"
         precondition(["any", "top", "bottom", "full"].contains(limb), "Unknown limb option '\(limb)'")

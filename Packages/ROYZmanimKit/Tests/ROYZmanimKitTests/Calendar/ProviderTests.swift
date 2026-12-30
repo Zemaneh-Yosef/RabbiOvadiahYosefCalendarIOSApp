@@ -136,6 +136,30 @@ final class ProviderTests: XCTestCase {
         XCTAssertFalse(ElevationChoice.userOff.resolved(serverReachable: true, inIsrael: true))
     }
 
+    /// Places the same data serve have one context, and those left behind don't stay in memory.
+    func testPlacesLeftBehindAreLetGo() async throws {
+        let (place, _, geo) = try jerusalem()
+        let (p, replay) = try provider(place, cache: MemoryRefractionCache())
+        let settings = ROYZmanimSettings(inIsrael: true)
+        func at(_ dLat: Double) -> GeoLocation {
+            GeoLocation(locationName: "", latitude: geo.getLatitude() + dLat, longitude: geo.getLongitude(), elevation: 0, timeZone: geo.getTimeZone())
+        }
+        weak var first = await p.context(for: geo, settings: settings)
+        XCTAssertNotNil(first)
+        let asked = replay.asked.count
+        XCTAssertTrue(p.cachedContext(for: at(0.0001), settings: settings) === first)
+        // other cities, none of them stored
+        for i in 1...3 { _ = p.cachedContext(for: at(Double(i)), settings: settings) }
+        XCTAssertNil(first)
+        XCTAssertFalse(p.isInMemory(geo, settings: settings))
+        // back again: from storage; a memory warning leaves what is in use
+        let again = p.cachedContext(for: geo, settings: settings)
+        XCTAssertNotNil(again.horizon)
+        XCTAssertEqual(replay.asked.count, asked)
+        p.clearMemory()
+        XCTAssertTrue(p.cachedContext(for: geo, settings: settings) === again)
+    }
+
     /// A copy keeps the data (the app builds its list from copies): the same visible sunrise and offsets.
     func testCopyKeepsTheData() async throws {
         let (place, _, geo) = try jerusalem()

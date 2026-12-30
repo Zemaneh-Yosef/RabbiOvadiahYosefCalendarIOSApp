@@ -34,8 +34,8 @@ struct HorizonReader {
             }
         }
         for i in set.points.indices {
-            set.points[i].sunrise = r.profiles[i].sunrise
-            set.points[i].sunset = r.profiles[i].sunset
+            set.points[i].sunrise = r.profiles[i].sunrise.map { HorizonProfile($0) }
+            set.points[i].sunset = r.profiles[i].sunset.map { HorizonProfile($0) }
         }
         return StoredHorizonSet(header: header, set: set)
     }
@@ -255,7 +255,7 @@ struct HorizonReader {
 
     // ── JSON ──
 
-    private struct Scanner {
+    struct Scanner {
         let bytes: UnsafeRawBufferPointer
         var at = 0
 
@@ -307,6 +307,16 @@ struct HorizonReader {
             try object { s, key in
                 let value = try s.skip()
                 if s.plain(key) == name { found = value }
+            }
+            return found
+        }
+
+        /// Where the values of these members of an object are, in one pass.
+        mutating func members(_ names: Set<String>) throws -> [String: Range<Int>] {
+            var found: [String: Range<Int>] = [:]
+            try object { s, key in
+                let value = try s.skip()
+                if let name = s.plain(key), names.contains(name) { found[name] = value }
             }
             return found
         }

@@ -23,8 +23,8 @@ public final class OwnBases: @unchecked Sendable {
     /// Posted on the main thread when one arrived after its place's times could have been shown without it.
     public static let didArrive = Notification.Name("ROYZmanimOwnBaseDidArrive")
 
-    /// A base serves within GPS noise of the place it was asked for: every new fix lands metres from the last one.
-    private static let nearM = RefractionStore.gpsNoiseM
+    /// How many stay in memory.
+    private static let maxRead = 4
     /// How many times the server is asked again for a base surface it is still building.
     private static let retries = 4
     /// After a failure, the server is asked again this much later (Android's RETRY_MS).
@@ -36,7 +36,8 @@ public final class OwnBases: @unchecked Sendable {
     private let cache: RefractionCache
     private let lock = NSLock()
     private var keys: [Key]?
-    private var read: [String: OwnBase?] = [:]
+    /// The last ones used, the newest last; a nil base: the stored one can't be used.
+    private var read: [(name: String, base: OwnBase?)] = []
     private var notBefore: [String: Double] = [:]
     private var added = 0
 
@@ -48,12 +49,24 @@ public final class OwnBases: @unchecked Sendable {
     /// The one kept (in memory or stored) for a place and height, computed with the same base settings as `set`; nil: none yet.
     func find(_ lat: Double, _ lon: Double, heightM: Double, set: HorizonSet) -> OwnBase? {
         lock.lock(); defer { lock.unlock() }
-        let base = set.terrain?["base"]?.string
-        for k in near(lat, lon, heightM) {
-            if read[k.name] == nil { read[k.name] = .some(readStored(k)) }
-            if let own = read[k.name] ?? nil, own.base == base { return own }
-        }
-        return nil
+        // (GPS noise doesn't come this far, `PositionNoise`: the same place is asked for by the same coordinates)
+        if keys == nil { keys = listKeys() }
+        let name = RefractionStore.ownBaseKey(lat, lon, heightM)
+        guard let k = keys?.first(where: { $0.name == name }), let own = base(k), own.base == set.terrain?["base"]?.string else { return nil }
+        return own
+    }
+
+    /// A stored one, from memory when it was used lately. The lock is held.
+    private func base(_ k: Key) -> OwnBase? {
+        let own: OwnBase?
+        if let at = read.firstIndex(where: { $0.name == k.name }) { own = read.remove(at: at).base } else { own = readStored(k) }
+        keepRead(k.name, own)
+        return own
+    }
+
+    private func keepRead(_ name: String, _ base: OwnBase?) {
+        read.append((name, base))
+        if read.count > Self.maxRead { read.removeFirst() }
     }
 
     /// The nearest kept for another height or place of the same area, with the same base settings: it stands in while this one's own
@@ -61,22 +74,14 @@ public final class OwnBases: @unchecked Sendable {
     func standIn(_ lat: Double, _ lon: Double, set: HorizonSet) -> OwnBase? {
         guard let b = set.area?.bbox, b.count == 4 else { return nil }
         lock.lock(); defer { lock.unlock() }
-        let base = set.terrain?["base"]?.string
+        let settings = set.terrain?["base"]?.string
         if keys == nil { keys = listKeys() }
         let here = (keys ?? []).filter { $0.lat >= b[0] && $0.lat <= b[2] && $0.lon >= b[1] && $0.lon <= b[3] }
             .map { ($0, RefractionStore.metres($0.lat, $0.lon, lat, lon)) }.sorted { $0.1 < $1.1 }
         for (k, _) in here {
-            if read[k.name] == nil { read[k.name] = .some(readStored(k)) }
-            if let own = read[k.name] ?? nil, own.base == base { return own }
+            if let own = base(k), own.base == settings { return own }
         }
         return nil
-    }
-
-    /// The stored ones for this height within GPS noise, the nearest first. The lock is held.
-    private func near(_ lat: Double, _ lon: Double, _ heightM: Double) -> [Key] {
-        if keys == nil { keys = listKeys() }
-        return (keys ?? []).map { ($0, RefractionStore.metres($0.lat, $0.lon, lat, lon)) }
-            .filter { $0.0.heightM == heightM && $0.1 <= Self.nearM }.sorted { $0.1 < $1.1 }.map { $0.0 }
     }
 
     private func listKeys() -> [Key] {
@@ -97,16 +102,18 @@ public final class OwnBases: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         let name = RefractionStore.ownBaseKey(own.lat, own.lon, own.askedHeightM)
         let key = Key(name: name, lat: own.lat, lon: own.lon, heightM: own.askedHeightM)
-        var drop = near(own.lat, own.lon, own.askedHeightM).filter { $0.name != name } // with other base settings: replaced
-        let others = (keys ?? []).filter { k in k.name != name && !drop.contains { $0.name == k.name } }
+        if keys == nil { keys = listKeys() }
+        var drop: [Key] = []
+        let others = (keys ?? []).filter { $0.name != name }
         if others.count >= RefractionStore.maxLocations {
             func savedAt(_ k: Key) -> Double { cache.read(k.name).flatMap { PackedHorizon.header($0) }?["asked"]?["savedAt"]?.number ?? 0 }
             let newest = others.map { ($0, savedAt($0)) }.sorted { $0.1 > $1.1 }.map { $0.0 }
-            drop += newest[(RefractionStore.maxLocations - 1)...]
+            drop = Array(newest[(RefractionStore.maxLocations - 1)...])
         }
-        for k in drop { cache.remove(k.name); read[k.name] = nil }
+        for k in drop { cache.remove(k.name) }
+        read.removeAll { r in r.name == name || drop.contains { $0.name == r.name } }
         keys = (keys ?? []).filter { k in k.name != name && !drop.contains { $0.name == k.name } } + [key]
-        read[name] = .some(own)
+        keepRead(name, own)
         added += 1
         let terrain = JSONValue.object(["base": own.base.map { .string($0) } ?? .null])
         let set = HorizonSet(mode: "base", points: [own.point], terrain: terrain)
@@ -169,7 +176,7 @@ public final class OwnBases: @unchecked Sendable {
         // land's ground, not hundreds of metres above it
         if heightM <= 0 && got.points[0].ground < 0 { got = try await ask(lat, lon, got.points[0].ground, base) }
         // the entries are directions with their candidates and no ridge
-        func entries(_ list: [HorizonPoint]?) -> [HorizonPoint]? {
+        func entries(_ list: HorizonProfile?) -> [HorizonPoint]? {
             list?.map { HorizonPoint(azimuthDeg: $0.azimuthDeg, distanceKm: 0, heightM: 0, baseCandidates: $0.baseCandidates) }
         }
         let p = got.points[0]

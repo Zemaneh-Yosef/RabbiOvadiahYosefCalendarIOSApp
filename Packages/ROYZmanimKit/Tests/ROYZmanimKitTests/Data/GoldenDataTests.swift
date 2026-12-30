@@ -88,7 +88,7 @@ final class GoldenDataTests: XCTestCase {
     }
 
     /// The generator's profileSummary.
-    static func summary(_ e: [HorizonPoint]?) -> JSONValue {
+    static func summary(_ e: HorizonProfile?) -> JSONValue {
         guard let e = e, !e.isEmpty else { return .null }
         func sum(_ f: (HorizonPoint) -> Double) -> JSONValue { .number(Double(String(format: "%.6f", e.reduce(0) { $0 + f($1) }))!) }
         func pairs(_ f: @escaping (HorizonPoint) -> [[Double]]?) -> JSONValue { sum { (f($0) ?? []).reduce(0) { $0 + 1000 + $1[0] + $1[1] } } }

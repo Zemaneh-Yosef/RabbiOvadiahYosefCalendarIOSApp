@@ -10,7 +10,8 @@ struct StoredHorizonSet: Sendable {
 }
 
 /// A terrain horizon as it is stored: the server's numbers in fixed-size integers instead of JSON text, so that a launch of the app
-/// (or a widget) has them at once: a city's 10 MB of JSON takes seconds to decode. The Android app's PackedHorizon.
+/// (or a widget) has them at once: a city's 10 MB of JSON takes seconds to decode. It is read in place: the directions stay in the file,
+/// which the system brings in as it is read and drops when memory runs low. The Android app's PackedHorizon.
 ///
 /// Nothing is rounded: the server sends its numbers with at most three decimals, so each is a whole number of thousandths, and a set
 /// with a number that isn't is not packed (`pack` returns nil; it is then stored as JSON). Equal lists of candidates, which
@@ -124,38 +125,166 @@ enum PackedHorizon {
         return part.flatMap { try? JSONValue.parse($0) }
     }
 
-    /// The horizon packed in these bytes; nil when they are damaged or of another version.
+    /// The bytes as words.
+    fileprivate struct Words {
+        let bytes: UnsafeRawBufferPointer
+        func callAsFunction(_ i: Int) -> Int32 { bytes.loadUnaligned(fromByteOffset: 4 * i, as: Int32.self) }
+    }
+
+    /// The three tables of integers, in the bytes themselves: `starts`, `pairs` and `entries` are the words they start at.
+    fileprivate struct Tables: Sendable {
+        let data: Data
+        let starts: Int, pairs: Int, entries: Int
+
+        func words<T>(_ body: (Words) -> T) -> T { data.withUnsafeBytes { body(Words(bytes: $0)) } }
+
+        func entry(_ e: Int, _ k: Int) -> Int32 { words { $0(entries + e * PackedHorizon.entryWords + k) } }
+
+        func point(_ e: Int) -> HorizonPoint {
+            words { (word: Words) -> HorizonPoint in
+                func list(_ id: Int32) -> [[Double]]? {
+                    if id == none { return nil }
+                    return stride(from: Int(word(starts + Int(id))), to: Int(word(starts + Int(id) + 1)), by: 2).map {
+                        [value(word(pairs + $0)), value(word(pairs + $0 + 1))]
+                    }
+                }
+                let at = entries + e * PackedHorizon.entryWords, floor = word(at + 3)
+                return HorizonPoint(azimuthDeg: value(word(at)), distanceKm: value(word(at + 1)), heightM: value(word(at + 2)),
+                                    alternates: list(word(at + 4)), floorM: floor == none ? nil : value(floor), baseCandidates: list(word(at + 5)))
+            }
+        }
+    }
+
+    /// A profile's directions, each made as it is read. `hold` copies some of them to memory, for the days that are read over and over;
+    /// the rest are always there too.
+    final class Directions: @unchecked Sendable {
+        private struct Held { let day: Int; let tables: Tables?; let range: Range<Int> }
+        private let tables: Tables
+        private let from: Int
+        let count: Int
+        private let lock = NSLock()
+        private var held: Held?
+
+        fileprivate init(_ tables: Tables, from: Int, count: Int) { self.tables = tables; self.from = from; self.count = count }
+
+        private var holding: Held? { lock.lock(); defer { lock.unlock() }; return held }
+        /// How many of the directions are in memory (tests).
+        var heldCount: Int { holding?.range.count ?? 0 }
+        /// Whether `hold` was called for this day.
+        func holds(_ day: Int) -> Bool { holding?.day == day }
+
+        func point(_ i: Int) -> HorizonPoint {
+            precondition(i >= 0 && i < count, "Index out of range")
+            if let h = holding, let t = h.tables, h.range.contains(i) { return t.point(i - h.range.lowerBound) }
+            return tables.point(from + i)
+        }
+
+        // HorizonProfile's summaries, straight from the numbers
+
+        func azimuthDeg(_ i: Int) -> Double {
+            precondition(i >= 0 && i < count, "Index out of range")
+            return value(tables.entry(from + i, 0))
+        }
+        func hasBaseCandidates(_ i: Int) -> Bool {
+            precondition(i >= 0 && i < count, "Index out of range")
+            return tables.entry(from + i, 5) != none
+        }
+
+        /// Calls `take` with the word each direction starts at.
+        private func forEach(_ take: (Words, Int) -> Void) {
+            tables.words { (word: Words) -> Void in
+                for e in from..<(from + count) { take(word, tables.entries + e * PackedHorizon.entryWords) }
+            }
+        }
+
+        func lowestTerrainM() -> Double {
+            var low = Double.infinity
+            forEach { word, at in low = min(low, value(word(at + 2))) }
+            return low
+        }
+
+        func floors() -> HorizonProfile.Floors {
+            var f = HorizonProfile.Floors()
+            forEach { word, at in
+                let n = word(at + 3)
+                if n != none { f.count += 1; f.lowestM = min(f.lowestM, value(n)) }
+            }
+            return f
+        }
+
+        func carriesBase() -> Bool {
+            var any = false
+            forEach { word, at in
+                let id = word(at + 5)
+                if !any, id != none { any = word(tables.starts + Int(id)) != word(tables.starts + Int(id) + 1) }
+            }
+            return any
+        }
+
+        /// The distance (km) and height (m) of every direction's terrain, its alternates' too.
+        func forEachPlace(_ take: (Double, Double) -> Void) {
+            forEach { word, at in
+                take(value(word(at + 1)), value(word(at + 2)))
+                let id = word(at + 4)
+                if id == none { return }
+                for i in stride(from: Int(word(tables.starts + Int(id))), to: Int(word(tables.starts + Int(id) + 1)), by: 2) {
+                    take(value(word(tables.pairs + i)), value(word(tables.pairs + i + 1)))
+                }
+            }
+        }
+
+        /// Keeps the directions from one azimuth to another (degrees) in memory, and no others. `day`: what they are held for.
+        func hold(day: Int, fromDeg: Double, toDeg: Double) {
+            let inside = (0..<count).filter { let a = azimuthDeg($0); return a >= fromDeg && a <= toDeg }
+            guard let lo = inside.first, let last = inside.last else { return keep(Held(day: day, tables: nil, range: 0..<0)) }
+            var starts: [Int32] = [0], pairs: [Int32] = [], entries: [Int32] = [], ids: [Int32: Int32] = [:]
+            tables.words { (word: Words) -> Void in
+                func own(_ id: Int32) -> Int32 {
+                    if id == none { return none }
+                    if let known = ids[id] { return known }
+                    for i in Int(word(tables.starts + Int(id)))..<Int(word(tables.starts + Int(id) + 1)) { pairs.append(word(tables.pairs + i)) }
+                    starts.append(Int32(pairs.count))
+                    ids[id] = Int32(starts.count - 2)
+                    return Int32(starts.count - 2)
+                }
+                for i in lo...last {
+                    let at = tables.entries + (from + i) * PackedHorizon.entryWords
+                    for k in 0..<PackedHorizon.entryWords { entries.append(k < 4 ? word(at + k) : own(word(at + k))) }
+                }
+            }
+            let data = (starts + pairs + entries).withUnsafeBytes { Data($0) }
+            keep(Held(day: day, tables: Tables(data: data, starts: 0, pairs: starts.count, entries: starts.count + pairs.count), range: lo..<(last + 1)))
+        }
+
+        private func keep(_ h: Held) { lock.lock(); held = h; lock.unlock() }
+    }
+
+    /// The horizon packed in these bytes, its directions read in place from them; nil when they are damaged or of another version.
     static func unpack(_ data: Data) -> StoredHorizonSet? {
         guard let header = header(data), var set = try? header.decode(HorizonSet.self) else { return nil }
-        let good: Bool = data.withUnsafeBytes { b in
+        /// each profile's length (nil: there is none), and where the tables are
+        let read = data.withUnsafeBytes { (b: UnsafeRawBufferPointer) -> (counts: [Int?], tables: Tables)? in
             guard let l = Layout(b), b.loadUnaligned(fromByteOffset: 8, as: UInt64.self) == checksum(UnsafeRawBufferPointer(rebasing: b[(4 * checkedFrom)...])),
-                  l.profiles == 2 * set.points.count else { return false }
-            func word(_ i: Int) -> Int32 { b.loadUnaligned(fromByteOffset: 4 * i, as: Int32.self) }
-            let startsFrom = tablesFrom + l.profiles, pairsFrom = startsFrom + l.starts, entriesFrom = pairsFrom + l.pairs
-            let lists: [[[Double]]] = (0..<max(0, l.starts - 1)).map { id in
-                stride(from: Int(word(startsFrom + id)), to: Int(word(startsFrom + id + 1)), by: 2).map { [value(word(pairsFrom + $0)), value(word(pairsFrom + $0 + 1))] }
+                  l.profiles == 2 * set.points.count else { return nil }
+            let counts: [Int?] = (0..<l.profiles).map {
+                let n = b.loadUnaligned(fromByteOffset: 4 * (tablesFrom + $0), as: Int32.self)
+                return n == none ? nil : Int(n)
             }
-            var e = entriesFrom
-            func profile(_ i: Int) -> [HorizonPoint]? {
-                let n = word(tablesFrom + i)
-                if n == none { return nil }
-                var list: [HorizonPoint] = []
-                list.reserveCapacity(Int(n))
-                for _ in 0..<n {
-                    let floor = word(e + 3), alternates = word(e + 4), base = word(e + 5)
-                    list.append(HorizonPoint(azimuthDeg: value(word(e)), distanceKm: value(word(e + 1)), heightM: value(word(e + 2)),
-                                             alternates: alternates == none ? nil : lists[Int(alternates)], floorM: floor == none ? nil : value(floor),
-                                             baseCandidates: base == none ? nil : lists[Int(base)]))
-                    e += entryWords
-                }
-                return list
-            }
-            for i in set.points.indices {
-                set.points[i].sunrise = profile(2 * i)
-                set.points[i].sunset = profile(2 * i + 1)
-            }
-            return true
+            guard counts.reduce(0, { $0 + ($1 ?? 0) }) * entryWords == l.entries else { return nil }
+            let starts = tablesFrom + l.profiles
+            return (counts, Tables(data: data, starts: starts, pairs: starts + l.starts, entries: starts + l.starts + l.pairs))
         }
-        return good ? StoredHorizonSet(header: header, set: set) : nil
+        guard let (counts, tables) = read else { return nil }
+        var from = 0
+        func profile(_ i: Int) -> HorizonProfile? {
+            guard let n = counts[i] else { return nil }
+            defer { from += n }
+            return HorizonProfile(Directions(tables, from: from, count: n))
+        }
+        for i in set.points.indices {
+            set.points[i].sunrise = profile(2 * i)
+            set.points[i].sunset = profile(2 * i + 1)
+        }
+        return StoredHorizonSet(header: header, set: set)
     }
 }

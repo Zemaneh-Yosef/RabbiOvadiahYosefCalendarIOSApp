@@ -125,7 +125,7 @@ final class DataLayerTests: XCTestCase {
         let from = l2.yesterday(at: place.lon)
         let a = RefractionLoader.snapshot(first.provider!, from: from, days: 33), b = RefractionLoader.snapshot(second.provider!, from: from, days: 33)
         XCTAssertEqual(a, b)
-        // a GPS fix a few metres off is served by the stored place
+        // a place a few metres off is served by the stored one, from the same copy in memory
         let near = try XCTUnwrap(l2.readCached(place.lat + 0.0001, place.lon + 0.0001))
         XCTAssertNotNil(near.forecast)
     }

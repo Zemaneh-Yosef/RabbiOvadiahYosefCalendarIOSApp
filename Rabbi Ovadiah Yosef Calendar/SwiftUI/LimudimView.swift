@@ -8,7 +8,6 @@
 import SwiftUI
 import KosherSwift
 import ROYZmanimKit
-import SwiftyJSON
 
 struct LimudimView: View {
     @State var limudim: [ZmanListEntry] = []
@@ -212,89 +211,20 @@ struct LimudimView: View {
         return limudim
     }
     
-    // Method to load JSON from the file and decode it into a Swift object
     func updateHillulot() {
         hiloulot = Self.hillulot(on: GlobalStruct.jewishCalendar)
     }
 
     static func hillulot(on jewishCalendar: JewishCalendar) -> [ZmanListEntry] {
-        var hiloulot: [ZmanListEntry] = []
-        // Get the file path for the JSON file
-        if let path = Bundle.main.path(forResource: Locale.isHebrewLocale() ? "hiloulah_he" : "hiloulah_en", ofType: "json") {
-            do {
-                // Read the JSON file as Data
-                let data = try Data(contentsOf: URL(fileURLWithPath: path))
-                
-                // Parse the data using SwiftyJSON
-                let json = try JSON(data: data)
-                
-                var month = jewishCalendar.getNissanStartingJewishMonth()
-                if month == 13 && !jewishCalendar.isJewishLeapYear() {// edge case for Adar in non leap years
-                    month = 12
-                }
-                let day = jewishCalendar.getJewishDayOfMonth()
-                var monthString: String
-                var dayString: String
-                if month <= 9 {
-                    monthString = "0\(month)"
-                } else {
-                    monthString = String(month)
-                }
-                if day <= 9 {
-                    dayString = "0\(day)"
-                } else {
-                    dayString = String(day)
-                }
-                // Retrieve the array from the JSON for the currentDate
-                if let currentHillulot = json["\(monthString)\(dayString)"].array {
-                    
-                    // Loop through the array of hillulot
-                    for hillula in currentHillulot {
-                        var entry = ZmanListEntry(title: "")
-                        if let name = hillula["name"].string {
-                            entry.title = name
-                        }
-                        
-                        if let src = hillula["desc"].string {
-                            entry.desc = src
-                        }
-                        
-                        if let src = hillula["src"].string {
-                            entry.src = src
-                        }
-                        hiloulot.append(entry)
-                    }
-                }
-                if month == 12 && !jewishCalendar.isJewishLeapYear() { // plain Adar gets both Adars' hillulot; in a leap year Adar II's stay in Adar II, as on Android
-                    // Retrieve the array from the JSON for the other Adar
-                    if let currentHillulot = json["13\(dayString)"].array {
-                        
-                        // Loop through the array of hillulot and do not add duplicates
-                        for hillula in currentHillulot {
-                            var entry = ZmanListEntry(title: "")
-                            if let name = hillula["name"].string {
-                                entry.title = name
-                            }
-                            
-                            if let src = hillula["desc"].string {
-                                entry.desc = src
-                            }
-                            
-                            if let src = hillula["src"].string {
-                                entry.src = src
-                            }
-                            
-                            if !hiloulot.contains(where: { $0.title == entry.title }) {
-                                hiloulot.append(entry)
-                            }
-                        }
-                    }
-                }
-            } catch {
-                print("Error reading or parsing the hillulot JSON file: \(error)")
-            }
+        guard let url = Bundle.main.url(forResource: Locale.isHebrewLocale() ? "hiloulah_he" : "hiloulah_en", withExtension: "json"),
+              let json = try? Data(contentsOf: url, options: .mappedIfSafe) else { return [] }
+        return HillulotReader.day(month: jewishCalendar.getNissanStartingJewishMonth(), day: jewishCalendar.getJewishDayOfMonth(),
+                                  isLeapYear: jewishCalendar.isJewishLeapYear(), in: json).map { hillula in
+            var entry = ZmanListEntry(title: hillula.name ?? "")
+            if let desc = hillula.desc { entry.desc = desc }
+            if let src = hillula.src { entry.src = src }
+            return entry
         }
-        return hiloulot
     }
     
     func alerts(view: any View) -> some View {
