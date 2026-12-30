@@ -40,6 +40,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
         return true
     }
 
+    func applicationDidReceiveMemoryWarning(_ application: UIApplication) {
+        ROYZmanim.provider.clearMemory() // the place on screen keeps its own
+    }
+
     // MARK: Background refresh
 
     /// Listed in Info.plist under BGTaskSchedulerPermittedIdentifiers ($(PRODUCT_BUNDLE_IDENTIFIER)).
@@ -208,7 +212,7 @@ final class SignificantLocationMonitor: NSObject, CLLocationManagerDelegate {
                 self.defaults.set(timeZone, forKey: Self.timeZoneKey)
                 endBackgroundTask()
             }
-        }, deviceLocation: .given(location))
+        }, deviceLocation: .given(LocationManager.steady(location)))
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {

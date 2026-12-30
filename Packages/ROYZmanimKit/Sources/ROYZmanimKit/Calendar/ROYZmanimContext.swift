@@ -31,6 +31,25 @@ public final class ROYZmanimContext: @unchecked Sendable {
         var calculators: [String: ROYSPACalculator] = [:]
         var tracers: [String: ROYSPACalculator] = [:]
         var equinoxCalculators: [String: ROYSPACalculator] = [:]
+        /// The latitudes that have calculators, the last used last. Nearby places share the data, so a phone that moves would add one after
+        /// another, each with its own results.
+        private var latitudes: [String] = []
+        private static let maxLatitudes = 4
+
+        /// The key of a latitude's calculators, letting go of those used longest ago. The lock is held.
+        func latitude(_ geo: GeoLocation) -> String {
+            let key = String(format: "%.6f", geo.getLatitude())
+            if latitudes.last == key { return key }
+            latitudes.removeAll { $0 == key }
+            latitudes.append(key)
+            if latitudes.count > Self.maxLatitudes {
+                let old = latitudes.removeFirst()
+                calculators[old] = nil
+                tracers[old] = nil
+                equinoxCalculators[old] = nil
+            }
+            return key
+        }
         var visible: [String: Double] = [:]
         var baseLevels: [String: SetBaseLevel?] = [:]
         var deferred: Set<String> = []
@@ -145,8 +164,8 @@ public final class ROYZmanimContext: @unchecked Sendable {
 
     /// One calculator per latitude (the Earth's radius depends on it).
     func calculator(for geo: GeoLocation) -> ROYSPACalculator {
-        let key = String(format: "%.6f", geo.getLatitude())
         traces.lock.lock(); defer { traces.lock.unlock() }
+        let key = traces.latitude(geo)
         if let c = traces.calculators[key] { return c }
         let c = ROYSPACalculator.forZemanim(geoLocation: geo, atmosphereProvider: atmosphereProvider,
                                             humidity: settings.humidity, seaSurfaceLayer: settings.seaSurfaceLayer)
@@ -158,8 +177,8 @@ public final class ROYZmanimContext: @unchecked Sendable {
     /// calculator holds its lock while it computes, so tracing on the shared one made every other zman of the place (the
     /// list drawn on the main thread) wait seconds for it.
     func tracer(for geo: GeoLocation) -> ROYSPACalculator {
-        let key = String(format: "%.6f", geo.getLatitude())
         traces.lock.lock(); defer { traces.lock.unlock() }
+        let key = traces.latitude(geo)
         if let c = traces.tracers[key] { return c }
         let c = ROYSPACalculator.forZemanim(geoLocation: geo, atmosphereProvider: atmosphereProvider,
                                             humidity: settings.humidity, seaSurfaceLayer: settings.seaSurfaceLayer)
@@ -169,8 +188,8 @@ public final class ROYZmanimContext: @unchecked Sendable {
 
     /// The calculator of the degree-based times' reference day, per latitude: in the place's monthly average air (`monthlyProvider`).
     func equinoxCalculator(for geo: GeoLocation) -> ROYSPACalculator {
-        let key = String(format: "%.6f", geo.getLatitude())
         traces.lock.lock(); defer { traces.lock.unlock() }
+        let key = traces.latitude(geo)
         if let c = traces.equinoxCalculators[key] { return c }
         let c = ROYSPACalculator.forZemanim(geoLocation: geo, atmosphereProvider: monthlyProvider,
                                             humidity: settings.humidity, seaSurfaceLayer: settings.seaSurfaceLayer)

@@ -236,7 +236,7 @@ public final class RefractionLoader: @unchecked Sendable {
     func hazeFromStored(_ st: StoredHaze?, blp: Double?) -> HazeData? {
         guard let st = st, !st.normals.aod.isEmpty else { return nil }
         let fresh = st.forecastFetchedAt.map { env.now() - $0 < Self.forecastMaxAgeMs } ?? false
-        return HazeData(normals: st.normals, forecast: fresh ? st.forecast : nil, blpCdM2: blp,
+        return HazeData(normals: store.shared(st.normals), forecast: fresh ? st.forecast : nil, blpCdM2: blp,
                         forecastFetchedAt: fresh ? st.forecastFetchedAt : nil, normalsRange: st.normalsRange, source: st.source,
                         forecastSource: fresh ? st.forecastSource : nil, aodScale: st.aodScale.flatMap { $0.isFinite ? $0 : nil })
     }
@@ -254,6 +254,8 @@ public final class RefractionLoader: @unchecked Sendable {
         if let n = netz, env.now() - n.fetchedAt > Self.forecastMaxAgeMs
             || !ownAir.allSatisfy({ ev in n.points.keys.contains { $0.hasSuffix(VisibleAirProvider.name(ev)) } }) { netz = nil }
         netz = netz?.only(ownAir)
+        if let f = forecast { forecast?.table = store.shared(f.table) }
+        if let n = netz { netz?.table = store.sharedNetz(n.table) }
         let skyBlp = sky?["blpCdM2"]?.number
         let haze = hazeFromStored(storedHaze, blp: skyBlp)
         let normals = storedNormals.flatMap { try? $0.decode(WeatherNormals.self) }
@@ -339,8 +341,8 @@ public final class RefractionLoader: @unchecked Sendable {
             if let r = px?["row"]?.number, let c = px?["col"]?.number, r == r.rounded(), c == c.rounded() {
                 pixel = .object(["row": .number(r), "col": .number(c)])
             } else {
-                let p = RefractionStore.skyPixel(skySpot.lat, skySpot.lon)
-                pixel = .object(["row": .number(p.row), "col": .number(p.col)])
+                let p = DataGrids.sky(skySpot.lat, skySpot.lon)
+                pixel = .object(["row": .number(Double(p.row)), "col": .number(Double(p.col))])
             }
             store.writeForPlace(skySpot, .sky, JSONValue.object(["blpCdM2": .number(blp), "pixel": pixel]).data(), cell: .set(pixel))
         }
@@ -402,7 +404,7 @@ public final class RefractionLoader: @unchecked Sendable {
         if let n = await envelopeNote { notes.add(n) }
         let netz = await netzTask?.value ?? []
         data.netzFetchedAt = netz.first?.fetchedAt
-        data.provider = data.provider.map { VisibleAirProvider.with($0, netz.map { $0.table }) }
+        data.provider = data.provider.map { VisibleAirProvider.with($0, netz.enumerated().map { $0.offset == 0 ? store.sharedNetz($0.element.table) : $0.element.table }) }
         data.notes = notes.all
         for at in [data.forecastFetchedAt, data.netzFetchedAt] {
             guard let at = at else { continue }
@@ -466,6 +468,7 @@ public final class RefractionLoader: @unchecked Sendable {
 
     private func loadNow(_ lat: Double, _ lon: Double, _ options: Options, _ notes: Notes, _ schedule: inout Double,
                          _ netzTask: inout Task<[NetzAir], Never>?) async -> RefractionData {
+        store.refresh()
         let stored = readStored(lat, lon, ownAir: options.ownAir)
         let p = stored.places, cached = stored.cached
         var seen = Set<String>()
@@ -680,8 +683,9 @@ public final class RefractionLoader: @unchecked Sendable {
             return await finish(DataProviders.chain(head + [provider, climate(normals)]), normals: normals,
                                 forecastFetchedAt: partial || serverNewer ? fetchedAt : old.fetchedAt, fromCache: !partial && !serverNewer)
         }
+        var inUse = provider
         if gotForecast {
-            let table = Self.snapshot(provider, from: yesterday(at: p.forecast.lon), days: Self.forecastDays)
+            let table = store.shared(Self.snapshot(provider, from: yesterday(at: p.forecast.lon), days: Self.forecastDays))
             let cell = atm.path?.cell
             let new = StoredForecast(fetchedAt: fetchedAt, table: table, cell: cell, kind: atm.path != nil ? "path" : "fallback",
                                      partial: partial ? true : nil, through: lastDay.description)
@@ -692,13 +696,15 @@ public final class RefractionLoader: @unchecked Sendable {
                     return f.isPath && !f.isPartial && env.now() - f.fetchedAt <= Self.forecastMaxAgeMs
                 } : nil)
             }
+            // as it is read back from storage: the download itself holds every hour of every cell it asked for (a print needs the days past it)
+            if options.prefetch == nil { inUse = DataProviders.chain([SnapshotAtmosphereProvider(table), climate(normals)]) }
         } else if let cf = cached?.forecast {
             notes.add("forecast download failed; using the stored one")
             sources.forecast = "stored"
             return await finish(DataProviders.chain([SnapshotAtmosphereProvider(cf.table), climate(cached?.normals)]), normals: normals,
                                 forecastFetchedAt: cf.fetchedAt, fromCache: true)
         }
-        return await finish(provider, normals: normals, forecastFetchedAt: gotForecast ? fetchedAt : nil, fromCache: false)
+        return await finish(inUse, normals: normals, forecastFetchedAt: gotForecast ? fetchedAt : nil, fromCache: false)
     }
 
     static func snapshotHasHumidity(_ table: ProviderSnapshot) -> Bool {

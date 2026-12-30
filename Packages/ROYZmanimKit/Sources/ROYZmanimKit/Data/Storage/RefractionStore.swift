@@ -8,15 +8,6 @@ final class RefractionStore: @unchecked Sendable {
     /// The horizon data's generation on this side (sent with horizon requests, part of the stored horizon's key).
     static let terrainVersion = "bare-earth-2"
     static let maxLocations = 30
-    static let gpsNoiseM = 25.0
-    /// A forecast serves this far around the place it was asked for: its path moves with the place, and is blended between the model's
-    /// cells, so no cell's edge matters.
-    static let forecastReuseM = 250.0
-    static let normalsHalfCellDeg = 0.05
-    static let hazeHalfCellDeg = 0.125
-    static let skyTop = 85.0541668645001
-    static let skyLeft = -180.00000000000003
-    static let skyPx = 0.008333330000000002
 
     /// `netz`: the visible sunrise's own air (`NetzAir`), kept with the horizon it is of.
     enum Kind: String, CaseIterable {
@@ -31,6 +22,8 @@ final class RefractionStore: @unchecked Sendable {
             switch k { case .horizon, .netz: return horizon; case .forecast: return forecast; case .normals: return normals; case .haze: return haze; case .sky: return sky }
         }
         var all: [Spot] { [horizon, forecast, normals, haze, sky] }
+        /// Names the data a location has: the same for every location they serve.
+        var key: String { all.map { $0.id }.joined(separator: "|") }
     }
 
     /// How a write records the cell its data cover: keep what is recorded (none yet: null), or set this one.
@@ -88,11 +81,77 @@ final class RefractionStore: @unchecked Sendable {
         return try? JSONDecoder().decode(T.self, from: d)
     }
 
-    // ── which stored place serves a location ──
+    // ── what is kept of the storage in memory ──
 
-    static func skyPixel(_ lat: Double, _ lon: Double) -> (row: Double, col: Double) {
-        (((skyTop - lat) / skyPx).rounded(.down), ((lon - skyLeft) / skyPx).rounded(.down))
+    /// The horizon used last: the places it serves share it, as each copy of a city's takes tens of MB. (One: another is read again.)
+    private struct KeptHorizon { let id: String; let horizon: StoredHorizonSet; var checkedAt: Double? }
+    private var keptHorizon: KeptHorizon?
+    /// One horizon is read at a time, so that two threads don't each read their own. Taken before the other locks.
+    private let horizonReading = NSLock()
+    /// What the stored places cover, their areas, and the places of the location asked for last: read for every calendar that is made.
+    private var keptCells: [String: JSONValue]?
+    private var keptAreas: [String: JSONValue?] = [:]
+    private var keptPlaces: (lat: Double, lon: Double, places: Places)?
+    /// Raised by every write: what was read before one is not kept after it.
+    private var writes = 0
+    private let keeping = NSLock()
+
+    private func kept<T>(_ get: () -> T?, _ set: (T) -> Void, _ read: () -> T) -> T {
+        keeping.lock()
+        if let v = get() { keeping.unlock(); return v }
+        let before = writes
+        keeping.unlock()
+        let v = read()
+        keeping.lock(); defer { keeping.unlock() }
+        if writes == before { set(v) }
+        return v
     }
+
+    private func cells() -> [String: JSONValue] {
+        kept({ keptCells }, { keptCells = $0 }) { readJSON(Self.cellsKey)?.object ?? [:] }
+    }
+
+    /// After a write; `horizon`: also of a horizon (or everything, `clearMemory`).
+    private func forget(horizon: Bool) {
+        keeping.lock(); defer { keeping.unlock() }
+        writes += 1
+        keptCells = nil
+        keptPlaces = nil
+        if horizon { keptHorizon = nil; keptAreas = [:] }
+    }
+
+    /// Which places are stored is read again: the app and its widget write to the same storage.
+    func refresh() { forget(horizon: false) }
+
+    /// The air and the haze used last: a place at the edge of one kind's cell has the others' from the same storage.
+    private var keptForecast, keptNetz: ProviderSnapshot?
+    private var keptHaze: HazeSeries?
+
+    /// The one in memory when it is the same as `new`, which was read or downloaded for another place.
+    func shared(_ new: ProviderSnapshot) -> ProviderSnapshot { share(new, \.keptForecast) }
+    func sharedNetz(_ new: ProviderSnapshot) -> ProviderSnapshot { share(new, \.keptNetz) }
+    func shared(_ new: HazeSeries) -> HazeSeries { share(new, \.keptHaze) }
+
+    private func share<T: Equatable>(_ new: T, _ kept: ReferenceWritableKeyPath<RefractionStore, T?>) -> T {
+        keeping.lock()
+        let old = self[keyPath: kept]
+        keeping.unlock()
+        if let old = old, old == new { return old }
+        keeping.lock(); defer { keeping.unlock() }
+        self[keyPath: kept] = new
+        return new
+    }
+
+    /// Nothing of the storage stays in memory (it is read again when asked for).
+    func clearMemory() {
+        forget(horizon: true)
+        keeping.lock(); defer { keeping.unlock() }
+        keptForecast = nil
+        keptNetz = nil
+        keptHaze = nil
+    }
+
+    // ── which stored place serves a location ──
 
     static func metres(_ aLat: Double, _ aLon: Double, _ lat: Double, _ lon: Double) -> Double {
         let dy = (aLat - lat) * 111_320
@@ -100,37 +159,34 @@ final class RefractionStore: @unchecked Sendable {
         return hypot(dx, dy)
     }
 
-    static func lonDiff(_ a: Double, _ b: Double) -> Double { abs((a - b + 540).truncatingRemainder(dividingBy: 360) - 180) }
-
     private static func pair(_ v: JSONValue?) -> (Double, Double)? {
         guard let a = v?.array, a.count >= 2, let x = a[0].number, let y = a[1].number else { return nil }
         return (x, y)
     }
 
-    /// Whether a stored place's data of one kind are what its source would give at (lat, lon).
+    /// Whether a stored place's data of one kind are what its source would give at (lat, lon): until its cell ends (`DataGrids`). Data
+    /// whose source reported no cell serve only the place they were asked for. (GPS noise doesn't come this far: `PositionNoise`.)
     static func serves(_ kind: Kind, _ c: JSONValue, _ lat: Double, _ lon: Double) -> Bool {
-        let cLat = c["lat"]?.number ?? .nan, cLon = c["lon"]?.number ?? .nan
-        let near = { metres(cLat, cLon, lat, lon) <= gpsNoiseM }
+        guard let cLat = c["lat"]?.number, let cLon = c["lon"]?.number, lat.isFinite, lon.isFinite else { return false }
+        let itself = placeId(cLat, cLon) == placeId(lat, lon)
         switch kind {
         case .horizon, .netz:
             if let b = c["horizon"]?["bbox"]?.array, b.count == 4 {
                 let v = b.map { $0.number ?? .nan }
                 return lat >= v[0] && lat <= v[2] && lon >= v[1] && lon <= v[3]
             }
-            return near()
+            return itself
         case .forecast:
-            return pair(c["forecast"]) != nil ? metres(cLat, cLon, lat, lon) <= forecastReuseM : near()
+            return itself || pair(c["forecast"]) != nil && metres(cLat, cLon, lat, lon) <= DataGrids.forecastM
         case .normals:
-            if let p = pair(c["normals"]) { return abs(p.0 - lat) <= normalsHalfCellDeg && lonDiff(p.1, lon) <= normalsHalfCellDeg }
-            return near()
+            guard !itself, let p = pair(c["normals"]) else { return itself }
+            return DataGrids.isAveragesCentre(p.0, p.1) && DataGrids.averages(cLat, cLon) == DataGrids.averages(lat, lon)
         case .haze:
-            if let p = pair(c["haze"]) { return abs(p.0 - lat) <= hazeHalfCellDeg && lonDiff(p.1, lon) <= hazeHalfCellDeg }
-            return near()
+            return itself || pair(c["haze"]) != nil && DataGrids.haze(cLat, cLon) == DataGrids.haze(lat, lon)
         case .sky:
-            let here = skyPixel(lat, lon)
-            if let s = c["sky"], let r = s["row"]?.number, let col = s["col"]?.number { return r == here.row && col == here.col }
-            let mine = skyPixel(cLat, cLon)
-            return mine.row == here.row && mine.col == here.col
+            let here = DataGrids.sky(lat, lon)
+            if let s = c["sky"], let r = s["row"]?.number, let col = s["col"]?.number { return r == Double(here.row) && col == Double(here.col) }
+            return DataGrids.sky(cLat, cLon) == here
         }
     }
 
@@ -172,8 +228,12 @@ final class RefractionStore: @unchecked Sendable {
 
     /// The stored place each kind of data for (lat, lon) comes from (`placesFor`).
     func placesFor(_ lat: Double, _ lon: Double) -> Places {
+        kept({ keptPlaces.flatMap { $0.lat == lat && $0.lon == lon ? $0.places : nil } }, { keptPlaces = (lat, lon, $0) }) { findPlaces(lat, lon) }
+    }
+
+    private func findPlaces(_ lat: Double, _ lon: Double) -> Places {
         let raw = Self.spot(lat, lon)
-        let cat = readJSON(Self.cellsKey)?.object ?? [:]
+        let cat = cells()
         // a fixed order (the site's Object.entries: insertion order); ids sort the same as they were written
         let entries = cat.sorted { $0.key < $1.key }
         func hits(_ kind: Kind) -> [(String, JSONValue)] {
@@ -226,18 +286,37 @@ final class RefractionStore: @unchecked Sendable {
         var jsonSize: Int?
     }
 
-    /// A place's stored horizon, not yet checked for a location.
+    /// A place's stored horizon, not yet checked for a location. The one in memory when it is the one used last.
     func readHorizon(_ id: String) -> ReadHorizon? {
+        horizonReading.lock(); defer { horizonReading.unlock() }
+        keeping.lock()
+        let mine = keptHorizon.flatMap { $0.id == id ? $0 : nil }, before = writes
+        keeping.unlock()
+        // (checked at another time: the widget or the app stored it since)
+        if let k = mine, k.checkedAt == cells()[id]?["horizon"]?["checkedAt"]?.number {
+            return ReadHorizon(horizon: k.horizon, checkedAt: k.checkedAt, jsonSize: nil)
+        }
+        // let go of before another is read: a calendar still shown has its own hold on it
+        keeping.lock(); keptHorizon = nil; keeping.unlock()
+        guard let read = readStoredHorizon(id) else { return nil }
+        keeping.lock(); defer { keeping.unlock() }
+        if writes == before { keptHorizon = KeptHorizon(id: id, horizon: read.horizon, checkedAt: read.checkedAt) }
+        return read
+    }
+
+    private func readStoredHorizon(_ id: String) -> ReadHorizon? {
         guard let d = cache.read(Self.key(.horizon, id)) else { return nil }
-        let checkedAt = readJSON(Self.cellsKey)?[id]?["horizon"]?["checkedAt"]?.number
+        let checkedAt = cells()[id]?["horizon"]?["checkedAt"]?.number
         if PackedHorizon.isPacked(d) { return PackedHorizon.unpack(d).map { ReadHorizon(horizon: $0, checkedAt: checkedAt, jsonSize: nil) } }
         guard let h = HorizonReader.read(d, member: AsJSON.horizon) else { return nil }
         return ReadHorizon(horizon: h, checkedAt: [checkedAt, HorizonReader.number(d, member: AsJSON.checkedAt)].compactMap { $0 }.max(), jsonSize: d.count)
     }
 
     private func storedArea(_ id: String) -> JSONValue? {
-        guard let d = cache.read(Self.key(.horizon, id)) else { return nil }
-        return (PackedHorizon.isPacked(d) ? PackedHorizon.header(d) : HorizonReader.header(d, member: AsJSON.horizon))?["area"]
+        kept({ keptAreas[id] }, { keptAreas[id] = .some($0) }) { () -> JSONValue? in
+            guard let d = cache.read(Self.key(.horizon, id)) else { return nil }
+            return (PackedHorizon.isPacked(d) ? PackedHorizon.header(d) : HorizonReader.header(d, member: AsJSON.horizon))?["area"]
+        }
     }
 
     /// Stores a horizon the server sent (`answer`).
@@ -245,6 +324,8 @@ final class RefractionStore: @unchecked Sendable {
         let data = PackedHorizon.pack(h)
             ?? Data("{\"\(AsJSON.horizon)\":".utf8) + answer + Data(",\"\(AsJSON.checkedAt)\":\(checkedAt.map { "\($0)" } ?? "null")}".utf8)
         writeForPlace(place, .horizon, data, cell: .set(Self.horizonCell(h.header, checkedAt: checkedAt)))
+        keeping.lock(); defer { keeping.unlock() }
+        keptHorizon = KeptHorizon(id: place.id, horizon: h, checkedAt: checkedAt)
     }
 
     /// Packs a horizon an older version of the app stored as JSON, once (unless another was stored meanwhile).
@@ -261,6 +342,8 @@ final class RefractionStore: @unchecked Sendable {
     func horizonChecked(_ id: String, at ms: Double) {
         lock.lock(); defer { lock.unlock() }
         setCheckedAt(id, ms)
+        keeping.lock(); defer { keeping.unlock() }
+        if keptHorizon?.id == id { keptHorizon?.checkedAt = ms }
     }
 
     private func setCheckedAt(_ id: String, _ ms: Double?) {
@@ -269,6 +352,7 @@ final class RefractionStore: @unchecked Sendable {
         mine["horizon"] = .object(h)
         cells[id] = .object(mine)
         try? cache.write(Self.cellsKey, JSONValue.object(cells).data())
+        forget(horizon: false)
     }
 
     // ── writes ──
@@ -302,6 +386,7 @@ final class RefractionStore: @unchecked Sendable {
             try cache.write(Self.indexKey, JSONValue.array(index.map { .string($0) }).data())
             try cache.write(Self.cellsKey, JSONValue.object(cells).data())
         } catch { /* best-effort: the data is used for this load anyway */ }
+        forget(horizon: kind == .horizon)
     }
 
     /// A reference place's entry (outside the place index).
