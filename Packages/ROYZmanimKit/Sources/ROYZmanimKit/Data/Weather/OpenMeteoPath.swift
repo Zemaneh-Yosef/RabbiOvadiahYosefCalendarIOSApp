@@ -269,6 +269,7 @@ final class OpenMeteoPathAtmosphere: @unchecked Sendable {
             wanted[k] = asked.count - 1
             return asked.count - 1
         }
+        let distOf = self.distOf
         let mixes: [[(cell: Int, w: Double)]] = pts.enumerated().map { i, p in
             if distOf[i] == 0 {
                 let h = observers[i].groundM ?? (i < ground.count ? ground[i] : nil)
@@ -296,7 +297,7 @@ final class OpenMeteoPathAtmosphere: @unchecked Sendable {
                 return s
             }
         }
-        let own = asked.map { $0.c[2] != "nan" }, distOf = self.distOf
+        let own = asked.map { $0.c[2] != "nan" }
         return { [self] in
             var got: [WeatherSeries] = []
             for a in answers { got.append(try await a.answer.value[a.index]) }
