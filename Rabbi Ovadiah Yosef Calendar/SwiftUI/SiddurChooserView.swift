@@ -11,11 +11,8 @@ import ROYZmanimKit
 import SwiftUISnackbar
 
 struct SiddurChooserView: View {
-    @State private var siddurPrayer = "" {
-        didSet {
-            GlobalStruct.chosenPrayer = siddurPrayer
-        }
-    }
+    /// The prayer to open; openSiddurView passes it on. (Not in a didSet: from the iOS 27 SDK, @State is a macro, which drops it.)
+    @State private var siddurPrayer = ""
     @State private var showTehilimList = false
     @State private var showSiddur = false
     
@@ -946,6 +943,7 @@ struct SiddurChooserView: View {
     }
 
     private func openSiddurView() {
+        GlobalStruct.chosenPrayer = siddurPrayer
         if !showAllPrayers {
             GlobalStruct.jewishCalendar = getSunsetBasedJewishCalendar()
             let currentZmanimCalendar = ROYZmanim.calendar(geoLocation: GlobalStruct.geoLocation, defaults: UserDefaults.getMyUserDefaults())
